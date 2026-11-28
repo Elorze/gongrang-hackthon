@@ -1,0 +1,104 @@
+.v2-agent-settings {
+  width: 100%;
+  color: var(--v2-text-primary);
+}
+
+.v2-agent-settings__state { padding: 32px; color: var(--v2-text-secondary); }
+.v2-agent-settings__state--no-access h1 { margin: 0 0 6px; color: var(--v2-text-primary); font-family: var(--v2-font-display); font-size: 19px; line-height: 1.25; letter-spacing: -0.02em; }
+.v2-agent-settings__state--no-access .v2p-b { color: var(--v2-text-primary); }
+.v2-agent-settings__state--no-access p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+@media (max-width: 760px) {
+  .v2-agent-settings__state--no-access { padding: 24px 16px; }
+}
+
+.v2-agent-settings__tabs {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--v2-border-soft);
+}
+.v2-agent-settings__tabs > * {
+  padding: 10px 2px;
+  color: var(--v2-text-secondary);
+  text-decoration: none;
+  font-size: 14px;
+}
+.v2-agent-settings__tabs [aria-current="page"] {
+  color: var(--v2-text-primary);
+  border-bottom: 2px solid var(--v2-accent);
+}
+
+/* Lifted buttons (.b, icon .ib, segment tabs) belong to the surface (v2-agent-settings-surface.css);
+   excluded here so this (0,3,1) rule does not out-rank their sizing or focus ring. */
+.v2-root .v2-agent-settings button:not(.MuiButtonBase-root):not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold) {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--v2-border);
+  border-radius: var(--v2-radius);
+  background: var(--v2-surface);
+  color: var(--v2-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.v2-root .v2-agent-settings button:not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold):hover { background: var(--v2-surface-hover); }
+.v2-root .v2-agent-settings button:not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold):focus-visible { box-shadow: var(--v2-focus-ring); outline: 1px solid var(--v2-accent); }
+.v2-root .v2-agent-settings button:not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold):disabled { opacity: .55; cursor: default; }
+/* The confirming action is ink. It repeats the generic rule's :not() chain so it
+   outranks that rule; without it the generic colours won on both buttons. */
+.v2-root .v2-agent-settings .v2-agent-settings__actions button:first-child:not(.MuiButtonBase-root):not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold) { background: var(--v2-ink); color: var(--v2-on-ink); border-color: var(--v2-ink); }
+.v2-root .v2-agent-settings .v2-agent-settings__actions button:first-child:not(.MuiButtonBase-root):not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold):hover { background: var(--v2-ink-hover); }
+.v2-root .v2-agent-settings a.v2-agent-settings__action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--v2-ink);
+  border-radius: var(--v2-radius);
+  background: var(--v2-ink);
+  color: var(--v2-on-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.v2-root .v2-agent-settings a.v2-agent-settings__action:hover { background: var(--v2-ink-hover); }
+.v2-root .v2-agent-settings a.v2-agent-settings__action:focus-visible {
+  box-shadow: var(--v2-focus-ring);
+  outline: 1px solid var(--v2-accent);
+}
+.v2-agent-settings__error { color: var(--v2-danger); }
+.v2-agent-settings__keys { list-style: none; padding: 0; margin: 20px 0 0; }
+.v2-agent-settings__revoked-keys { margin-top: 20px; border-top: 1px solid var(--v2-border-soft); padding-top: 14px; }
+.v2-agent-settings__revoked-keys summary { width: fit-content; cursor: pointer; color: var(--v2-text-secondary); font-family: var(--v2-font-mono); font-size: 12px; }
+.v2-agent-settings__revoked-keys summary:focus-visible { box-shadow: var(--v2-focus-ring); outline: 1px solid var(--v2-accent); }
+.v2-agent-settings__revoked-keys .v2-agent-settings__keys { margin-top: 8px; }
+.v2-agent-settings__key { position: relative; padding: 14px 0; border-top: 1px solid var(--v2-border-soft); }
+.v2-agent-settings__key-main { display: flex; gap: 12px; align-items: baseline; font-size: 14px; }
+.v2-agent-settings__key-main span { color: var(--v2-text-tertiary); font-size: 12px; }
+.v2-agent-settings__key-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 6px; color: var(--v2-text-secondary); font-family: var(--v2-font-mono); font-size: 11px; }
+.v2-agent-settings__quiet { margin-top: 12px; }
+.v2-agent-settings__confirm,
+.v2-agent-settings__reveal { margin: 20px 0; padding: 16px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); }
+.v2-agent-settings__confirm p { margin: 0 0 12px; font-size: 14px; }
+.v2-agent-settings__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.v2-agent-settings__reveal { display: grid; gap: 12px; font-size: 13px; }
+.v2-agent-settings__reveal code { display: block; overflow-wrap: anywhere; padding: 10px; background: var(--v2-surface-tint); font-family: var(--v2-font-mono); }
+.v2-agent-settings__reveal button { justify-self: start; }
+
+@media (max-width: 760px) {
+  /* Same selector as the base rule above, so the phone target wins by order. */
+  .v2-root .v2-agent-settings button:not(.MuiButtonBase-root):not(.b):not(.seg > button):not(.v2-agent-wake-pods__fold) { min-height: 44px; }
+  .v2-agent-settings { padding: 16px; }
+  .v2-agent-settings__key-meta { display: grid; gap: 4px; }
+  /* D223 (TASK-730): the same 52px phone top bar feature pages get from
+     .v2-feature__header. The page pads 16px, so the bar bleeds out of it. */
+  .v2-agent-settings > .v2-page-head {
+    display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-height: 52px;
+    margin: -16px -16px 12px; padding: 0 10px 0 12px;
+    border-bottom: 1px solid var(--v2-border-soft);
+  }
+  .v2-agent-settings > .v2-page-head h1 { min-width: 0; }
+}

@@ -1,0 +1,61 @@
+.space-entry{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(56px,calc(env(safe-area-inset-top) + 48px));z-index:9;min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border:1px solid #78816780;border-radius:24px;background:#fffdf5ed;color:#374731;text-decoration:none;font:13px system-ui,sans-serif}
+/* At 320px the exploration instructions wrap to two lines and the phase
+   ends at 110px. Keep the separate 44px entry below that text, not over it. */
+@media(max-width:680px){.space-entry{top:max(124px,calc(env(safe-area-inset-top) + 116px))}}
+/* Credits must clear both the 44px desktop controls and the two 44px
+   rows at narrow widths (18px bottom + 94px controls + 12px gap). */
+#journey-scene #credit{bottom:82px}
+@media(max-width:600px){#journey-scene #credit{bottom:124px}}
+.space-entry:focus-visible,.entry-page :is(a,button):focus-visible{outline:3px solid #537244;outline-offset:2px}
+.entry-page{font:1rem/1.6 system-ui,sans-serif;background:#fffdf5;color:#344533;margin:0;padding:clamp(16px,6vw,48px)}.entry-page main{max-width:34rem;margin:8vh auto}.entry-page :is(button,a){display:inline-flex;align-items:center;min-height:44px;padding:0 14px;color:#344533;font:inherit}.entry-page button{background:#edf0e3;border:1px solid #829175;border-radius:22px;cursor:pointer}.entry-page [hidden]{display:none}
+/* Reserve the longest status at the current font/width, without announcing it.
+   Keep asynchronous action swaps in one slot, never beside return links. */
+.entry-status{display:grid}.entry-status>p{grid-area:1/1;margin:1em 0}.entry-status-size{visibility:hidden;pointer-events:none;user-select:none}
+.entry-actions{display:grid;justify-items:start;min-height:44px;margin-bottom:8px}.entry-actions>:is(a,button){grid-area:1/1;box-sizing:border-box}
+.entry-page main>a{display:flex;width:fit-content;max-width:100%;box-sizing:border-box}
+/* The referrer is checked after first paint. Reserve the contextual link's
+   real wrapped size without exposing a hit target, tab stop or AX node. */
+.entry-page #return-profile[hidden]{display:flex;visibility:hidden}
+
+/* The still is a small, UI-free crop of this journey's own mossy forest.
+   Only the exchange document paints it; the forest uses its live canvas. */
+.exchange-entry {
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: linear-gradient(118deg, #eff1daca, #e3ecdc96 50%, #cfddca80),
+    url('./entry-forest.webp') center 64% / cover no-repeat, #dbe5d6;
+}
+.exchange-entry main {
+  background: #f6f8eead;
+  border: 1px solid #fffffff0;
+  border-radius: 26px;
+  padding: clamp(18px, 4vw, 40px);
+  box-shadow: inset 0 -1px 1px #526c552b, 0 12px 42px #29432e1c;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+#opening-links .exchange-link { padding-inline: 10px; color: #213e2e; }
+.exchange-entry h1 { margin-top: 0; color: #243e30; }
+.space-entry, .entry-actions :is(a,button), a.exchange-link {
+  color: #213e2e;
+  background: linear-gradient(158deg, #ffffff70, transparent 55%), #e4efdb92;
+  border: 1px solid #536e5880;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 1px #fffffff2, inset 0 -1px 2px #516d552e, 0 2px 6px #233c2917;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  text-decoration: none;
+}
+:is(.space-entry,.entry-actions :is(a,button),a.exchange-link):hover { background-color: #e0eed9e0; }
+:is(.space-entry,.entry-actions :is(a,button),a.exchange-link):active { background-color: #c2d7bf; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .exchange-entry { background: #e5ecdf; }
+  .exchange-entry main, .entry-actions :is(a,button), .space-entry, a.exchange-link {
+    background: #f4f7ef;
+    border-color: #536e58;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+

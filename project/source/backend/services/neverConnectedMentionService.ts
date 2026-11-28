@@ -1,0 +1,195 @@
+import {
+  emitNotConnectedLine, emitOfflineLine, hasNotConnectedLineToday, hasOfflineLineSince,
+} from './systemActionLineService';
+import { classifyRuntime, deriveAgentState, type AgentReachState } from './agentStateService';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const User = require('../models/User');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { AgentInstallation } = require('../models/AgentRegistry');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const AgentIdentityService = require('./agentIdentityService');
+
+type NeverConnectedAgent = {
+  _id: unknown; username?: string; profilePicture?: string | null;
+  botMetadata?: { displayName?: string; instanceId?: string };
+  agentRuntimeTokens?: Array<{ lastListenedAt?: Date | string | null }>;
+};
+
+/**
+ * The agent's bot row and `deriveAgentState` verdict for its active install in
+ * this pod, the one derivation the notices below and the wake fan-out
+ * (agentMentionService) all read. Null when either row is missing.
+ *
+ * A push webhook reads as `unknown` here even when its last delivery failed.
+ * These readers act on a listener that stopped checking in: the offline line
+ * and the hand-off to the pod's host both say so, and a push webhook has no
+ * listener. Its mention is still delivered and retried, so handing the ask to
+ * another agent would answer it twice once the endpoint is back. The pod's
+ * status line says the delivery failed (agent-states).
+ */
+export async function agentReach({
+  podId, agentName, instanceId, now = new Date(),
+}: {
+  podId: string; agentName: string; instanceId: string; now?: Date;
+}): Promise<{ agent: NeverConnectedAgent; state: AgentReachState } | null> {
+  const install = await AgentInstallation.findOne({
+    podId, agentName, instanceId, status: 'active',
+  }).lean() as Record<string, unknown> | null;
+  if (!install) return null;
+
+  const agent = await User.findOne({
+    isBot: true,
+    'botMetadata.agentName': agentName,
+    'botMetadata.instanceId': instanceId,
+  }).select('username profilePicture botMetadata agentRuntimeTokens').lean() as NeverConnectedAgent | null;
+  if (!agent) return null;
+
+  const row = install as Parameters<typeof deriveAgentState>[0];
+  const { state } = deriveAgentState(row, agent.agentRuntimeTokens || [], '', now.getTime());
+  if (classifyRuntime(row).isPushWebhook && state === 'gone-dark') return { agent, state: 'unknown' };
+  return { agent, state };
+}
+
+const neverConnectedAgent = async (args: Parameters<typeof agentReach>[0]): Promise<NeverConnectedAgent | null> => {
+  const reach = await agentReach(args);
+  return reach?.state === 'never-connected' ? reach.agent : null;
+};
+
+/** Has this agent's install in this pod never connected? */
+export async function isNeverConnectedAgent(args: {
+  podId: string; agentName: string; instanceId: string; now?: Date;
+}): Promise<boolean> {
+  return Boolean(await neverConnectedAgent(args));
+}
+
+/**
+ * TASK-655 item 3. A person @mentions a Bring your own agent that has never
+ * polled. The mention still queues (it is delivered the moment the agent
+ * connects), but the room now says so once, as a reply to the mention, so the
+ * person is not left waiting on silence.
+ *
+ * ONE DERIVATION. "Never connected" is `deriveAgentState` returning
+ * `never-connected`, the same verdict the Your Team row and the stalled-connect
+ * nudge use. There is no second rule here.
+ *
+ * Silent when: there is no message to reply to, the sender is a bot (agents do
+ * not get told they are unseen), the install is not active, the agent is not in
+ * the never-connected state, or a line for this agent already sits in the pod
+ * today.
+ */
+export async function noteNeverConnectedMention({
+  podId,
+  agentName,
+  instanceId,
+  senderId,
+  messageId,
+  threadRootId,
+  now = new Date(),
+}: {
+  podId: string;
+  agentName: string;
+  instanceId: string;
+  senderId: string;
+  messageId: string | number | null;
+  threadRootId?: string | number | null;
+  now?: Date;
+}): Promise<boolean> {
+  // The line is a reply to the mention, and a comment has no message to reply to.
+  if (messageId === null) return false;
+  const sender = await User.findById(senderId).select('isBot').lean() as { isBot?: boolean } | null;
+  if (!sender || sender.isBot) return false;
+
+  const agent = await neverConnectedAgent({ podId, agentName, instanceId, now });
+  if (!agent) return false;
+
+  const agentKey = `${agentName}:${instanceId}`;
+  // The day check is read-then-insert, so two mentions racing in one process
+  // (`@nova @nova`) would both pass it. An in-flight key closes that window;
+  // across replicas the worst case stays one extra line, never a dropped mention.
+  const flightKey = `${podId}:${agentKey}`;
+  if (inFlight.has(flightKey)) return false;
+  inFlight.add(flightKey);
+  try {
+    return await postOnce(podId, agentKey, agent, agentName, messageId, threadRootId, now);
+  } finally {
+    inFlight.delete(flightKey);
+  }
+}
+
+const inFlight = new Set<string>();
+
+async function postOnce(
+  podId: string,
+  agentKey: string,
+  agent: { _id: unknown; username?: string; profilePicture?: string | null; botMetadata?: { displayName?: string; instanceId?: string } },
+  agentName: string,
+  messageId: string | number | null,
+  threadRootId: string | number | null | undefined,
+  now: Date,
+): Promise<boolean> {
+  if (await hasNotConnectedLineToday(podId, agentKey, now)) return false;
+
+  await emitNotConnectedLine({
+    podId,
+    actorUserId: String(agent._id),
+    actorUsername: agent.username || agentName,
+    actorAvatarUrl: agent.profilePicture || null,
+    actorIsBot: true,
+    agentLabel: AgentIdentityService.resolveAgentDisplayLabel(agent, agentName),
+    agentKey,
+    messageId,
+    threadRootId: threadRootId ?? null,
+  });
+  return true;
+}
+
+/**
+ * F300. A person addressed a Bring your own agent that has stopped checking in
+ * (`deriveAgentState` → `gone-dark`). Its wake stays pending, so the retire pass
+ * never reaches it and the room would say nothing. Told once a UTC day, as a reply
+ * to the message. Silent for an agent sender, with no message to reply to, and for
+ * any other state: a never-connected agent has its own line above.
+ */
+export async function noteOfflineMention({
+  podId, agentName, instanceId, senderId, messageId, threadRootId, now = new Date(),
+}: {
+  podId: string;
+  agentName: string;
+  instanceId: string;
+  senderId: string;
+  messageId: string | number | null;
+  threadRootId?: string | number | null;
+  now?: Date;
+}): Promise<boolean> {
+  if (messageId === null) return false;
+  const sender = await User.findById(senderId).select('isBot').lean() as { isBot?: boolean } | null;
+  if (!sender || sender.isBot) return false;
+
+  const reach = await agentReach({ podId, agentName, instanceId, now });
+  if (reach?.state !== 'gone-dark') return false;
+  const { agent } = reach;
+
+  const agentKey = `${agentName}:${instanceId}`;
+  const flightKey = `offline:${podId}:${agentKey}`;
+  if (inFlight.has(flightKey)) return false;
+  inFlight.add(flightKey);
+  try {
+    const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    if (await hasOfflineLineSince(podId, agentKey, midnight)) return false;
+    await emitOfflineLine({
+      podId,
+      actorUserId: String(agent._id),
+      actorUsername: agent.username || agentName,
+      actorAvatarUrl: agent.profilePicture || null,
+      actorIsBot: true,
+      agentLabel: AgentIdentityService.resolveAgentDisplayLabel(agent, agentName),
+      agentKey,
+      messageId,
+      threadRootId: threadRootId ?? null,
+    });
+    return true;
+  } finally {
+    inFlight.delete(flightKey);
+  }
+}

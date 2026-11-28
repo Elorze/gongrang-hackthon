@@ -1,0 +1,25 @@
+const task=await taskSpace(77),page=task.page('p1');
+const fs=await import('node:fs/promises');const assert=(await import('node:assert/strict')).default;
+const dir='/Users/wcici/.hermes/cache/scratch/atlas-minimal-qa/';
+await page.goto('http://127.0.0.1:17432/');await page.waitForFunction(()=>typeof P!=='undefined'&&P.length===320&&performance.now()-start>6200);
+const state=()=>page.evaluate(()=>({yaw,pitch,z,sel,edge,px,py,points:P.map(a=>a.slice()),card:card.hidden?null:card.textContent,errors:qaErrors,controls:root.querySelectorAll('header,footer,nav,output,#orbit,#plus,#minus,#home,.tips').length}));
+const results={fixture:'Local renderer only; real quartz-atlas-main.js and current detail JSON; no opening/cloud/workspace integration'};
+results.before=await state();assert.equal(results.before.controls,0);assert.equal(results.before.yaw,.46);assert.equal(results.before.pitch,-.24);
+await page.mouse.move(350,320);await page.mouse.down();await page.mouse.move(470,360,{steps:12,label:'rotate graph naturally'});await page.mouse.up();
+results.drag=await state();assert.ok(results.drag.yaw>results.before.yaw+.9);assert.equal(results.drag.sel,-1);assert.equal(results.drag.edge,-1);
+await page.screenshot({path:dir+'02-native-drag.png'});
+await page.mouse.move(800,450);await page.mouse.wheel(0,-220,{label:'zoom graph naturally'});
+results.zoom=await state();assert.ok(results.zoom.z>1.4);await page.screenshot({path:dir+'03-native-wheel.png'});
+// Native input target chosen from the actual picker, not by invoking show().
+const person=await page.evaluate(()=>{for(const n of N){const p=P[n.id];if(p[0]<50||p[0]>innerWidth*.72||p[1]<60||p[1]>innerHeight-60)continue;if(pick(p[0],p[1],false)[0]===n.id)return {id:n.id,x:p[0],y:p[1],role:n.role}}});assert.ok(person);
+await page.mouse.click(person.x,person.y,{label:'open person profile'});await page.waitForFunction(()=>!card.hidden&&!card.querySelector('[role=status]'));
+results.person={target:person,state:await state()};assert.equal(results.person.state.sel,person.id);assert.ok(results.person.state.card.includes('虚构'));
+await page.screenshot({path:dir+'04-person-open.png'});
+await page.click('loc=role:button[name="关闭"]');assert.equal((await state()).card,null);
+await page.mouse.click(person.x,person.y,{clickCount:2,label:'double click person'});await page.waitForFunction(()=>!card.hidden&&!card.querySelector('[role=status]'));assert.equal((await state()).sel,person.id);await page.click('loc=role:button[name="关闭"]');
+const relation=await page.evaluate(()=>{for(let i=0;i<lines.length;i++){const l=lines[i],x=(+l.getAttribute('x1')+ +l.getAttribute('x2'))/2,y=(+l.getAttribute('y1')+ +l.getAttribute('y2'))/2;if(x<50||x>innerWidth*.72||y<60||y>innerHeight-60)continue;const hit=pick(x,y,false);if(hit[1]===i)return {id:i,x,y,title:E[i].map(k=>N[k].role).join(' ↔ ')}}});assert.ok(relation);
+await page.mouse.click(relation.x,relation.y,{label:'open relationship detail'});await page.waitForFunction(()=>!card.hidden&&!card.querySelector('[role=status]'));
+results.relation={target:relation,state:await state()};assert.equal(results.relation.state.edge,relation.id);assert.ok(results.relation.state.card.includes(relation.title));await page.screenshot({path:dir+'05-relation-open.png'});await page.click('loc=role:button[name="关闭"]');
+results.closed=await state();assert.equal(results.closed.card,null);assert.deepEqual(results.closed.errors,[]);await page.screenshot({path:dir+'06-closed.png'});
+await fs.writeFile(dir+'desktop-results.json',JSON.stringify(results,null,2));console.log({result:'PASS',dragYaw:results.drag.yaw,dragPitch:results.drag.pitch,zoom:results.zoom.z,person,relation,errors:results.closed.errors,evidence:dir});
+console.log(await page.snapshot());

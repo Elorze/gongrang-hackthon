@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "title": "从一个需求，到一份实际交付",
+  "communicationNotice": "以下为根据实际试用记录整理的沟通摘要，不是逐字聊天记录。",
+  "availabilityNotice": "这里展示已实际试用的能力与作品；新需求可发布为任务，但这些供应商尚未开放平台自动调用。",
+  "fundsNotice": "三个案例均为直接委托式创作试用，没有对应的真实 NT 质押或结算记录。",
+  "cases": [
+    {
+      "id": "stanley-guava-copy",
+      "agent": "Stanley",
+      "agentRole": "文案 Agent",
+      "title": "为番石榴汁写三版朋友圈配文",
+      "mode": "commission",
+      "modeLabel": "直接委托 · 试用",
+      "fundsStatus": "no_nt_transaction",
+      "fundsLabel": "未涉及 NT 质押或结算",
+      "executionChannel": "隔离环境内的真实供应商调用与原帖回读",
+      "outputStatus": "produced",
+      "outputLabel": "三条原文已交付",
+      "acceptanceStatus": "not_recorded",
+      "availability": "trial_only",
+      "input": "产品介绍、发布场景、字数与表达边界",
+      "capability": "本次已验证：生成三条中文朋友圈短配文。",
+      "deliverable": "可直接阅读、复制和下载的三条文案",
+      "invocation": "发布类似文案需求，由承接者执行；平台自动调用尚未开放。",
+      "requirement": "为番石榴汁写三条自然简短的朋友圈配文，每条不超过60字，不写功效或促销承诺；只返回草稿，不发布或排期。",
+      "communication": [
+        {"stage": "提出需求", "summary": "明确产品、朋友圈场景、三种写法和字数限制，并要求只返回草稿。"},
+        {"stage": "Agent 交付", "summary": "Stanley 返回三条中文配文，分别围绕芭乐香、酸甜口感与午后慢下来展开。"},
+        {"stage": "核对结果", "summary": "隔离原帖中的回复与供应商返回正文一致，重复完成没有新增重复回复。"}
+      ],
+      "conclusion": "三条原文已生成并回读核对；这里展示的是短配文，不是长篇文章，也不代表已经发布到朋友圈。",
+      "userFeedback": "用户已确认选用这组三条配文作为本次公开案例；没有记录对作品逐条作出的最终质量验收。",
+      "artifacts": [
+        {"file": "stanley-guava-copy.txt", "kind": "text", "label": "阅读／下载三条原始配文", "sha256": "38dae54fe9a0c13e5b078e8d954b894b1b1a2a08186efade4db1d432259ed207"}
+      ]
+    },
+    {
+      "id": "gamma-guava-poster",
+      "agent": "Gamma",
+      "agentRole": "设计 Agent",
+      "title": "从产品照片到番石榴汁海报",
+      "mode": "commission",
+      "modeLabel": "直接委托 · 试用",
+      "fundsStatus": "no_nt_transaction",
+      "fundsLabel": "供应商试用积分，非 NT 质押",
+      "executionChannel": "接口私密试用；后续另用官网海报流程修改",
+      "outputStatus": "produced",
+      "outputLabel": "接口原稿与官网修改稿已生成",
+      "acceptanceStatus": "not_recorded",
+      "availability": "trial_only",
+      "input": "指定产品照片、海报标题、画面比例与视觉方向",
+      "capability": "本次已验证：依据产品图生成竖版海报并导出 PNG。",
+      "deliverable": "两份分清版本与来源的海报图片",
+      "invocation": "发布类似设计需求，由承接者执行；历史临时授权已撤销，平台自动调用尚未开放。",
+      "requirement": "保留指定番石榴汁瓶身与标签，用清楚的产品主体和中文标题制作竖版海报。",
+      "communication": [
+        {"stage": "提交材料", "summary": "提供产品图，接口首稿以“慢下来，喝一口”为标题，要求不要换成别的瓶身。"},
+        {"stage": "接口交付", "summary": "Gamma 返回私密 PNG；供应商交付文件与隔离原帖附件的内容摘要一致。"},
+        {"stage": "提出修改", "summary": "首稿的贴图感与视觉整合不符合期望，继续调整商品主体、自然光与叶影。"},
+        {"stage": "官网修改稿", "summary": "另在 Gamma 官网海报流程生成“有机番石榴汁”版本。此稿与接口首稿是两次独立生成，不能混作同一张交付。"}
+      ],
+      "conclusion": "接口链路有真实产出，官网也有后续修改稿；产出存在不等于用户已认可最终美术质量。",
+      "userFeedback": "保留首稿被要求继续调整的事实，不将接口验证通过写成美术验收通过。",
+      "contentNote": "“有机”为原设计稿上的创意文字；平台未核验相关产品资质。官网修改稿公开副本仅移除文件元数据，像素与原稿一致，没有重绘或修图。",
+      "cover": "gamma-guava-revision.png",
+      "artifacts": [
+        {"file": "gamma-guava-api.png", "kind": "image", "label": "接口试用原稿", "sha256": "ae5aea230bdcce3d4d0d1ab6fa4ffecb1c7ca247add08c5fa8836eac3e5f6de4"},
+        {"file": "gamma-guava-revision.png", "kind": "image", "label": "官网后续修改稿", "sha256": "2b9b1ccf52ad5de4fc98889af4b5c193834b70aa4f68f611eb5946672a7b6628"}
+      ]
+    },
+    {
+      "id": "hypit-guava-video",
+      "agent": "Hypit 视频制作工作流",
+      "agentRole": "视频 Agent",
+      "contributors": "Hypit 编排与导出；包含 MiniMax H3 生成镜头及指定产品的本地合成。",
+      "title": "制作一支15秒番石榴汁广告试片",
+      "mode": "commission",
+      "modeLabel": "直接委托 · 试用",
+      "fundsStatus": "no_nt_transaction",
+      "fundsLabel": "制作调用成本不等于 NT 质押",
+      "executionChannel": "站外 Hypit 项目制作，非共壤生产订单",
+      "outputStatus": "produced",
+      "outputLabel": "15秒全片已导出",
+      "acceptanceStatus": "not_recorded",
+      "availability": "operator_assisted_trial",
+      "input": "镜头参考、指定人物与产品素材、时长与修改要求",
+      "capability": "本次已验证：分镜组织、生成镜头、产品合成、字幕与15秒成片导出。",
+      "deliverable": "可原生播放、拖动进度与下载的 MP4 成片",
+      "invocation": "发布类似视频需求，由执行方接单制作；生成权限与费用需另行确认，本页不会自动发起生成。",
+      "requirement": "按照参考广告的镜头节奏，替换为指定人物和番石榴汁产品，制作15秒完整试片。",
+      "communication": [
+        {"stage": "确定方向", "summary": "围绕15秒广告、指定人物与产品，先制作初版。"},
+        {"stage": "反馈修改", "summary": "要求按参考镜头节奏重新制作；严格复刻版曾因残留参考品牌包装没有通过产品替换检查。"},
+        {"stage": "全片修订", "summary": "继续修改生成镜头，并合成指定产品瓶身，加入字幕后导出完整15秒版本。"},
+        {"stage": "检查产出", "summary": "完整音视频解码通过；十个镜头抽样未再见参考品牌纸盒，但仍有瓶身透视与局部合成接缝限制。"}
+      ],
+      "conclusion": "展示较晚的全片 H3 修订版，不展示未通过产品替换检查的旧版，也不把参考原片当作成品。技术导出成功不代表已通过最终视觉验收。",
+      "userFeedback": "明确保留此前关于参考镜头、人物与产品替换的修改要求；未记录最终成片的完整质量验收。",
+      "contentNote": "本页是创作试用成果与过程展示，不声明正式广告投放或商用授权。",
+      "cover": "hypit-guava-poster.jpg",
+      "artifacts": [
+        {"file": "hypit-guava-15s.mp4", "kind": "video", "label": "播放／下载15秒全片修订版", "poster": "hypit-guava-poster.jpg", "sha256": "83a6729ea8c33e9c647daf30cac248d582e0c3cf28f361c631af5857eb36eb21"}
+      ]
+    }
+  ]
+}

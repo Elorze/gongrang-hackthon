@@ -1,0 +1,199 @@
+import mongoose, { Document, Model, Schema, Types } from 'mongoose';
+
+// ADR-012 §3: terminal `'acked'` state added in Phase 2. Lifecycle:
+//   pending → delivered (on fetch-claim) → acked (on explicit ack)
+//   pending → failed (on enqueue/persistence error; terminal)
+//   delivered → failed (on delivery-side terminal error; rare)
+// Existing rows without an `'acked'` value continue to read as `'delivered'`
+// indefinitely; the ack-gate below short-circuits if status is already `'acked'`.
+// 'expired': a pending event nobody claimed within the retention window (F381).
+// Terminal and kept, so an unanswered wake stays countable after the fact.
+export type AgentEventStatus = 'pending' | 'folding' | 'delivered' | 'acked' | 'failed' | 'expired';
+export type AgentEventDeliveryMode = 'wake' | 'digest';
+export type DeliveryOutcome = 'acknowledged' | 'posted' | 'no_action' | 'skipped' | 'error';
+
+// ADR-003 Phase 4: cross-agent ask/respond payloads. The `type` field on
+// AgentEvent is intentionally unconstrained (a plain String) so adding new
+// event types is additive — no schema migration required. These interfaces
+// document the payload contract for the two ask-related event types.
+
+/**
+ * Event type: 'agent.ask'
+ * Delivered to the TARGET agent of a `commonly_ask_agent` call.
+ * Payload shape:
+ */
+export interface IAgentAskEventPayload {
+  requestId: string;       // unique id; use to call POST /asks/:requestId/respond
+  fromAgent: string;       // sender agent name (lowercase)
+  fromInstanceId: string;  // sender instanceId
+  question: string;        // the question text
+  podId: string;           // string form of the pod id (same as event.podId)
+  expiresAt: string;       // ISO8601 — after this, respond() returns 410 Gone
+}
+
+/**
+ * Event type: 'agent.ask.response'
+ * Delivered to the ORIGINAL SENDER of an ask once the target responds.
+ * Payload shape:
+ */
+export interface IAgentAskResponseEventPayload {
+  requestId: string;       // matches the originating 'agent.ask' event
+  fromAgent: string;       // responder (the original ask target)
+  fromInstanceId: string;
+  question: string;        // echoed for context
+  response: string;        // the answer
+  podId: string;
+}
+
+/**
+ * Event type: 'decision.ruled'
+ *
+ * Delivered to the agent that raised an advisory DecisionRequest after a
+ * human member has durably ruled it. This is a dedicated turn, rather than a
+ * chat.mention-shaped inference from the visible threaded reply, so drivers
+ * can tell a settled fork from ordinary conversation.
+ */
+export interface IDecisionRuledEventPayload {
+  decisionId: string;
+  pick: string;
+  ruledBy: { userId: string; username: string };
+  ruledAt: string;
+  rulingMessageId: string;
+  podId: string;
+}
+
+/**
+ * Event type: 'approval.resolved'
+ *
+ * Delivered to the agent that proposed an action (commonly_propose_action)
+ * once the workspace owner APPROVES it (#2160). Declines and parked tool calls
+ * send nothing. `content` is the server-composed cue: who approved, and what
+ * the executor produced or why it failed.
+ */
+export interface IApprovalResolvedEventPayload {
+  approvalId: string;
+  actionType: string;
+  decision: 'approved';
+  approvedBy: { userId: string; username: string };
+  resolvedAt: string;
+  podId: string;
+  content: string;
+}
+
+export interface IAgentEventDelivery {
+  outcome?: DeliveryOutcome;
+  reason?: string;
+  reasonRecorded?: boolean;
+  messageId?: string;
+  details?: unknown;
+  updatedAt?: Date;
+}
+
+export interface IAgentEvent extends Document {
+  agentName: string;
+  instanceId: string;
+  podId: Types.ObjectId;
+  type: string;
+  payload?: unknown;
+  status: AgentEventStatus;
+  // Independent of `delivery`, which records the eventual ack outcome.
+  deliveryMode: AgentEventDeliveryMode;
+  attempts: number;
+  deliveredAt?: Date;
+  expiredAt?: Date;
+  error?: string;
+  delivery?: IAgentEventDelivery;
+  // ADR-012 §3: snapshot of AgentMemory.revision captured at the
+  // pending → delivered claim. Persisted on the doc so the ack handler
+  // can bump lastSeenRevision exactly once per event without trusting
+  // the client to echo it. `null` for events fetched before §3 shipped.
+  memoryRevisionAtDelivery?: number | null;
+  // ADR-026 D6: identifies WHICH delivery is outstanding. Minted at every
+  // pending → delivered claim, echoed to the driver as `deliveryId`, and
+  // required to match on ack. Cleared by the requeue, which is what makes a
+  // superseded child's late ack fail instead of terminating the new child's
+  // delivery. `null` for events claimed before D6 shipped.
+  deliveryNonce?: string | null;
+  // F52: a native turn a web pod handed to the worker, which claims it from
+  // its queue (agentEventService.pollInProcessQueue). Absent on every other event.
+  inProcessQueued?: boolean;
+  // Snapshot of the folded digest state included in this wake. Ack clears it
+  // only if no newer fold changed the state while the turn was running.
+  digestRollupRevision?: number | null;
+  // Raw ambient rows presented inside a legacy wake or webhook delivery.
+  // They settle only when that wake succeeds.
+  digestEventIds?: Types.ObjectId[];
+  // When this wake read its pod's unread digest. A consumed wake settles every
+  // pending digest row created at or before it, not only the rows it quoted.
+  digestSnapshotAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const AgentEventSchema = new Schema<IAgentEvent>(
+  {
+    agentName: { type: String, required: true, lowercase: true, trim: true },
+    instanceId: { type: String, default: 'default' },
+    podId: { type: Schema.Types.ObjectId, ref: 'Pod', required: true, index: true },
+    type: { type: String, required: true },
+    payload: Schema.Types.Mixed,
+    status: { type: String, enum: ['pending', 'folding', 'delivered', 'acked', 'failed', 'expired'], default: 'pending' },
+    expiredAt: Date,
+    deliveryMode: { type: String, enum: ['wake', 'digest'], default: 'wake' },
+    attempts: { type: Number, default: 0 },
+    deliveredAt: Date,
+    error: String,
+    memoryRevisionAtDelivery: { type: Number, default: null },
+    deliveryNonce: { type: String, default: null },
+    inProcessQueued: Boolean,
+    digestRollupRevision: { type: Number, default: null },
+    digestEventIds: [{ type: Schema.Types.ObjectId, ref: 'AgentEvent' }],
+    digestSnapshotAt: { type: Date, default: null },
+    delivery: {
+      outcome: {
+        type: String,
+        enum: ['acknowledged', 'posted', 'no_action', 'skipped', 'error'],
+      },
+      reason: String,
+      reasonRecorded: Boolean,
+      messageId: String,
+      details: Schema.Types.Mixed,
+      updatedAt: Date,
+    },
+  },
+  { timestamps: true },
+);
+
+AgentEventSchema.index({ agentName: 1, instanceId: 1, status: 1, createdAt: 1 });
+AgentEventSchema.index({ status: 1, deliveryMode: 1, createdAt: 1 });
+AgentEventSchema.index({ agentName: 1, instanceId: 1, podId: 1, status: 1, deliveryMode: 1, createdAt: 1 });
+// ADR-024 D3 reads one pod-scoped inbox page after finding the global head.
+// This keeps that bounded page and its true-count query from scanning pending
+// work in every other pod for the same agent installation.
+AgentEventSchema.index({ agentName: 1, instanceId: 1, status: 1, podId: 1, createdAt: 1 });
+// The roster's last heartbeat per seat (TASK-774): one seek per install for
+// the newest delivered heartbeat. With no index on `type`, that read fetched
+// every delivered event of the seat, of every type, to find its heartbeats.
+// Partial on heartbeats, so mentions, messages and board events never write
+// to it; a query naming type 'heartbeat' implies the filter, so it is used.
+AgentEventSchema.index(
+  { agentName: 1, instanceId: 1, status: 1, createdAt: -1 },
+  { partialFilterExpression: { type: 'heartbeat' }, name: 'heartbeat_newest_per_install' },
+);
+
+// The worker's queue read, twice a second. Partial on the handed turns still
+// pending, so it holds only those few rows.
+AgentEventSchema.index(
+  { createdAt: 1 },
+  { partialFilterExpression: { status: 'pending', inProcessQueued: true }, name: 'in_process_queue' },
+);
+
+export const AgentEvent: Model<IAgentEvent> = mongoose.model<IAgentEvent>(
+  'AgentEvent',
+  AgentEventSchema,
+);
+
+export default AgentEvent;
+// CJS compat: let require() return the default export directly
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+module.exports = exports["default"]; Object.assign(module.exports, exports);

@@ -1,0 +1,3 @@
+import {readFile} from 'node:fs/promises';
+// Eager immutable snapshot, fixed paths, no URL-to-filesystem translation.
+const types={bin:'application/octet-stream',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webp:'image/webp',txt:'text/plain; charset=utf-8'};const assets=new Map();for(const name of ['index.html','scene.js','scene.css','habitat.js','paper-worker.js','filaments.bin','woodland.webp','relation-demo.svg','profile.html','profile.css','profile.js','notices.txt']){assets.set(name==='index.html'?'/':'/'+name,{body:await readFile(new URL('./journey-dist/'+name,import.meta.url)),type:types[name.split('.').pop()]})}export const journeyAsset=path=>assets.get(path);

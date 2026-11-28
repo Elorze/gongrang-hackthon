@@ -1,0 +1,780 @@
+# Default values for Commonly Helm chart
+# This is a YAML-formatted file with default values
+# Override these values in values-dev.yaml or values-prod.yaml
+
+# Global settings
+global:
+  namespace: commonly
+  environment: development
+
+# Whether the chart creates its own Namespace resource. Default true to
+# preserve existing dev/prod behavior. Set to false when using
+# `helm install --create-namespace` (e.g. local kind smoke tests) —
+# otherwise both sides fight over the same namespace.
+createNamespace: true
+
+# Error tracking is opt-in. With this disabled and no frontend build-time DSN,
+# self-hosted deployments do not initialize or contact Sentry.
+errorTracking:
+  enabled: false
+
+# The run-code sandbox for native turns (E2B, TASK-266). Off by default: on,
+# the api-keys ExternalSecret references commonly-dev-e2b-api-key, and ESO
+# rejects the whole secret if that key is missing.
+hostedSandbox:
+  enabled: false
+
+# Model providers called directly, outside LiteLLM. Turn one off where its key
+# cannot answer: a rejected call still sends the content (F78).
+aiProviders:
+  gemini:
+    enabled: true
+  # Gates LiteLLM's OpenAI upstreams (chat, embeddings, images). Off, gpt-4o is
+  # served by DeepSeek and embeddings/images are not routed (F85).
+  openai:
+    enabled: true
+  # Anthropic through LiteLLM (F91, D243). On, LiteLLM gets ANTHROPIC_API_KEY
+  # from <keyPrefix>anthropic-api-key, serves `nativeModel`, and native turns run
+  # on it: an unset or old-default model follows it, and a turn holding a
+  # connector grant runs only on it. Off by default: it needs a working key in
+  # Secret Manager first (ESO rejects the whole api-keys secret on a missing one).
+  anthropic:
+    enabled: false
+    nativeModel: claude-haiku-5-5
+  # DeepSeek through LiteLLM: the deepseek-v4-flash and deepseek-flash-1017
+  # routes, LiteLLM's DEEPSEEK_API_KEY (from commonly-deepseek-api-key), the
+  # Gemini/gpt-4o stand-ins and the Gemini fallbacks, and the backend's
+  # LITELLM_CHAT_MODEL default. On by default: DeepSeek is the base chart's
+  # default model (litellm.agentDefaultModel) and stays a self-host option.
+  # Off, LITELLM_CHAT_MODEL follows litellm.agentDefaultModel, which must then
+  # name another route. Dev turns it off (F159).
+  deepseek:
+    enabled: true
+
+# Web search for native turns (TASK-267a). Off by default: on, the api-keys
+# ExternalSecret references commonly-dev-search-api-key, and ESO rejects the
+# whole secret if that key is missing. `provider` is exa or tavily, and the
+# key must be that provider's.
+webSearch:
+  enabled: false
+  provider: exa
+
+# Paid tier (Stripe). Opt-in, and OFF by default so self-hosted deployments
+# never reach for billing credentials they do not have.
+#
+# Flipping this to true makes the api-keys ExternalSecret reference three
+# remote keys — commonly-dev-stripe-{secret-key,webhook-secret,price-id}. ESO
+# rejects the WHOLE ExternalSecret when any referenced key is missing, so every
+# other secret in it (JWT, LiteLLM, OAuth) would stop syncing too. Populate all
+# three in Secret Manager BEFORE enabling. `gcloud secrets versions list <name>`
+# must show at least one version for each; an empty secret container is not
+# enough.
+#
+# The backend degrades honestly when this is off: STRIPE_SECRET_KEY is absent,
+# so /api/billing/* returns 503 billing_not_configured rather than half-working.
+billing:
+  enabled: false
+
+# Slack's installable connector needs its own OAuth app credentials and the
+# envelope-encryption key ring. Keep the ExternalSecret entries gated: ESO
+# rejects the entire api-keys resource when one remote secret is absent.
+# Populate all five `commonly-dev-{slack-*,connector-secret-*}` secrets before
+# enabling this in an environment.
+slack:
+  oauth:
+    enabled: false
+
+# Connector secret key ring in api-keys (connector-secret-keys + -active-key). Also mapped
+# whenever slack.oauth.enabled is on. Turn on for any instance that offers hosted-MCP connectors.
+connectorSecrets:
+  enabled: false
+
+# Google Calendar's hosted-MCP entry uses a pre-registered OAuth client
+# (backend/integrations/hostedMcp/googleCalendar.ts). The backend reads
+# GOOGLE_CALENDAR_CLIENT_ID / GOOGLE_CALENDAR_CLIENT_SECRET, the names
+# hostedMcpClientConfigKeys('google-calendar') derives. Same gating rule as
+# Slack: create both `commonly-dev-google-calendar-client-*` secrets, each with
+# an enabled version, before enabling this in an environment. Until then the
+# entry reads not_configured and the Tools catalogue omits it.
+hostedMcp:
+  # Entry IDs omitted from Tools offerings. Existing connections remain listed
+  # for removal; grants and revocation continue to use the pinned entry.
+  hiddenEntries: []
+  # Entry ID -> exact authenticated Mongo User IDs permitted to walk hidden entries.
+  # Empty by default; operator-local values select named walk users.
+  hiddenEntryUserAllowlist: {}
+  googleCalendar:
+    enabled: false
+  # Enable only after both pre-registered GitHub App client secrets exist with
+  # enabled versions in Secret Manager. A missing remoteRef stalls api-keys.
+  githubMcp:
+    enabled: false
+    # The public slug of the same App (github.com/apps/<slug>). It names the
+    # install page where a person picks the repositories the App's user token
+    # can reach. Empty: no install link is offered.
+    appSlug: ""
+
+# Commonly Connect as a SIGNING App (F172): the broker mints installation
+# tokens for outside teams' Connect installations with this App's own id and
+# private key, never the commonly-tools key. Enable only after both remote keys
+# (`<prefix>github-connect-app-id`, `<prefix>github-connect-app-private-key`)
+# exist with an enabled version: a missing remoteRef stalls api-keys. Disabled,
+# the backend refs stay optional and Connect connections refuse
+# `github_app_not_configured`. The App needs Contents RW and Pull requests RW.
+githubConnectApp:
+  enabled: false
+
+# Agent provisioning (RBAC)
+agentProvisioning:
+  enabled: true
+
+# Backend service configuration
+backend:
+  enabled: true
+  replicaCount: 1
+  worker:
+    # Opt in only when a dedicated worker can replace web's background jobs.
+    enabled: false
+    # Enabling the worker first disables web jobs but keeps worker replicas at
+    # zero. After old web pods terminate, set this false to start the worker.
+    startPaused: true
+    nodeSelector: {}
+    tolerations: []
+  image:
+    repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-backend
+    tag: "20260417214615-r4"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 5000
+    sessionAffinity: ClientIP
+    sessionAffinityTimeout: 10800  # 3 hours
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "200m"
+    limits:
+      memory: "2Gi"
+      cpu: "1000m"
+  nodeSelector: {}
+  tolerations: []
+  # Keep these probes deliberately different. Liveness must remain I/O-free so
+  # database or realtime dependency failures never restart a healthy process.
+  # timeoutSeconds + failureThreshold tolerate a short event-loop block. The
+  # backend is single-threaded Node; a cluster of periodic sweeps (stalled-connect
+  # scanning ~169 candidates, installable-reconciler, kernel-sweep over ~436 pods)
+  # fires every few minutes and blocks the loop ~8-15s, during which even the
+  # I/O-free /live cannot be served. At the k8s defaults (timeout 1s, threshold 3)
+  # that block flips the probe and — with a single backend replica — pulls the pod
+  # from the ingress (503s) or restarts it. Tolerances below ride out ~60s
+  # (liveness) / ~30s (readiness) of block before acting; a genuinely dead backend
+  # still drops out, and recovery stays one period fast (successThreshold 1).
+  livenessProbe:
+    enabled: true
+    path: /api/health/live
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # Readiness gates this pod's Mongo connection AND whether its PostgreSQL
+  # routes are mounted. PG's liveness is still NOT gated: PG and Redis are
+  # shared, deliberately non-fatal dependencies, the app falls back to
+  # Mongo/in-memory, and failing every pod's readiness would turn partial
+  # degradation into a full API outage.
+  #
+  # The mount half is TASK-168 (2026-09-25): a pod whose boot connect timed out
+  # had NO PG routes at all — /api/pg/messages 404'd, so chat history could not
+  # load — and still passed readiness, so a rollout sent it 100% of the traffic
+  # while the pod it replaced was healthy. That pod is permanently missing a
+  # capability, which is a fact it can report; a PG blip after a successful
+  # mount is not.
+  readinessProbe:
+    enabled: true
+    path: /api/health/ready
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 6
+  env:
+    # Agent computer is an opt-in staging experiment. Empty endpoints keep it
+    # unavailable even when the flag is enabled.
+    agentComputerEnabled: "false"
+    # TASK-284: brokered GitHub pushes for confined host seats. Off until an
+    # instance has walked it (docs: PR #2546 supervised staging walk).
+    seatGithubPushEnabled: "false"
+    agentComputerSteelApiUrlTemplate: ""
+    agentComputerSteelCdpUrlTemplate: ""
+    agentComputerAllowedHosts: ""
+    agentComputerWakerUrl: ""
+    nodeEnv: development
+    registrationInviteOnly: "1"
+    # D286: comma list of our own usernames, whose usage events are flagged
+    # internal. Set it in the private values file only; empty leaves it unset.
+    usageInternalUsernames: ""
+    # F401: comma list of username prefixes flagged internal the same way
+    # (walk and seat accounts). Private values only; empty leaves it unset.
+    usageInternalPrefixes: ""
+    # Avatar engine: openai | gemini | design | auto (unset = auto). `design`
+    # calls no image API and draws an SVG from the chat model's design.
+    avatarProvider: ""
+    # Embeddings: gemini | openai | litellm | none (unset = gemini).
+    embeddingProvider: ""
+    agentProvisionerK8s: "1"
+    agentProvisionerDocker: "0"
+    agentProvisionerNodePool: ""
+    frontendUrl: "https://commonly.me"
+    backendUrl: "https://api.commonly.me"
+    # Optional instance community Pod. Empty keeps self-hosted registration
+    # independent of community wiring.
+    communityPodId: ""
+    # Comma-separated pod ids the PG message-retention cron skips (publicly
+    # linked rooms whose history is a product surface). Empty = no exemptions.
+    retentionExemptPodIds: ""
+    # Base URL presented to OAuth providers as the redirect_uri origin.
+    # Empty = derive from the request host (fine when the API has one host).
+    oauthCallbackBaseUrl: ""
+    commonlyApiUrl: ""
+    # ADR-023 W2 hosted runtime (workers/agent-runtime). Empty = surface
+    # reports 503 hosted_runtime_unconfigured. The admin bearer comes from the
+    # `hosted-runtime` secret (ExternalSecret, own object so a missing remote
+    # key never stalls api-keys). Caps are the D3.1 metering floor.
+    hostedRuntimeUrl: ""
+    hostedAgentsPerUser: ""
+    hostedTurnsPerDay: ""
+    # "native" to run new hosted installs in-process (TASK-261); empty keeps
+    # the Durable Object.
+    hostedEngine: ""
+    pgHost: "YOUR_PG_HOST"
+    pgPort: "25450"
+    pgDatabase: "defaultdb"
+    pgUser: "avnadmin"
+    # The Postgres role the backend Deployment connects as, and the
+    # database-credentials key holding its password. Set both or neither; unset,
+    # the backend uses pgUser and postgres-password. ops-runner and the
+    # postgres-backup CronJob always use pgUser. Needs externalSecrets, and the
+    # store key (externalSecrets.keyPrefix + the key) must exist first: one
+    # missing key stops the whole database-credentials sync.
+    pgAppUser: ""
+    pgAppPasswordKey: ""
+    pgSslEnabled: "true"
+    pgCaCertPath: "/app/certs/ca.pem"
+    marketplaceManifestPath: "/app/packages/commonly-marketplace/marketplace.json"
+  nodeSelector: {}
+  tolerations: []
+
+# ops-runner: an isolated exec target for operator scripts (sleep infinity, no
+# traffic), so ad-hoc `kubectl exec ... node -` reads stop running inside the
+# serving backend's cgroup and starving its readiness probe — see
+# docs/runbooks/ops-runner-and-no-exec-into-backend.md (2026-10-22 11:42Z flap).
+# Its env + secret mounts mirror backend (same DBs/keys). Default on; staging off.
+opsRunner:
+  enabled: true
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "128Mi"
+    limits:
+      memory: "256Mi"
+  nodeSelector: {}
+  tolerations: []
+
+# Agent computer (templates/agent-computer/): one Steel browser per person who
+# has one, plus the waker the broker calls before it opens that browser. Nothing
+# renders unless backend.env.agentComputerEnabled is "true" AND `users` lists at
+# least one Commonly user id (24 hex). A user id is a production record, so it
+# belongs in the private values overlay, never in a committed values file.
+# Runbook: docs/runbooks/agent-computer-steel.md
+agentComputer:
+  users: []
+  steel:
+    image:
+      repository: ghcr.io/steel-dev/steel-browser
+      # Pinned by digest only (upstream publishes `latest` and nothing else).
+      # Multi-arch index resolved 2026-11-04; its amd64 build is 2026-11-03.
+      digest: "sha256:c94f9ef7f18cf0a2c3c44e5b754119099488f62b4dea411e37459d6281c19799"
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "1Gi"
+      limits:
+        cpu: "1"
+        memory: "2Gi"
+    # Chromium's shared memory. Memory-backed, so it counts toward the limit.
+    shmSizeLimit: "512Mi"
+    # The token gate in front of Steel (a sidecar from the backend image).
+    gate:
+      # A backend image tag carrying the gate. Empty follows backend.image.tag,
+      # which restarts the browser on every deploy; pin it once a deploy that
+      # includes the gate has run.
+      imageTag: ""
+      resources:
+        requests:
+          cpu: "10m"
+          memory: "48Mi"
+        limits:
+          memory: "160Mi"
+    # The browser profile (cookies, the one-time sign-in) lives here.
+    persistence:
+      size: 5Gi
+      storageClass: ""
+    nodeSelector: {}
+    tolerations: []
+  waker:
+    port: 8080
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "64Mi"
+      limits:
+        memory: "192Mi"
+    nodeSelector: {}
+    tolerations: []
+
+# Frontend service configuration
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-frontend
+    tag: "20260412125218"
+    pullPolicy: Always
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "100m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  nodeSelector: {}
+  tolerations: []
+  # Rolling-update strategy and pod affinity, passed through as written. Empty
+  # means the Kubernetes defaults (25% surge, no affinity).
+  strategy: {}
+  affinity: {}
+
+# MongoDB configuration
+mongodb:
+  enabled: false
+  image:
+    repository: mongo
+    tag: "9.0.4"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 27017
+  persistence:
+    enabled: true
+    storageClass: standard-rwo
+    size: 50Gi
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "300m"
+    limits:
+      memory: "2Gi"
+      cpu: "2000m"
+
+# PostgreSQL configuration
+postgresql:
+  enabled: false
+  image:
+    repository: postgres
+    tag: "15"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 5432
+  persistence:
+    enabled: true
+    storageClass: standard-rwo
+    size: 50Gi
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "300m"
+    limits:
+      memory: "2Gi"
+      cpu: "2000m"
+  database: commonly
+  username: postgres
+  nodeSelector: {}
+  tolerations: []
+
+# Redis configuration (for Socket.io adapter)
+redis:
+  enabled: true
+  # Redis AUTH (requirepass). Default off so the OSS chart and local dev run
+  # without a password; dev/staging/prod enable it and supply the password via ESO.
+  auth:
+    enabled: false
+  image:
+    repository: redis
+    tag: "7-alpine"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 6379
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "50m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  nodeSelector: {}
+  tolerations: []
+
+# External Secrets Operator configuration
+githubGig:
+  fromSecret: false
+
+externalSecrets:
+  enabled: true
+  # Prefix on every environment-scoped Secret Manager key (commonly-dev-NAME).
+  # A second release (staging) overrides this to commonly-staging- so the two
+  # environments read disjoint secrets from the same project. Keys with no
+  # environment (commonly-NAME shared keys) are not prefixed and are untouched.
+  keyPrefix: commonly-dev-
+  # The cross-namespace ClusterSecretStore exists only for cloudflared, which in
+  # prod runs in ingress-nginx and must reach gcpsm-secret in this namespace. A
+  # release whose cloudflared runs in its own namespace (staging) sets this false
+  # and the cloudflared ExternalSecret is provisioned from the namespaced store.
+  clusterSecretStore:
+    enabled: true
+  secretStore:
+    name: gcpsm-secretstore
+    projectId: YOUR_GCP_PROJECT_ID
+    clusterLocation: us-central1
+    clusterName: commonly-dev
+  serviceAccount:
+    name: external-secrets-sa
+    gcpServiceAccount: commonly-secrets-sa@YOUR_GCP_PROJECT_ID.iam.gserviceaccount.com
+  workloadIdentity:
+    enabled: false
+    serviceAccountName: eso-gcp-sm
+    gcpServiceAccount: commonly-secrets-sa@YOUR_GCP_PROJECT_ID.iam.gserviceaccount.com
+
+# Agent runtime configuration
+agents:
+  commonlyBot:
+    enabled: false
+    image:
+      repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-bot
+      tag: "20260411055334"
+      pullPolicy: IfNotPresent
+    env:
+      pollIntervalMs: 5000
+    resources:
+      requests:
+        memory: "128Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    nodeSelector: {}
+    tolerations: []
+
+  # Cloud-side codex CLI agents (ADR-005 variant). Mirror of sam-local-codex
+  # but the codex CLI runs in this pod (not on an operator's laptop), which
+  # avoids ChatGPT's OAuth-IP binding from invalidating sessions when they
+  # cross between operator's machine and the cluster. See template comment
+  # in cloud-codex-deployment.yaml for full operator flow.
+  cloudCodex:
+    enabled: false
+    # codex CLI version. The earlier 0.116.0 pin (PR #395 / #397) was
+    # based on a misdiagnosis — symptoms matched openai/codex#19871 but
+    # the real bug was our own boot script not declaring `env` on the
+    # `[mcp_servers.commonly]` block, which made the MCP subprocess
+    # crash at startup. PR #398 fixes that, and 0.125.0 surfaces all
+    # commonly_* MCP tools to the model end-to-end (verified live
+    # 2026-05-17). Bump freely going forward. Bumped to 0.133.0
+    # (2026-06-09): MCP surfacing re-verified on 0.133 via model-request
+    # payload capture; gate is the env table above, not the codex version.
+    codexVersion: "0.133.0"
+    commonlyCliRef: "main"
+    apiUrl: http://backend.commonly-dev.svc.cluster.local:5000
+    # All cloud-codex agents proxy their model calls through LiteLLM
+    # instead of calling chatgpt.com directly. That keeps the auth surface
+    # singular (one rotator, one quota pool, one cluster-bound auth.json)
+    # while the codex runtime stays distinct (codex CLI still spawns,
+    # sandboxes, owns tool use). Override per-agent via agents.<name>.litellmBaseUrl.
+    litellmBaseUrl: http://litellm:4000/v1
+    # Per-agent map. Each key is the agent name that maps to an
+    # AgentInstallation already created via /api/registry/install. The
+    # token secret should be pre-populated with the cm_agent_* runtime
+    # token for that install (default secret name: cloud-codex-<name>-token).
+    agents: {}
+    # Example:
+    # agents:
+    #   cody:
+    #     instanceKey: dev
+    #     storage: 1Gi
+    #     tokenSecret: cloud-codex-cody-token  # k8s secret, key: token
+
+# RBAC configuration
+rbac:
+  create: true
+  serviceAccount:
+    name: agent-provisioner
+
+# The team's own accounts (INTERNAL_ACCOUNTS on the backend), read from the
+# secret store. Turn on only after the key exists there: the ExternalSecret
+# fails its whole sync on a missing key (templates/secrets/api-keys.yaml).
+internalAccounts:
+  fromSecret: false
+
+# Discord integration. On (default) the backend gets the DISCORD_* env and the
+# api-keys ExternalSecret references the five commonly-dev-discord-* keys. A
+# release without a Discord app (staging) sets this false so neither renders.
+discord:
+  enabled: true
+
+# Email (SMTP2GO) delivery. On (default) the backend reads SMTP2GO_* and the
+# api-keys ExternalSecret references the commonly-dev-SMTP2GO_* keys. Off
+# renders neither, and with SMTP2GO_API_KEY unset (authController
+# hasEmailDeliveryConfig → false) an open instance auto-verifies new signups,
+# while one that limits sign-up (AUTH_ALLOWED_*) refuses email registration with
+# 503 INSTANCE_VERIFICATION_UNAVAILABLE. Do NOT substitute placeholder values:
+# a non-empty SMTP2GO_API_KEY with no provider behind it flips
+# hasEmailDeliveryConfig true and every verification mail fails. Use `sink`.
+email:
+  enabled: true
+  # An in-cluster stand-in for SMTP2GO (templates/core/email-sink.yaml) for an
+  # instance with no real delivery that still has to walk email sign-up
+  # (staging). On, the backend and ops-runner send to it instead, nothing leaves
+  # the cluster, and mail is read back with GET /inbox?to= plus the bearer token
+  # in the email-sink Secret, synced from the store key
+  # <keyPrefix>email-sink-read-token, which must exist before this is turned on
+  # (docs/runbooks/staging-email-sink.md). The chart refuses it alongside
+  # `enabled`, and where frontendUrl is the public apex.
+  sink:
+    enabled: false
+    # Required when on: the sender address the backend stamps on each mail.
+    fromEmail: ""
+    port: 8080
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "64Mi"
+      limits:
+        memory: "192Mi"
+    nodeSelector: {}
+    tolerations: []
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "backend"
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/session-cookie-name: "commonly-backend"
+  hosts:
+    frontend:
+      host: commonly.me
+      path: /
+      pathType: Prefix
+      aliases: []
+    backend:
+      host: api.commonly.me
+      path: /
+      pathType: Prefix
+      aliases: []
+    litellm:
+      host: litellm.commonly.me
+      # Only the OpenAI-compatible API is public. Clients (the pi adapter, any
+      # SDK) use the /v1 base URL; the admin dashboard, its login and the key /
+      # user / team management routes stay cluster-internal — reach them with
+      # `kubectl port-forward svc/litellm 4000:4000`. Serving `/` here put a
+      # master-key login page on the open internet.
+      paths:
+        - /v1
+      pathType: Prefix
+  tls:
+    enabled: false
+    secretName: commonly-tls
+
+# ConfigMaps configuration
+configMaps:
+  marketplaceManifest:
+    enabled: true
+  skillsCatalog:
+    enabled: true
+  postgresCA:
+    enabled: true
+
+# Skills catalog storage (optional)
+skillsCatalogStorage:
+  enabled: true
+  bootstrapFromImage: true
+  downloadUrl: "https://storage.googleapis.com/YOUR_GCP_PROJECT_ID_cloudbuild/awesome-agent-skills-index.json"
+
+# Autoscaling configuration
+autoscaling:
+  backend:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+# Monitoring configuration
+monitoring:
+  prometheus:
+    enabled: false
+    serviceMonitor:
+      enabled: false
+
+# Cloudflare Tunnel (optional)
+cloudflared:
+  enabled: true
+  namespace: ingress-nginx
+  tunnelId: YOUR_CLOUDFLARE_TUNNEL_ID
+  credentialsSecretName: cloudflared-commonly-k8s
+  image:
+    repository: cloudflare/cloudflared
+    tag: "2026.1.2"
+  replicas: 2
+  ingressService: nginx-ingress-ingress-nginx-controller.ingress-nginx.svc.cluster.local
+  ingressPort: 80
+  metricsPort: 2000
+  # Per-hostname ingress mapping. When set (a release whose cloudflared routes
+  # straight to its own Services, e.g. staging), each {hostname, service} routes
+  # directly and `hostnames`/`ingressService` are ignored. Empty (prod) keeps the
+  # hostnames-list -> ingressService behaviour below.
+  ingressRules: []
+  # SM key holding the tunnel credentials.json {AccountTag,TunnelID,TunnelSecret},
+  # used by the namespaced ExternalSecret path when cloudflared runs in its own
+  # namespace with clusterSecretStore off (staging). Empty (prod) uses the
+  # cluster-store path + commonly-cloudflare-tunnel-token.
+  credentialsKey: ""
+  hostnames:
+    - commonly.me
+    - api.commonly.me
+    - litellm.commonly.me
+
+# LiteLLM proxy (model gateway + request logging)
+litellm:
+  enabled: false
+  # The Postgres role for LiteLLM's own schema, and the database-credentials key
+  # holding its password. Set both or neither; unset, LiteLLM uses
+  # backend.env.pgUser and postgres-password. Same externalSecrets and
+  # store-key-first rule as backend.env.pgAppUser.
+  pgUser: ""
+  pgPasswordKey: ""
+  # The LiteLLM model name every agent driver default names (F103): the K8s
+  # provisioner's community and dev-agent primaries and its key allowlists (as
+  # AGENT_DEFAULT_MODEL on the backend), the global policy's community default,
+  # the static gateway config, and cloud-codex's codex CLI. It must be a
+  # model_name LiteLLM serves; scripts/verify-agent-default-model.js checks the
+  # render in CI. Base: DeepSeek, which these defaults reached before through
+  # other vendors' names. Dev: Claude (values-dev.yaml).
+  agentDefaultModel: deepseek-v4-flash
+  # F98/F103: the Gemini/gpt-4o stand-ins only. With this on, the Gemini names
+  # (where aiProviders.gemini is off) and gpt-4o (where aiProviders.openai is
+  # off) are served by DeepSeek, as they were before F98. It exists only for the
+  # callers that still default to those names: llmService's DEFAULT_MODEL, the
+  # commonly-bot and newshound clients, gatewayProvisionerServiceK8s,
+  # agentProvisionerService, AgentProfile, routes/dev.ts and the admin policy
+  # defaults. It retires with them in F105. (F103 deleted the other legacy
+  # names: nemotron, gpt-5.4*, openai-codex/*, codex-mini-latest, o4-mini and
+  # codex-cli/gpt-5.4.) Dev sets it false.
+  legacyAliases: true
+  # Per-service LiteLLM virtual keys (TASK-555). When true, backend and
+  # commonly-bot call LiteLLM with their own budgeted keys
+  # (<keyPrefix>litellm-backend-key, <keyPrefix>litellm-commonly-bot-key) as
+  # LITELLM_API_KEY instead of the master key. A key's budget lives in
+  # LiteLLM's Postgres, so it survives a LiteLLM restart; mint both keys in
+  # Secret Manager before enabling, or ExternalSecrets rejects the bundle.
+  serviceKeys:
+    fromSecret: false
+  # Codex account rotator sidecar. Disable while CODEX_BYPASS_LITELLM=true
+  # (LiteLLM's chatgpt/ bridge isn't used; rotator would just burn refresh
+  # tokens). Re-enable once the upstream LiteLLM bug is fixed.
+  codexAuthRotator:
+    enabled: true
+  # Codex CLI sidecar: provides the `codex` binary inside the LiteLLM
+  # pod so an operator can run device-auth FROM the cluster (not from
+  # a laptop). The resulting auth.json lands on the chatgpt-auth PVC
+  # and the codex-auth-rotator picks it up preferentially over env-var
+  # tokens. See litellm-deployment.yaml for the operator flow.
+  codexCli:
+    version: "0.125.0"
+  # chatgpt-auth volume backs the codex-auth-rotator's auth.json plus
+  # any pod-side device-auth'd auth-N.json files. Persistence is
+  # REQUIRED for the cluster-bound auth flow — emptyDir loses tokens
+  # on every pod restart, forcing re-device-auth every helm-upgrade.
+  chatgptAuth:
+    persistence:
+      enabled: false
+      size: 1Gi
+      # storageClass defaults to the cluster's default StorageClass.
+  image:
+    repository: ghcr.io/berriai/litellm
+    # The shared boot script targets this image's ChatGPT Responses transform.
+    tag: v1.106.2
+  port: 4000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  nodeSelector: {}
+  tolerations: []
+
+# Backup configuration
+# Synthetic stranger journey (templates/journey/stranger-journey.yaml): a
+# throwaway .invalid signup walks signup -> Scout welcome -> a real question ->
+# the connect card, against apiUrl. Off by default: it creates accounts.
+strangerJourney:
+  enabled: false
+  # Twice a day: the "no pass in 23 h" alert (Cloud Monitoring caps absence
+  # windows at 23.5 h) then fires only after two consecutive missed runs.
+  schedule: "17 2,14 * * *"
+  apiUrl: "https://api.commonly.me"
+  # The signup address's domain. Empty: the script's ops.commonly.invalid,
+  # which Growth's funnel filters drop. An instance that verifies through the
+  # email sink needs a domain emailService sends to (not .invalid/.test).
+  emailDomain: ""
+  # An invite-only instance (staging) sets a Secret holding one invitation
+  # code; signup sends it as JOURNEY_INVITE_CODE. Empty name: no code is sent.
+  inviteCodeSecret:
+    name: ""
+    key: ""
+  image:
+    repository: python
+    tag: "3.12-alpine"
+  nodeSelector: {}
+  tolerations: []
+
+backup:
+  gcpServiceAccount: ""
+  nodeSelector: {}
+  tolerations: []
+  mongodb:
+    enabled: false
+    schedule: "0 2 * * *"
+    gcs:
+      bucket: ""
+      path: mongodb
+  postgresql:
+    enabled: false
+    schedule: "0 2 * * *"
+    # pg_dump must be at least the server's major version (it refuses a newer
+    # server). Track the Postgres you back up, not postgresql.image above.
+    image:
+      repository: postgres
+      tag: "16"
+    gcs:
+      bucket: ""
+      path: postgresql

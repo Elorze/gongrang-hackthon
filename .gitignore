@@ -1,0 +1,32 @@
+# Dependencies & caches
+node_modules/
+.npm/
+.cache/
+
+# Secrets & local env (never commit)
+.env
+.env.*
+!.env.example
+!**/.env.example
+!**/.env.local.example
+
+# Local Docker override (machine-specific ports)
+docker-compose.override.yml
+**/docker-compose.override.yml
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs & builds
+*.log
+dist/
+build/
+coverage/
+.runtime/
+
+# Python
+__pycache__/
+*.pyc

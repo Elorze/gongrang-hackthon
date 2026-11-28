@@ -1,0 +1,494 @@
+[
+  {
+    "displayName": "commonly-dev: commonly.me is down",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "The frontend failed its uptime check from two or more regions for 2 minutes. Runbook: docs/runbooks/alerting.md#site-down"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "uptime check failing from 2+ regions",
+        "conditionThreshold": {
+          "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.labels.check_id=\"{{uptime:commonly-me}}\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "60s",
+              "perSeriesAligner": "ALIGN_NEXT_OLDER",
+              "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+              "groupByFields": ["resource.label.host"]
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 1,
+          "duration": "120s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: api.commonly.me health is failing",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "GET /api/health failed from two or more regions for 2 minutes. Runbook: docs/runbooks/alerting.md#site-down"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "uptime check failing from 2+ regions",
+        "conditionThreshold": {
+          "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.labels.check_id=\"{{uptime:api-health}}\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "60s",
+              "perSeriesAligner": "ALIGN_NEXT_OLDER",
+              "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+              "groupByFields": ["resource.label.host"]
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 1,
+          "duration": "120s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: a deployment has no available replicas",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A core deployment (backend, frontend, litellm, redis, commonly-bot) has had 0 available replicas for 5 minutes. Runbook: docs/runbooks/alerting.md#deployment-unavailable"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "replicas_available < 1 for 5m",
+        "conditionPrometheusQueryLanguage": {
+          "query": "kube_deployment_status_replicas_available{namespace=\"commonly-dev\",deployment=~\"backend|frontend|litellm|redis|commonly-bot\"} < 1",
+          "duration": "300s",
+          "evaluationInterval": "60s"
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: container crash-looping or failing to start",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A container in commonly-dev has been waiting in CrashLoopBackOff, an image-pull error or a config error for 5 minutes. Runbook: docs/runbooks/alerting.md#crash-loop"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "waiting reason is a failure for 5m",
+        "conditionPrometheusQueryLanguage": {
+          "query": "max by (pod, container, reason) (kube_pod_container_status_waiting_reason{namespace=\"commonly-dev\",reason=~\"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError|CreateContainerError|InvalidImageName\"}) > 0",
+          "duration": "300s",
+          "evaluationInterval": "60s"
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: pod pending for 10 minutes",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A pod in commonly-dev has been Pending for 10 minutes: usually no node fits it (spot reclaimed, pool lost a label, or memory full). Runbook: docs/runbooks/alerting.md#pod-pending"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "phase=Pending for 10m",
+        "conditionPrometheusQueryLanguage": {
+          "query": "sum by (pod) (kube_pod_status_phase{namespace=\"commonly-dev\",phase=\"Pending\"}) > 0",
+          "duration": "600s",
+          "evaluationInterval": "60s"
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: container restarting repeatedly",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A container in commonly-dev restarted more than 3 times in 30 minutes (OOM kills and probe failures that recover between restarts show up here, not as a crash loop). Runbook: docs/runbooks/alerting.md#restarts"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "more than 3 restarts in 30m",
+        "conditionPrometheusQueryLanguage": {
+          "query": "increase(kubernetes_io:container_restart_count{monitored_resource=\"k8s_container\",namespace_name=\"commonly-dev\"}[30m]) > 3",
+          "duration": "60s",
+          "evaluationInterval": "60s"
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: node memory above 85%",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A node's non-evictable memory has been above 85% of allocatable for 10 minutes. Next stop is OOM kills or evictions. Runbook: docs/runbooks/alerting.md#node-memory"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "non-evictable memory > 85% for 10m",
+        "conditionPrometheusQueryLanguage": {
+          "query": "kubernetes_io:node_memory_allocatable_utilization{monitored_resource=\"k8s_node\",memory_type=\"non-evictable\"} > 0.85",
+          "duration": "600s",
+          "evaluationInterval": "60s"
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: burst of 5xx at the ingress",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "10 or more 5xx responses in 10 minutes at ingress-nginx. Baseline measured 2026-10-14: 11 in 7 days, never more than 3 in a 10-minute window. Runbook: docs/runbooks/alerting.md#ingress-5xx"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "5xx count > 9 per 10m",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/ingress_5xx\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "600s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 9,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: secret sync failing",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "External Secrets Operator logged more than 3 reconcile errors in an hour. Existing Secrets keep working; a rotated key will not arrive. Baseline measured 2026-10-14: 5 errors in 14 days. Runbook: docs/runbooks/alerting.md#secret-sync"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "reconcile errors > 3 per hour",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/eso_reconcile_errors\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "3600s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 3,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: a Job or CronJob failed",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A Job or CronJob in commonly-dev emitted a Warning event (BackoffLimitExceeded, DeadlineExceeded, FailedCreate). The nightly database backups are the Jobs that matter. Runbook: docs/runbooks/alerting.md#job-failed"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "any Job/CronJob Warning event",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/job_warning_events\" AND resource.type=\"k8s_cluster\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: LiteLLM is failing platform calls",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "More than 5 in-cluster LLM calls (summaries, digest, chat summaries, native apps, commonly-bot) failed in an hour, after LiteLLM's fallbacks. Usually a provider key died. Before 2026-10-15 this ran at ~150/day unseen (Gemini 401s). Runbook: docs/runbooks/alerting.md#litellm-failing"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "failed platform calls > 5 per hour",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/litellm_platform_call_failures\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "3600s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 5,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: the injection-guard would not block",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "LiteLLM's boot check found the injection-guard degraded: a content-filter category did not load, or a known jailbreak line passed. LiteLLM started anyway so model calls keep working, but untrusted pod and page text may now reach models unchecked. The reason is on the litellm log line before the alarm. Runbook: docs/runbooks/alerting.md#injection-guard-degraded"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "the boot check raised injection_guard_degraded",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/injection_guard_degraded\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0,
+          "duration": "0s",
+          "trigger": {
+            "count": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: a stranger journey run failed",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "One synthetic stranger run could not get from signup to an approved connect card, or a step blew its budget. One miss can be a model wobble; two in a row trip the CRITICAL 'has not passed in 23 h' policy. The failed step is in the run's last log line. Runbook: docs/runbooks/alerting.md#stranger-journey"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "a journey run failed",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/stranger_journey_failures\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: the stranger journey has not passed in 23 h",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "No synthetic stranger run has passed in 23 hours. Runs happen every 12 h and after each deploy, so at least two in a row failed or were killed. Treat the signup-to-connect path as broken for strangers until a run passes. Runbook: docs/runbooks/alerting.md#stranger-journey"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "no result=pass for 23 h",
+        "conditionAbsent": {
+          "filter": "metric.type=\"logging.googleapis.com/user/stranger_journey_passes\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "3600s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "duration": "82800s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: signup is closed or failing",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "GET /api/auth/registration-policy has failed, or stopped saying registrationOpen:true, from two or more regions for 2 minutes. A stranger cannot sign up. Runbook: docs/runbooks/alerting.md#signup-or-runtime-auth"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "uptime check failing from 2+ regions",
+        "conditionThreshold": {
+          "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.labels.check_id=\"{{uptime:signup-policy}}\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "60s",
+              "perSeriesAligner": "ALIGN_NEXT_OLDER",
+              "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+              "groupByFields": ["resource.label.host"]
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 1,
+          "duration": "120s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: agent runtime auth is failing",
+    "severity": "CRITICAL",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A bogus cm_agent_ token stopped getting 401 Invalid agent token from /api/agents/runtime/events (two or more regions, 2 minutes). That answer requires the runtime router and its Mongo credential lookups, so agents cannot authenticate. Runbook: docs/runbooks/alerting.md#signup-or-runtime-auth"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "uptime check failing from 2+ regions",
+        "conditionThreshold": {
+          "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.labels.check_id=\"{{uptime:runtime-auth}}\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "60s",
+              "perSeriesAligner": "ALIGN_NEXT_OLDER",
+              "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+              "groupByFields": ["resource.label.host"]
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 1,
+          "duration": "120s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: one user's agent spend passed the daily line",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A user's model spend for today (UTC) passed SPEND_ALARM_USD_PER_DAY, $2 by default, about 50 times the heaviest user-day measured in the two weeks to 2026-10-15. Hosted turns and the E2B sandbox have no provider-side cap, so this is the only signal before the bill. The log line names the user, the amount and the tokens. Runbook: docs/runbooks/alerting.md#user-spend"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "a user crossed the daily spend line",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/user_spend_over_threshold\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: a LiteLLM key passed 80% of its budget",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "A LiteLLM virtual key (backend, commonly-bot, or any other key with a max_budget) has spent 80% of its budget for the period. At 100% LiteLLM answers 422 budget_exceeded and every call on that key fails, so this is the warning before a feature stops. The log line names the key, the spend, the budget and the reset time. Runbook: docs/runbooks/alerting.md#litellm-key-budget"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "a LiteLLM key crossed 80% of its budget",
+        "conditionThreshold": {
+          "filter": "metric.type=\"logging.googleapis.com/user/litellm_key_budget_near_limit\" AND resource.type=\"k8s_container\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_SUM",
+              "crossSeriesReducer": "REDUCE_SUM"
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 0,
+          "duration": "0s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  },
+  {
+    "displayName": "commonly-dev: www.commonly.me no longer reaches the app",
+    "severity": "WARNING",
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "https://www.commonly.me/ has not ended at the app (a 2xx page holding its <div id=\"root\"> mount point, after any redirect) from two or more regions for 10 minutes, so a person who types www gets an error page or the wrong site. This does not check that www redirects to the apex; the runbook curl does. Runbook: docs/runbooks/alerting.md#www-redirect"
+    },
+    "combiner": "OR",
+    "conditions": [
+      {
+        "displayName": "uptime check failing from 2+ regions",
+        "conditionThreshold": {
+          "filter": "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.type=\"uptime_url\" AND metric.labels.check_id=\"{{uptime:www-app}}\"",
+          "aggregations": [
+            {
+              "alignmentPeriod": "300s",
+              "perSeriesAligner": "ALIGN_NEXT_OLDER",
+              "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+              "groupByFields": ["resource.label.host"]
+            }
+          ],
+          "comparison": "COMPARISON_GT",
+          "thresholdValue": 1,
+          "duration": "600s",
+          "trigger": { "count": 1 }
+        }
+      }
+    ]
+  }
+]

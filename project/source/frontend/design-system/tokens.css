@@ -1,0 +1,332 @@
+/* ============================================================
+   Commonly Design System — colors_and_type.css
+   Source of truth: frontend/src/v2/v2.css (production V2 system)
+   ============================================================ */
+
+:root {
+  /* ---------- Brand & accents ---------- */
+  --c-accent:          #1d3fd1;   /* primary blue — CTAs, links, indicators */
+  --c-accent-strong:   #1633a8;   /* hover/pressed accent */
+  --c-accent-soft:     #e9edfb;   /* tinted bg for active nav, badges, soft buttons */
+  --c-accent-text:     #1d3fd1;   /* darker variant for text on white (AA on body) */
+  --c-accent-deep:     #0f2378;   /* deep navy — section heads, dark surfaces */
+
+  --c-focus-ring:      0 0 0 3px rgba(29, 63, 209, 0.18);
+
+  /* Logo / legacy splash blue (from manifest theme-color & logo art) */
+  --c-brand-blue:      #1da1f2;
+
+  /* ---------- Backgrounds ---------- */
+  --c-bg:              #ffffff;   /* main pane */
+  --c-bg-page:         #eef0f4;   /* page / feature bg */
+  --c-bg-subtle:       #f9fafb;   /* rail / panel */
+  --c-surface:         #ffffff;
+  --c-surface-tint:    #f2f4f7;   /* inspector, code blocks */
+  --c-surface-hover:   #f2f4f7;
+  --c-shell-bg:        #eef0f4;   /* shell ground: rail, pods, inspector, gutter around the content card (TASK-122) */
+  --c-content-radius:  6px;      /* the inset content card */
+
+  /* ---------- Borders ---------- */
+  --c-border:          #d0d5dd;   /* default */
+  --c-border-soft:     #e4e7ec;   /* dividers */
+  --c-border-strong:   #98a2b3;   /* hover/focus */
+
+  /* ---------- Text ---------- */
+  --c-fg-primary:      #101828;
+  --c-fg-secondary:    #475467;
+  --c-fg-tertiary:     #667085;
+  --c-fg-muted:        #667085;
+  --c-fg-on-accent:    #ffffff;
+  --c-ink:             #101828;   /* filled buttons are ink; blue is links, marks, halo (TASK-122) */
+  --c-ink-hover:       #1d2939;
+  --c-on-ink:          #ffffff;
+
+  /* ---------- Semantic ---------- */
+  --c-success:         #10b981;
+  --c-success-text: #0f7a53; /* text-on-soft success — mirrors --v2-success-text */
+  --c-success-soft:    #e3f6ec;
+  --c-success-ring:    rgba(16, 185, 129, 0.40); /* live-activity pulse */
+  --c-success-ring-strong: rgba(16, 185, 129, 0.50);
+  --c-warning:         #f4a23a;
+  --c-warning-text: #b45309; /* text-on-surface warning — mirrors --v2-warning-text */
+  --c-warning-soft:    #fdefdc;
+  --c-info:            #0891b2;   /* cyan — distinct from accent blue */
+  --c-info-soft:       #dff4f8;
+  --c-danger:          #ef4444;
+  --c-danger-text:     #b91c1c;
+  --c-danger-soft:     rgba(239, 68, 68, 0.10);
+
+  /* ---------- Character-avatar grounds (TASK-679) ----------
+     The fill behind each avatar figure. Mirrors --v2-avatar-* in v2.css and
+     CHARACTER_GROUNDS in utils/avatars.ts; change all three together. */
+  --c-avatar-agent-1:  #dbe5f1;   /* cool blue */
+  --c-avatar-agent-2:  #e1e6ee;   /* blue-grey */
+  --c-avatar-agent-3:  #d6e7e4;   /* sage */
+  --c-avatar-human-1:  #f1e7df;   /* warm sand */
+  --c-avatar-human-2:  #f2e8d8;   /* warm cream */
+  --c-avatar-human-3:  #efe1dc;   /* blush */
+  --c-avatar-human-4:  #f4e3d7;   /* apricot */
+  --c-avatar-frame:    rgba(16, 24, 40, 0.06);  /* hairline ring */
+  --c-avatar-frame-dark: rgba(255, 255, 255, 0.10);  /* ring on dark; tile stays light */
+
+  /* ---------- Agent role accents (avatar tints, role chips) ---------- */
+  --c-role-pink:       #f472b6;
+  --c-role-violet:     #a78bfa;
+  --c-role-amber:      #fbbf24;
+  --c-role-emerald:    #34d399;
+  --c-role-sky:        #60a5fa;
+  --c-role-rose:       #fb7185;
+
+  /* Integrations (brand palette of supported connectors) */
+  --c-discord:         #5865F2;
+  --c-slack:           #4A154B;
+  --c-telegram:        #229ED9;
+  --c-whatsapp:        #25D366;
+  --c-github:          #333333;
+
+  /* ---------- Geometry ---------- */
+  --c-radius-sm:       4px;       /* chips, inputs, small buttons */
+  --c-radius:          4px;      /* default — inputs, cards inside panels */
+  --c-radius-lg:       6px;      /* the content card, modals, the login card */
+  --c-radius-pill:     999px;
+
+  /* D223 Signal primitives (TASK-730), mirror of v2.css. Light values from the
+     d215 artboard :root; dark values sit in the dark block below. */
+  --c-ink-2:           #1d2433;
+  --c-fill-a:          #333c4e;
+  --c-fill-b:          #161d2c;
+  --c-fill-edge:       #0b101b;
+  --c-on-fill:         #ffffff;
+  --c-accent-fill-a:   #2e50e2;
+  --c-accent-fill-b:   #1b3bc6;
+  --c-key-a:           #ffffff;
+  --c-key-b:           #f4f5f7;
+  --c-key-edge:        rgba(15, 23, 42, 0.14);
+  --c-key-inset:       inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --c-shadow-pane:     0 0 0 1px rgba(16, 24, 40, 0.07), 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 28px -20px rgba(16, 24, 40, 0.18);
+  --c-ring-card:      0 0 0 1px var(--c-border-soft), 0 1px 2px rgba(16, 24, 40, 0.04);   /* card edge: ring + 1px lift */
+  --c-shadow-pop:      0 0 0 1px rgba(16, 24, 40, 0.08), 0 2px 4px rgba(16, 24, 40, 0.04), 0 18px 36px -14px rgba(16, 24, 40, 0.28);
+  --c-scrim:           rgba(16, 24, 40, 0.18);
+  --c-av-ring:         rgba(16, 24, 40, 0.07);
+  --c-font-display:    "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --c-r-6:  6px;
+  --c-r-8:  8px;
+  --c-r-9:  9px;
+  --c-r-10: 10px;
+  --c-r-12: 12px;
+  --c-r-14: 14px;
+
+  /* ---------- Spacing scale ---------- */
+  --c-space-xs:  4px;
+  --c-space-sm:  8px;
+  --c-space-md:  16px;
+  --c-space-lg:  24px;
+  --c-space-xl:  32px;
+  --c-space-2xl: 48px;
+
+  /* ---------- Layout (V2 shell widths) ---------- */
+  --c-rail-w:      76px;
+  --c-pods-w:      272px;
+  --c-inspector-w: 336px;
+
+  /* ---------- Elevation ----------
+     V2 is intentionally flat — shadows are reserved for floating UI
+     (mention dropdowns, login card, modals). Cards use borders, not shadows. */
+  --c-shadow-none: none;
+  --c-shadow-sm:   0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  --c-shadow-md:   0 4px 12px rgba(15, 23, 42, 0.06);
+  --c-shadow-lg:   0 8px 24px rgba(15, 23, 42, 0.12);
+  --c-shadow-pending: none;   /* the one chrome-card shadow: a PENDING decision/approval only */
+
+  /* ---------- Motion ---------- */
+  --c-ease:        cubic-bezier(0.4, 0, 0.2, 1);
+  --c-dur-fast:    80ms;        /* hover/press — V2 default */
+  --c-dur-base:    120ms;
+  --c-dur-slow:    200ms;
+  --c-dur-page:    300ms;       /* layout shifts */
+
+  /* Motion identity — the mark's three dots and the chat typing cue share
+     one cadence. State affordances use the same named timing layer without
+     inheriting the typing semantics. */
+  --motion-stagger:    0.18s;
+  --motion-breath:     1.2s;
+  --motion-pulse:      1.6s;
+  --motion-spin:       0.8s;
+  --motion-ease-breath: ease-in-out;
+  --motion-ease-state:  ease-out;
+  --motion-ease-linear: linear;
+
+  /* ---------- Typography ---------- */
+  /* IBM Plex Sans (self-hosted from the bundle via @fontsource/ibm-plex-sans);
+     SF Pro is the fallback only while the woff2 loads or if it fails. Display
+     is Bricolage Grotesque (--c-font-display). (TASK-122) */
+  --c-font-sans:   "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+                   "Segoe UI", Roboto, sans-serif;
+  --c-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --c-font-mono:   "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale — V2 first, MUI fallbacks where larger */
+  --c-fs-xxs: 10px;   /* kickers, uppercase eyebrows */
+  --c-fs-xs:  11px;   /* timestamps, micro-meta */
+  --c-fs-sm:  12px;   /* secondary text, inspector body */
+  --c-fs-md:  13px;   /* default UI text */
+  --c-fs-base:14px;   /* messages, inputs */
+  --c-fs-lg:  15px;   /* section titles */
+  --c-fs-xl:  16px;
+  /* Featured-card name step (BEND-1, 2026-08-30) — mirrors --v2-fs-feature. */
+  --c-fs-feature: 17px;   /* sidebar titles */
+  --c-fs-2xl: 20px;   /* chat header */
+  --c-fs-3xl: 24px;   /* feature page title */
+
+  --c-fw-regular:  400;
+  --c-fw-medium:   500;
+  --c-fw-semibold: 600;
+  --c-fw-bold:     700;
+  --c-fw-heavy:    800;
+
+  --c-lh-tight:    1.25;
+  --c-lh-base:     1.45;
+  --c-lh-comfy:    1.55;
+  --c-lh-body:     20px;   /* 14/20 body, 12/16 meta, 11/14 labels — mirror --v2-lh-* */
+  --c-lh-meta:     16px;
+  --c-lh-label:    14px;
+  /* Platform brand + tint tokens (connectors) — mirror of --v2-platform-* in
+     src/v2/v2.css; the two move together. */
+  --c-platform-telegram: #2aabee;
+  --c-platform-telegram-soft: #e4f3fb;
+  --c-platform-slack: #611f69;
+  --c-platform-slack-soft: #f3e9f4;
+  --c-platform-discord: #5865f2;
+  --c-platform-discord-soft: #eaecfe;
+  --c-platform-whatsapp: #1fa855;
+  --c-platform-whatsapp-soft: #e5f6ec;
+  --c-platform-x: #111827;
+  --c-platform-x-soft: #eef0f3;
+  --c-platform-instagram: #d62976;
+  --c-platform-instagram-soft: #fbe9f1;
+  --c-platform-messenger: #0084ff;
+  --c-platform-messenger-soft: #e5f2ff;
+  --c-platform-groupme: #00aff0;
+  --c-platform-groupme-soft: #e3f5fd;
+
+  /* ---------- Board status & priority (D215 B-lite, TASK-727) ----------
+     Mirrors v2.css light values. Blocked and P0 are red; in progress stays
+     cobalt; P1, P2, pending and done stay grey, with no green. Dark values
+     live in the dark blocks of frontend/src/v2/v2.css. */
+  --c-status-pending:       #667085;   /* 4.97:1 on white */
+  --c-status-blocked:       #d92d20;   /* 4.83:1 on white; icon + 3px edge */
+  --c-status-blocked-edge:  #d92d20;
+  --c-prio-p0-bg:           #b42318;
+  --c-prio-p0-fg:           #ffffff;   /* 6.57:1 on P0 fill */
+  --c-prio-p2-fg:           #667085;   /* 4.97:1 on white */
+
+}
+
+/* ============================================================
+   Semantic element styles — apply naturally to base HTML
+   ============================================================ */
+
+html, body {
+  font-family: var(--c-font-sans);
+  color: var(--c-fg-primary);
+  background: var(--c-bg-page);
+  font-size: var(--c-fs-base);
+  line-height: var(--c-lh-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Headings — letter-spacing tightens as size grows (V2 feature page → -0.03em) */
+h1, .c-h1 {
+  font-family: var(--c-font-sans);
+  font-size: var(--c-fs-3xl);
+  font-weight: 700;
+  line-height: var(--c-lh-tight);
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: var(--c-fg-primary);
+}
+
+h2, .c-h2 {
+  font-size: var(--c-fs-2xl);
+  font-weight: var(--c-fw-bold);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: var(--c-fg-primary);
+}
+
+h3, .c-h3 {
+  font-size: var(--c-fs-xl);
+  font-weight: var(--c-fw-bold);
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--c-fg-primary);
+}
+
+h4, .c-h4 {
+  font-size: var(--c-fs-lg);
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--c-fg-primary);
+}
+
+p, .c-body {
+  font-size: var(--c-fs-base);
+  line-height: var(--c-lh-comfy);
+  color: var(--c-fg-primary);
+  margin: 0 0 6px;
+}
+
+.c-body-sm {
+  font-size: var(--c-fs-sm);
+  line-height: 1.4;
+  color: var(--c-fg-secondary);
+}
+
+.c-meta {                       /* timestamps, file sizes, pod meta */
+  font-size: var(--c-fs-xs);
+  color: var(--c-fg-tertiary);
+}
+
+.c-eyebrow {                    /* "NOW", "NEXT" labels in inspector */
+  font-size: var(--c-fs-xxs);
+  font-weight: var(--c-fw-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-fg-tertiary);
+}
+
+.c-eyebrow--accent {
+  color: var(--c-accent-text);
+  letter-spacing: 0.12em;
+}
+
+a {
+  color: var(--c-accent-text);
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+
+code, .c-code {
+  font-family: var(--c-font-mono);
+  font-size: 12.5px;
+  background: var(--c-surface-tint);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+pre, .c-pre {
+  font-family: var(--c-font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: var(--c-surface-tint);
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--c-radius-sm);
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+::selection { background: rgba(29, 63, 209, 0.20); }

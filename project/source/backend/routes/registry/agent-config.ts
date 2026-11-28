@@ -1,0 +1,716 @@
+// Agent configuration update route — extracted from registry.js (GH#112)
+// Handles: PATCH /pods/:podId/agents/:name
+const express = require('express');
+const auth = require('../../middleware/auth');
+const { AgentInstallation } = require('../../models/AgentRegistry');
+const AgentProfile = require('../../models/AgentProfile');
+const AgentIdentityService = require('../../services/agentIdentityService');
+const Pod = require('../../models/Pod');
+const {
+  readOpenClawIdentityFile,
+  writeWorkspaceIdentityFile,
+  syncOpenClawSkills,
+} = require('../../services/agentProvisionerService');
+const {
+  getUserId,
+  isGlobalAdminUser,
+  normalizeInstanceId,
+  normalizeConfigMap,
+  normalizeRuntimeAuthProfiles,
+  normalizeSkillEnvEntries,
+  buildIdentityContent,
+  userHasPodAccess,
+  buildAgentProfileId,
+} = require('./helpers');
+const {
+  normalizeToolPolicy,
+  normalizeContextPolicy,
+} = require('./tokens');
+const { validateEnvironmentMcpEntries } = require('../../utils/environmentSpecValidation');
+const {
+  heldTokenOnRowRefusal,
+  identityHoldsRuntimeToken,
+  ownsIdentityCountingPaused,
+  ownsRuntimeIdentity,
+  relabelIdentityDmRows,
+  setIdentityDmRowsStatus,
+  takeBackInstallation,
+  webhookUrlRefusal,
+} = require('../../services/runtimeIdentityOwnership');
+const { webhookUrlRegistrationRefusal } = require('../../services/outboundUrlGuard');
+const { configWriteRefusal, runtimeKeepingType } = require('../../services/configWriteGuard');
+
+// F355: a request's `config.runtime` names the fields it changes, not the whole
+// block. Rebuilding runtime from the request alone let Settings' harness switch
+// (`{ runtime: { adapter } }`) erase the seat's webhookUrl, authProfiles,
+// skillEnv and reportedCli. The stored block is the base; `null` still deletes
+// authProfiles and skillEnv below. An admin moving the seat to another
+// runtimeType replaces the block, so it keeps nothing of the old runtime; an
+// admin echoing the stored type merges like anyone else.
+const typeName = (value: unknown): string => String(value ?? '').trim().toLowerCase();
+const requestedRuntimeOver = (requested: any, existingConfig: any, isInstanceAdmin: boolean) => {
+  const stored = existingConfig?.runtime;
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return requested;
+  if (isInstanceAdmin && 'runtimeType' in requested
+    && typeName(requested.runtimeType) !== typeName(stored.runtimeType)) return requested;
+  return { ...stored, ...requested };
+};
+const { assertAgentRuntimeMayJoinPod } = require('../../services/outsiderGrantAgentJoinPolicy');
+const { runtimeControlRefusal } = require('../../services/runtimeControlValidation');
+const { configRunsInProcess, hostedEngineInEffect, readHostedConfig } = require('../../services/hostedEngine');
+const { logInstallRefusal } = require('../../services/installRefusalLog');
+const { isHostedInstallation, resumeCapRefusal } = require('../../services/hostedRuntimeService');
+
+const agentConfigRouter = express.Router();
+// Serialize this route's IDENTITY.md read/modify/write operations per account.
+// This is process-local; it does not coordinate independent backend replicas.
+const identityWrites = new Map<string, Promise<void>>();
+
+/**
+ * Every field this handler writes, and so every field the installer gate below
+ * covers. The gate is deliberately the whole PATCH, not just `config`: the same
+ * membership-gated handler writes the AgentProfile (`displayName`, `status`,
+ * `instructions`, `persona`, `toolPolicy`, `contextPolicy`, `modelPreferences`)
+ * and drives `config.skillSync`. A narrower gate leaves those open.
+ */
+const HOSTED_ABOUT_MAX = 160;
+
+const INSTALLER_GATED_FIELDS = [
+  'about',
+  'config',
+  'scopes',
+  'status',
+  'displayName',
+  'modelPreferences',
+  'instructions',
+  'persona',
+  'toolPolicy',
+  'contextPolicy',
+];
+
+/**
+ * PATCH /api/registry/pods/:podId/agents/:name
+ * Update agent configuration in a pod
+ */
+agentConfigRouter.patch('/pods/:podId/agents/:name', auth, async (req: any, res: any) => {
+  try {
+    const { podId, name } = req.params;
+    const {
+      config,
+      scopes,
+      status,
+      modelPreferences,
+      instanceId,
+      displayName,
+      instructions,
+      persona,
+      toolPolicy,
+      contextPolicy,
+      about,
+    } = req.body;
+    const normalizedToolPolicy = normalizeToolPolicy(toolPolicy);
+    const normalizedContextPolicy = normalizeContextPolicy(contextPolicy);
+    const normalizedInstanceId = normalizeInstanceId(instanceId);
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const pod = await Pod.findById(podId).lean();
+    if (!pod) {
+      return res.status(404).json({ error: 'Pod not found' });
+    }
+
+    const isCreator = pod.createdBy?.toString() === userId.toString();
+    const membership = pod.members?.find((m: any) => {
+      if (!m) return false;
+      const memberId = m.userId?.toString?.() || m.toString?.();
+      return memberId && memberId === userId.toString();
+    });
+
+    const isInstanceAdmin = req.user?.role === 'admin' || await isGlobalAdminUser(userId);
+    if (!membership && !isCreator && !isInstanceAdmin) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const installation = await AgentInstallation.findOne({
+      agentName: name.toLowerCase(),
+      podId,
+      instanceId: normalizedInstanceId,
+    });
+
+    if (!installation) {
+      return res.status(404).json({ error: 'Agent not installed in this pod' });
+    }
+
+    // For a non-admin, pod membership is a precondition, not an authority. Changing an installed
+    // agent is the installer's or an instance admin's call, because `config`
+    // reaches the owner's machine: agentBinding projects `config.environment`
+    // to the owner's daemon as the seat's declared spec, so a member who can
+    // write it can make that daemon run a declared stdio command and mail the
+    // seat's runtime token to a host of their choosing. Measured on 23e00668:
+    // a non-owner member PATCHed `config.environment` and got 200.
+    const isInstaller = installation.installedBy?.toString?.() === userId.toString();
+    // `req.user.role` is only populated on the API-token auth path, so fall
+    // back to the stored user. Computed even when the caller IS the installer:
+    // the scope below is decided by the ROLE, not by which row they happen to
+    // have installed, and deriving it only on the non-installer path would
+    // scope the same admin's PATCH differently depending on how they
+    // authenticated.
+    if (!isInstaller && !isInstanceAdmin) {
+      return res.status(403).json({
+        error: 'Only the agent installer or an instance admin can change an installed agent',
+        code: 'installer_only',
+        fields: INSTALLER_GATED_FIELDS.filter((field) => field in req.body),
+      });
+    }
+
+    if (displayName !== undefined && (typeof displayName !== 'string'
+      || !displayName.trim() || displayName.trim().length > 80)) {
+      return res.status(400).json({ error: 'Display name must be 1–80 characters' });
+    }
+    // TASK-780: a hosted agent's description is config.hosted.about, the
+    // persona line its system prompt carries. Normalized the way install
+    // normalizes it, but refused rather than cut when too long, so the owner
+    // never saves a sentence that loses its end.
+    const requestedAbout = about === undefined ? undefined
+      : typeof about === 'string' ? about.trim().replace(/\s+/g, ' ') : null;
+    if (requestedAbout === null || (requestedAbout && requestedAbout.length > HOSTED_ABOUT_MAX)) {
+      return res.status(400).json({ code: 'invalid_about',
+        error: `Description must be text of at most ${HOSTED_ABOUT_MAX} characters` });
+    }
+    // Only the native engine reads `about` (hostedNativeRunConfig); a row still
+    // on the Durable Object would take the text and never use it, and its
+    // migration rewrites config.hosted from the card.
+    if (requestedAbout !== undefined && (!isHostedInstallation(installation)
+      || hostedEngineInEffect(installation) !== 'native')) {
+      return res.status(400).json({ code: 'about_hosted_only',
+        error: 'Only a hosted agent on the native engine takes a description here' });
+    }
+    if (normalizedContextPolicy) {
+      const numbers = ['maxTokens', 'compactionThreshold', 'summaryHours'];
+      if (numbers.some((key) => normalizedContextPolicy[key] !== undefined
+        && (!Number.isInteger(normalizedContextPolicy[key]) || normalizedContextPolicy[key] < 1))
+        || (normalizedContextPolicy.maxTokens !== undefined
+          && normalizedContextPolicy.compactionThreshold !== undefined
+          && normalizedContextPolicy.compactionThreshold > normalizedContextPolicy.maxTokens)
+        || ['includeMemory', 'includeSkills', 'includeSummaries'].some((key) => (
+          normalizedContextPolicy[key] !== undefined && typeof normalizedContextPolicy[key] !== 'boolean'
+        ))) {
+        return res.status(400).json({ error: 'Invalid context policy' });
+      }
+    }
+    const requestedSandboxMode = config?.environment?.sandbox?.mode;
+    if (requestedSandboxMode !== undefined && !['none', 'workspace', 'read-only', 'bwrap',
+      'firejail', 'container', 'managed'].includes(requestedSandboxMode)) {
+      return res.status(400).json({ error: 'Invalid sandbox mode' });
+    }
+
+    // WRITE-TIME SHAPE CHECK (TASK-071). This route is one of
+    // TWO backend writers of `config.environment` (the other is
+    // POST /api/registry/install, which checks the same thing), and that field
+    // is projected to the owner's daemon as the seat's declared spec — so an
+    // entry whose fields contradict its own transport is a stored instruction
+    // whose every reader answers differently. Refused here, before any write, rather than
+    // reconciled on the read path: a record that says two things is not a
+    // record a reader should have to arbitrate.
+    //
+    // Deliberately only what THIS BODY declares. The merged result is not
+    // checked, so a row that already holds a malformed entry stays patchable
+    // for its other fields — refusing old records is not this rule's job.
+    if (config && typeof config === 'object' && config.environment !== undefined) {
+      const environmentErrors = validateEnvironmentMcpEntries(config.environment);
+      if (environmentErrors.length) {
+        return res.status(400).json({
+          error: 'Invalid environment spec',
+          code: 'invalid_environment_spec',
+          fields: environmentErrors,
+        });
+      }
+    }
+
+    const savedConfig = normalizeConfigMap(installation.config) || {};
+    const controlRefusal = await runtimeControlRefusal({ agentName: name.toLowerCase(),
+      instanceId: normalizedInstanceId, ownerUserId: String(installation.installedBy),
+      config, effectiveHarness: savedConfig.runtime?.adapter });
+    if (controlRefusal) return res.status(422).json({ code: 'unsupported_runtime_control', error: controlRefusal });
+
+    // Being this row's installer is not enough to point its push webhook
+    // somewhere new. The webhook's replies are posted as the agent identity, so
+    // setting or changing `config.runtime.webhookUrl` takes the sole-installer
+    // rule the runtime-token routes apply (services/runtimeIdentityOwnership),
+    // admins exempt. Clearing it, or resending the stored value, does not.
+    const requestedWebhookUrl = config?.runtime?.webhookUrl;
+    const storedWebhookUrl = normalizeConfigMap(installation.config)?.runtime?.webhookUrl;
+    if (requestedWebhookUrl && requestedWebhookUrl !== storedWebhookUrl && !isInstanceAdmin) {
+      const ownership = await ownsRuntimeIdentity(userId, name.toLowerCase(), normalizedInstanceId);
+      if (!ownership.owned) {
+        return res.status(403).json({ code: ownership.failure, error: webhookUrlRefusal[ownership.failure] });
+      }
+    }
+
+    const applyInstallationSettings = (targetInstallation: any) => {
+      if (!targetInstallation) return;
+      if (config) {
+        const existingConfig = normalizeConfigMap(targetInstallation.config) || {};
+        const nextConfig = { ...existingConfig, ...config };
+        // The Settings model editor receives only these safe fields, never
+        // the full ADR-008 declaration. Preserve MCP, workspace and sandbox
+        // values when it changes a model/effort/adapter control.
+        const environmentControls = config.environment;
+        if (environmentControls && typeof environmentControls === 'object'
+          && !Array.isArray(environmentControls)
+          && Object.keys(environmentControls).every((key) => ['model', 'effort', 'adapter', 'sandbox'].includes(key))
+          && (!environmentControls.sandbox || (typeof environmentControls.sandbox === 'object'
+            && !Array.isArray(environmentControls.sandbox)
+            && Object.keys(environmentControls.sandbox).every((key) => key === 'mode')))) {
+          nextConfig.environment = { ...(existingConfig.environment || {}), ...environmentControls,
+            ...(environmentControls.sandbox ? { sandbox: {
+              ...(existingConfig.environment?.sandbox || {}), ...environmentControls.sandbox,
+            } } : {}) };
+        }
+        if (config.runtime && typeof config.runtime === 'object') {
+          nextConfig.runtime = runtimeKeepingType(requestedRuntimeOver(config.runtime, existingConfig, isInstanceAdmin),
+            existingConfig, { mayChangeType: isInstanceAdmin });
+        }
+        if (nextConfig.runtime && typeof nextConfig.runtime === 'object') {
+          const runtimeConfig = { ...nextConfig.runtime };
+          const normalizedAuthProfiles = normalizeRuntimeAuthProfiles(runtimeConfig.authProfiles);
+          if (normalizedAuthProfiles) {
+            runtimeConfig.authProfiles = normalizedAuthProfiles;
+          } else if (runtimeConfig.authProfiles === null) {
+            delete runtimeConfig.authProfiles;
+          }
+          const normalizedSkillEnv = normalizeSkillEnvEntries(runtimeConfig.skillEnv);
+          if (normalizedSkillEnv) {
+            runtimeConfig.skillEnv = normalizedSkillEnv;
+          } else if (runtimeConfig.skillEnv === null) {
+            delete runtimeConfig.skillEnv;
+          }
+          nextConfig.runtime = runtimeConfig;
+        }
+        targetInstallation.config = new Map(Object.entries(nextConfig));
+      }
+      if (scopes) {
+        targetInstallation.scopes = scopes;
+      }
+      if (status && ['active', 'paused'].includes(status)) {
+        targetInstallation.status = status;
+      }
+      if (displayName) {
+        targetInstallation.displayName = displayName;
+      }
+      // Written past configWriteRefusal, which keeps a client's `config.hosted`
+      // out: only `about` changes, and the engine record stays as stored.
+      if (requestedAbout !== undefined) {
+        const { about: _previous, ...hosted } = readHostedConfig(targetInstallation);
+        const existing = normalizeConfigMap(targetInstallation.config) || {};
+        targetInstallation.config = new Map(Object.entries({
+          ...existing, hosted: { ...hosted, ...(requestedAbout ? { about: requestedAbout } : {}) },
+        }));
+      }
+    };
+
+    const peerInstallations = await AgentInstallation.find({
+      agentName: name.toLowerCase(),
+      instanceId: normalizedInstanceId,
+      status: { $ne: 'uninstalled' },
+    });
+    // A display name belongs to the portable User principal. Check every
+    // installed projection, including paused ones: runtime-token ownership
+    // intentionally looks only at active rows and would reject a paused seat
+    // even when this caller is its sole installer. A DM's row isn't an
+    // installation here either (services/runtimeIdentityOwnership).
+    if (displayName !== undefined && !isInstanceAdmin) {
+      const ownership = await ownsIdentityCountingPaused(userId, name.toLowerCase(), normalizedInstanceId);
+      if (!ownership.owned) {
+        return res.status(403).json({
+          code: ownership.failure,
+          error: 'Only the sole installer or an instance admin can rename this agent identity',
+        });
+      }
+    }
+
+    const peerByPod = new Map(
+      peerInstallations.map((entry: any) => [entry.podId?.toString?.() || '', entry]),
+    );
+    if (!peerByPod.has(podId.toString())) {
+      peerByPod.set(podId.toString(), installation);
+    }
+
+    let accessiblePodIds = [podId.toString()];
+    const dmPeerPodIds = new Set<string>();
+    if (peerByPod.size > 1) {
+      const peerPodIds = Array.from(peerByPod.keys()).filter(Boolean);
+      const peerPods = await Pod.find({ _id: { $in: peerPodIds } })
+        .select('_id members createdBy type')
+        .lean();
+      peerPods.filter((entry: any) => AgentIdentityService.DM_POD_TYPES_GUARD?.has(String(entry.type)))
+        .forEach((entry: any) => dmPeerPodIds.add(entry._id.toString()));
+      accessiblePodIds = peerPods
+        .filter((entry: any) => isInstanceAdmin || userHasPodAccess(entry, userId))
+        .map((entry: any) => entry._id.toString());
+      if (!accessiblePodIds.includes(podId.toString())) {
+        accessiblePodIds.push(podId.toString());
+      }
+    }
+
+    const accessiblePodSet = new Set(accessiblePodIds);
+    const accessibleInstallations: any[] = Array.from(peerByPod.entries())
+      .filter(([entryPodId]: any[]) => accessiblePodSet.has(entryPodId))
+      .map(([, entry]: any[]) => entry);
+
+    // The fan-out reaches this agent's installations in OTHER pods, and those
+    // rows have their own installers. Installing the seat here is not authority
+    // over someone else's row there, so an installer who is not an admin only
+    // writes the rows they installed — while an INSTANCE ADMIN keeps the
+    // instance-wide reach whether or not they are also this row's installer:
+    // authority is a role, not a coincidence of which row they created.
+    const ownsInstallation = (entry: any) => entry?.installedBy?.toString?.() === userId.toString();
+    const installationsToUpdate: any[] = isInstanceAdmin
+      ? accessibleInstallations
+      : accessibleInstallations.filter(ownsInstallation);
+    // A new or changed URL must be https, admins included. A row already
+    // holding this exact URL is exempt so one registered over http stays
+    // patchable until TASK-303's census decides those rows. Checked against
+    // every row the write reaches, not only this pod's: resending this row's
+    // http URL would otherwise copy it onto a peer row that holds an https one.
+    const webhookUrlChangesARow = requestedWebhookUrl && installationsToUpdate.some(
+      (entry: any) => normalizeConfigMap(entry.config)?.runtime?.webhookUrl !== requestedWebhookUrl,
+    );
+    if (webhookUrlChangesARow) {
+      const schemeRefusal = webhookUrlRegistrationRefusal(requestedWebhookUrl);
+      if (schemeRefusal) return res.status(400).json({ code: 'webhook_url_refused', error: schemeRefusal });
+    }
+    // A rename changes the portable User label seen in every pod. Refuse it
+    // unless the same request will update every non-uninstalled projection. A
+    // DM's row is its opener's, so only its label moves, once this write goes
+    // through (relabelIdentityDmRows).
+    const renameLeavesARow = Array.from(peerByPod.entries()).some(
+      ([entryPodId, entry]: any[]) => !dmPeerPodIds.has(entryPodId) && !installationsToUpdate.includes(entry),
+    );
+    if (displayName !== undefined && renameLeavesARow) {
+      return res.status(409).json({
+        code: 'identity_rename_scope_incomplete',
+        error: 'This identity has installations outside your writable pods',
+      });
+    }
+    const writablePodIds = Array.from(new Set(
+      installationsToUpdate
+        .map((entry: any) => entry.podId?.toString?.() || '')
+        .filter(Boolean),
+    ));
+
+    // The runtime type, what Commonly's compute does for an agent it runs, and
+    // the kernel's own records are not this route's to change
+    // (services/configWriteGuard.ts). Checked against every row the write
+    // would reach, before any of them is saved.
+    const writeRefusal = configWriteRefusal({
+      requested: config,
+      targets: installationsToUpdate.map((entry: any) => entry.config),
+      isInstanceAdmin,
+    });
+    if (writeRefusal) {
+      const { status: refusalStatus, ...refusalBody } = writeRefusal;
+      return res.status(refusalStatus).json(refusalBody);
+    }
+    // Every row the description reaches must take it, decided before any is
+    // saved: a row that skipped it while the shared card changed would leave
+    // the card and that agent's prompt saying different things.
+    const takesAbout = (entry: any) => isHostedInstallation(entry) && hostedEngineInEffect(entry) === 'native';
+    if (requestedAbout !== undefined && !installationsToUpdate.every(takesAbout)) {
+      return res.status(400).json({ code: 'about_hosted_only',
+        error: 'Every installation this write reaches must be a hosted agent on the native engine' });
+    }
+    // An installation can show a different label from its bot User, and a pod
+    // lists every installer's card side by side. Guard every active card in
+    // each pod the rename reaches, whoever installed it, plus every card the
+    // affected installers hold elsewhere, before renaming the shared identity.
+    if (displayName !== undefined) {
+      const requestedName = displayName.trim().toLowerCase();
+      const installerIds = Array.from(new Set(installationsToUpdate
+        .map((entry: any) => entry.installedBy?.toString?.())
+        .filter(Boolean)));
+      const ownerInstallations = await AgentInstallation.find({
+        $or: [{ podId: { $in: [...writablePodIds, ...dmPeerPodIds] } }, { installedBy: { $in: installerIds } }],
+        status: 'active',
+      });
+      const nameTaken = ownerInstallations.some((entry: any) => (
+        !(entry.agentName === name.toLowerCase()
+          && (entry.instanceId || 'default') === normalizedInstanceId)
+        && String(entry.displayName || entry.agentName || '').trim().toLowerCase() === requestedName
+      ));
+      if (nameTaken) {
+        return res.status(409).json({
+          code: 'agent_display_name_taken',
+          error: 'Another agent already uses this name',
+        });
+      }
+    }
+    // Decide for every fan-out target before saving any row. A runtime object
+    // without runtimeType also removes an existing native declaration here.
+    if (config?.runtime !== undefined || status === 'active') {
+      try {
+        for (const targetInstallation of installationsToUpdate) {
+          const stored = normalizeConfigMap(targetInstallation.config) || {};
+          const runtime = config?.runtime !== undefined ? config.runtime : stored.runtime;
+          // eslint-disable-next-line no-await-in-loop
+          await assertAgentRuntimeMayJoinPod(
+            targetInstallation.podId, runtime?.runtimeType,
+            hostedEngineInEffect({ config: stored }),
+          );
+        }
+      } catch (joinError: any) {
+        if (joinError?.code === 'outsider_grant_non_native_agent_join') {
+          return res.status(403).json({ code: joinError.code, message: joinError.message });
+        }
+        throw joinError;
+      }
+    }
+
+    // One runtime per agent identity (services/runtimeIdentityOwnership), asked
+    // for each row this write puts in service in process, and again once saved.
+    const entersInProcess = (entry: any) => {
+      const stored = normalizeConfigMap(entry.config) || {};
+      const requested = config?.runtime;
+      const runtime = requested && typeof requested === 'object'
+        ? runtimeKeepingType(requestedRuntimeOver(requested, stored, isInstanceAdmin), stored,
+          { mayChangeType: isInstanceAdmin })
+        : (requested === undefined ? stored.runtime : requested);
+      if (!configRunsInProcess({ ...stored, runtime })) return false;
+      return !configRunsInProcess(stored) || (status === 'active' && entry.status !== 'active');
+    };
+    const rowsEntering = installationsToUpdate.filter(entersInProcess);
+    const holdsToken = () => identityHoldsRuntimeToken(name.toLowerCase(), normalizedInstanceId);
+    const refuseTokenHeld = async () => {
+      const agentName = name.toLowerCase();
+      const mayRevoke = isInstanceAdmin
+        || (await ownsIdentityCountingPaused(userId, agentName, normalizedInstanceId)).owned;
+      return res.status(409).json(heldTokenOnRowRefusal({
+        podId: String(podId), agentName, instanceId: normalizedInstanceId, mayRevoke,
+      }));
+    };
+    if (rowsEntering.length && await holdsToken()) {
+      return refuseTokenHeld();
+    }
+    if (status === 'active') {
+      const installers = new Set<string>(installationsToUpdate
+        .filter((entry: any) => isHostedInstallation(entry) && entry.status !== 'active')
+        .map((entry: any) => String(entry.installedBy)));
+      for (const installer of installers) {
+        // eslint-disable-next-line no-await-in-loop
+        const refusal = await resumeCapRefusal(installer, name.toLowerCase(), normalizedInstanceId);
+        if (refusal) {
+          logInstallRefusal('registry.resume', 'hosted_cap_reached', {
+            userId: installer, agentName: name.toLowerCase(), instanceId: normalizedInstanceId, used: refusal.used, cap: refusal.cap,
+          });
+          return res.status(403).json(refusal);
+        }
+      }
+    }
+    const rowsToRestore = rowsEntering.map((entry: any) => ({
+      key: { agentName: entry.agentName, podId: entry.podId, instanceId: entry.instanceId },
+      previous: entry.toObject(),
+    }));
+
+    // The User row is the name source for chat and the pod roster. An explicit
+    // rename must update that portable identity, not only per-pod projections.
+    let renamedIdentity;
+    try {
+      renamedIdentity = displayName === undefined ? undefined
+        : await AgentIdentityService.renameAgentDisplayName(name, normalizedInstanceId, displayName.trim());
+    } catch (renameError: any) {
+      if (renameError?.code === 'agent_display_name_taken') {
+        return res.status(409).json({ code: renameError.code, error: renameError.message });
+      }
+      throw renameError;
+    }
+    if (renamedIdentity === null) {
+      return res.status(404).json({ error: 'Agent identity not found' });
+    }
+    const effectiveDisplayName = renamedIdentity?.displayName;
+    try {
+      for (const targetInstallation of installationsToUpdate) {
+        applyInstallationSettings(targetInstallation);
+        if (effectiveDisplayName) targetInstallation.displayName = effectiveDisplayName;
+        // eslint-disable-next-line no-await-in-loop
+        await targetInstallation.save();
+      }
+      if (rowsToRestore.length && await holdsToken()) {
+        await Promise.all(rowsToRestore.map(({ key, previous }: any) => takeBackInstallation(key, previous)));
+        return refuseTokenHeld();
+      }
+      if (effectiveDisplayName) {
+        const dmPodIds = await relabelIdentityDmRows(name.toLowerCase(), normalizedInstanceId, effectiveDisplayName);
+        if (dmPodIds.length) {
+          await AgentProfile.updateMany(
+            { agentId: buildAgentProfileId(name, normalizedInstanceId), podId: { $in: dmPodIds } },
+            { $set: { name: effectiveDisplayName } },
+            { runValidators: true },
+          );
+        }
+      }
+      // A DM's row is its opener's, so the save above skipped it, and pausing an
+      // agent means everywhere. Only whoever owns the agent can say that.
+      if (status === 'active' || status === 'paused') {
+        const ownership = isInstanceAdmin
+          ? { owned: true }
+          : await ownsIdentityCountingPaused(userId, name.toLowerCase(), normalizedInstanceId);
+        // One of several owners can't speak for the agent, but a room on their
+        // line is theirs to pay for: their pause or resume reaches those rooms
+        // and no others, or a paused owner keeps paying and a resumed room
+        // never wakes.
+        const coOwner = ownership.failure === 'another_installer' && installationsToUpdate.length > 0;
+        let dmPodIds: unknown[] = [];
+        if (ownership.owned) {
+          dmPodIds = await setIdentityDmRowsStatus(name.toLowerCase(), normalizedInstanceId, status);
+        } else if (coOwner) {
+          dmPodIds = await setIdentityDmRowsStatus(name.toLowerCase(), normalizedInstanceId, status, userId);
+        }
+        if (dmPodIds.length) {
+          await AgentProfile.updateMany(
+            { agentId: buildAgentProfileId(name, normalizedInstanceId), podId: { $in: dmPodIds } },
+            { $set: { status } },
+            { runValidators: true },
+          );
+        }
+      }
+      // The card's sentence is the shared User's, so it follows only when this
+      // write reached every installation of the identity, as a rename must.
+      if (requestedAbout !== undefined && installationsToUpdate.length === peerByPod.size) {
+        await AgentIdentityService.setAgentDescription(name, normalizedInstanceId, requestedAbout);
+      }
+
+      if (
+        status
+        || modelPreferences
+        || displayName
+        || instructions !== undefined
+        || persona !== undefined
+        || normalizedToolPolicy !== null
+        || normalizedContextPolicy !== null
+      ) {
+        const updates: any = {};
+        if (status) updates.status = status;
+        if (modelPreferences) updates.modelPreferences = modelPreferences;
+        if (effectiveDisplayName) updates.name = effectiveDisplayName;
+        if (instructions !== undefined) updates.instructions = instructions;
+        if (persona !== undefined) updates.persona = persona;
+        if (normalizedToolPolicy !== null) updates.toolPolicy = normalizedToolPolicy;
+        if (normalizedContextPolicy !== null) updates.contextPolicy = normalizedContextPolicy;
+        await AgentProfile.updateMany(
+          {
+            agentId: buildAgentProfileId(name, normalizedInstanceId),
+            podId: { $in: writablePodIds },
+          },
+          { $set: updates },
+          { runValidators: true },
+        );
+
+        if ((persona !== undefined || displayName) && normalizedInstanceId && name.toLowerCase() === 'openclaw') {
+          const previousWrite = identityWrites.get(normalizedInstanceId) || Promise.resolve();
+          let releaseWrite!: () => void;
+          const currentWrite = new Promise<void>((resolve) => { releaseWrite = resolve; });
+          identityWrites.set(normalizedInstanceId, currentWrite);
+          try {
+            await previousWrite;
+            const identityContent = await readOpenClawIdentityFile(normalizedInstanceId);
+            if (persona !== undefined) {
+              // Persona-only edits retain the runtime Name. A missing file uses
+              // the installation label instead of renaming it to the instance id.
+              const existingName = identityContent.match(/^- \*\*Name:\*\* ([^\r\n]*)/m)?.[1]?.trim();
+              const identityName = effectiveDisplayName || existingName || installation.displayName
+                || normalizedInstanceId;
+              await writeWorkspaceIdentityFile(
+                normalizedInstanceId, buildIdentityContent(identityName, persona),
+              );
+            } else {
+              // Keep manually edited persona content on a name-only save.
+              const renamed = identityContent.replace(
+                /^(- \*\*Name:\*\* )[^\r\n]*/m,
+                (_line: string, prefix: string) => `${prefix}${effectiveDisplayName || normalizedInstanceId}`,
+              );
+              if (renamed !== identityContent) {
+                await writeWorkspaceIdentityFile(normalizedInstanceId, renamed);
+              }
+            }
+          } finally {
+            releaseWrite();
+            if (identityWrites.get(normalizedInstanceId) === currentWrite) {
+              identityWrites.delete(normalizedInstanceId);
+            }
+          }
+        }
+      }
+    } catch (projectionError) {
+      if (displayName !== undefined) {
+        // A retry with the same name repairs any rows saved before this error.
+        // The collision resolver accepts the same User principal, and every
+        // projection write is idempotent. Expose the repair action explicitly
+        // instead of reporting a generic 500 over a partially saved rename.
+        console.error('Agent identity projection update interrupted');
+        return res.status(503).json({
+          code: 'identity_projection_retryable',
+          error: 'Identity update interrupted. Save again to finish syncing pod names.',
+        });
+      }
+      throw projectionError;
+    }
+
+    const skillSync = config?.skillSync || null;
+    if (skillSync && name.toLowerCase() === 'openclaw') {
+      const mode = skillSync.mode === 'selected' ? 'selected' : 'all';
+      const requestedPodIds = Array.isArray(skillSync.podIds)
+        ? skillSync.podIds.map((id: any) => String(id)).filter(Boolean)
+        : [];
+      let podIdsToSync = requestedPodIds;
+      if (skillSync.allPods) {
+        const installations = await AgentInstallation.find({
+          agentName: name.toLowerCase(),
+          instanceId: normalizedInstanceId,
+          status: 'active',
+        }).lean();
+        podIdsToSync = installations.map((i: any) => i.podId?.toString?.()).filter(Boolean);
+      }
+      if (podIdsToSync.length) {
+        const pods = await Pod.find({ _id: { $in: podIdsToSync } })
+          .select('members createdBy')
+          .lean();
+        podIdsToSync = pods
+          .filter((p: any) => userHasPodAccess(p, userId))
+          .map((p: any) => p._id.toString());
+      }
+      await syncOpenClawSkills({
+        accountId: normalizedInstanceId,
+        podIds: podIdsToSync,
+        mode,
+        skillNames: Array.isArray(skillSync.skillNames) ? skillSync.skillNames : [],
+      });
+    }
+
+    if (renamedIdentity && !renamedIdentity.mirrorSynced) {
+      return res.status(503).json({
+        code: 'identity_mirror_pending',
+        error: 'The name was saved, but chat is catching up. Save again in a moment.',
+      });
+    }
+
+    res.json({
+      success: true,
+      installation: {
+        name: installation.agentName,
+        version: installation.version,
+        status: installation.status,
+        scopes: installation.scopes,
+      },
+      updatedPods: installationsToUpdate.length,
+    });
+  } catch (error) {
+    console.error('Error updating agent:', error);
+    res.status(500).json({ error: 'Failed to update agent' });
+  }
+});
+
+module.exports = agentConfigRouter;
+
+export {};

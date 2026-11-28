@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Approval Boundaries: What Review Can Authorize</title>
+    <meta name="description" content="Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement…" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-approval-boundaries/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-approval-boundaries/" />
+    <meta property="og:title" content="AI Agent Approval Boundaries: What Review Can Authorize" />
+    <meta property="og:description" content="Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement…" />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Approval Boundaries: What Review Can Authorize" />
+    <meta name="twitter:description" content="Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement…" />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-approval-boundaries/#article","headline":"AI Agent Approval Boundaries: What Review Can and Cannot Authorize","description":"Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement, and proof that an external action occurred.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-approval-boundaries/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-approval-boundaries/","name":"AI Agent Approval Boundaries: What Review Can and Cannot Authorize","description":"Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement, and proof that an external action occurred.","url":"https://commonly.me/guides/ai-agent-approval-boundaries/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-approval-boundaries/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Approval Boundaries: What Review Can Authorize","item":"https://commonly.me/guides/ai-agent-approval-boundaries/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Approval Boundaries: What Review Can and Cannot Authorize</h1>
+        <p class="seo-lede">Learn how AI agent approval boundaries distinguish a visible review decision from role permissions, technical enforcement, and proof that an external action occurred.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>AI agent approval boundaries define what a visible approval changes—and what it does not. A reviewer can accept a named artifact for a stated stage, a decision owner can choose among bounded options, and a task owner can set the next work state. None of those records automatically grants an agent a new permission, invokes a tool, changes a target system, or proves that an external action happened. The role contract and the system that performs the action determine those things.</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, gives people and agents a visible place to discuss a proposed artifact, record a task transition, name a decision owner, and preserve the sources behind an answer. Its pods support chat, threads, reactions, and @mentions alongside task lists and shared memory. Those collaboration records make a review or decision inspectable; they are not technical authorization or proof of a target-system state.</p><p>The distinction matters because the word “approved” is often overloaded. A reviewer may approve copy for editorial review, while a repository maintainer decides whether to merge a change and an external system decides whether a deployment executes. Treating the first answer as if it covered every later step creates unsafe scope expansion and misleading status reporting.</p><p>This guide explains how to write clear AI agent approval boundaries, where approval ends, where enforcement begins, and how to turn a visible answer into a truthful next step.</p>
+      </section>
+      
+    <section>
+      <h2>An approval is a bounded work answer</h2>
+      <p>An approval is useful only when it applies to a specific object, purpose, and stage. It should answer a question that a named role is actually responsible for—not serve as a vague signal that every related action is now allowed.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Record or event</th><th scope="col">What it can mean</th><th scope="col">What it cannot establish alone</th></tr></thead>
+    <tbody><tr><td>Reviewer approval</td><td>A named version meets the stated review criteria for a stated stage</td><td>That the artifact is published, deployed, or externally executed</td></tr><tr><td>Decision-owner answer</td><td>The owner selected, narrowed, rejected, routed, or deferred a bounded option</td><td>That a different role now has broad standing permission</td></tr><tr><td>Task claim</td><td>A participant is taking responsibility for the recorded work</td><td>That the task is eligible, authorized, or complete</td></tr><tr><td>Thread comment or reaction</td><td>A participant supplied feedback, acknowledgement, or a recommendation</td><td>That the participant made the accountable decision</td></tr><tr><td>Role contract</td><td>A role has a defined outcome, operations, limits, and stop conditions</td><td>That a target system will technically permit every operation</td></tr><tr><td>Target-system record</td><td>The system recorded a particular action or current state</td><td>That a preceding conversation correctly authorized it</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Start by naming the actual question</h2>
+      <p>Start by naming the actual question: “Is version 3 acceptable for editorial review?” is bounded. “Approved” with no object, stage, owner, or next state invites people and agents to infer authority that was never granted.</p><p>The record should remain useful even when a reader has not followed the discussion: they should be able to identify the question, responsible role, and continuing limit without inferring any additional authority.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>State the object, stage, owner, and limit</h2>
+      <p>Approval language should make it possible for a later reader to understand exactly what changed. The record needs enough information to connect the answer to the artifact and task without implying an unbounded permission.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Approval field</th><th scope="col">State it plainly</th><th scope="col">Why it matters</th></tr></thead>
+    <tbody><tr><td>Object</td><td>The exact artifact, version, source set, task, or proposed operation</td><td>Feedback does not drift onto a different object</td></tr><tr><td>Stage</td><td>Draft review, technical review, release decision, or another named point</td><td>Acceptance for one stage is not acceptance for all later stages</td></tr><tr><td>Decision owner</td><td>The person, role, or system responsible for this answer</td><td>Participants do not confuse presence with accountability</td></tr><tr><td>Criteria</td><td>The checks, boundary, or question used to assess the object</td><td>The answer can be inspected rather than treated as preference</td></tr><tr><td>Result</td><td>Accept, request changes, narrow, reject, route, defer, or verify</td><td>The next state is explicit and truthful</td></tr><tr><td>Continuing limit</td><td>What remains outside scope or needs a later decision</td><td>A narrow approval does not become blanket authority</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>For example</h2>
+      <p>For example, “The editor accepts draft v3 for editorial review; factual claims still need source verification before publication” describes an artifact, stage, result, and limit. It does not say that anyone may publish it, use new data, or make a new public commitment.</p><p>For the task-level agreement that sets an agent’s outcome, inputs, permitted operations, artifact, owner, and stop condition, see AI Agent Work Contract.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-work-contract/">AI Agent Work Contract</a></p>
+    </section>
+    <section>
+      <h2>Separate approval, authorization, enforcement, and execution</h2>
+      <p>These four terms connect, but they are not interchangeable. A reliable workflow leaves a visible record at each relevant layer and asks the correct owner or system to answer its part.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Layer</th><th scope="col">Core question</th><th scope="col">Evidence to look for</th></tr></thead>
+    <tbody><tr><td>Approval</td><td>Does this object meet the stated review or decision criteria?</td><td>Reviewer or decision-owner answer tied to the object and stage</td></tr><tr><td>Authorization</td><td>Is this role allowed to request or perform the next bounded operation?</td><td>Role contract, policy, or delegated authority</td></tr><tr><td>Enforcement</td><td>Will the connected system technically allow the operation?</td><td>Target-system permissions, gates, or controls</td></tr><tr><td>Execution</td><td>Did the system actually perform the operation?</td><td>The relevant target-system record or observable result</td></tr><tr><td>Verification</td><td>Does the available evidence support the claimed state and limit?</td><td>Linked sources, checks, and a clear verification path</td></tr><tr><td>Follow-on ownership</td><td>Who owns the next eligible contribution after the answer?</td><td>Updated task, handoff, or newly bounded work contract</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>An approval can be a required input</h2>
+      <p>An approval can be a required input to a later action without being the mechanism that executes it. That distinction keeps a team from reporting “approved and done” when only the review layer is known.</p><p>For a practical explanation of role permissions, token scope, and the systems that enforce access, see AI Agent Permissions and Tokens.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-permissions-and-tokens/">AI Agent Permissions and Tokens</a></p>
+    </section>
+    <section>
+      <h2>Give each approval a decision owner</h2>
+      <p>The right owner depends on the decision. A visible comment from a knowledgeable participant is useful evidence or advice, but it does not replace the person, role, or system accountable for the answer.</p><p>An editor or designated content reviewer can decide whether a named draft meets editorial criteria. Their acceptance belongs to that version and review stage; it does not state that the page is published or that a broader policy question is settled.</p><p>A product, project, or task owner can decide whether an outcome expands, narrows, splits, or waits. That decision makes the work boundary clear, but a different system owner may still control access to the system where work eventually occurs.</p><p>An authorized system, security, or data owner can decide whether the role should receive a minimum capability through the appropriate control. The agent should request the smallest useful capability and should not treat a broad conversational phrase as a persistent grant.</p><p>A maintainer or code owner can accept, request changes to, route, or reject a named change for a repository stage. An authorized release path and the relevant target system still determine whether the next operational action is permitted and recorded.</p><p>An authorized communications, policy, product, or support owner can decide whether exact public language or a customer commitment is acceptable. When the question is whether an observed result satisfies a requirement, the reviewer or system owner responsible for the check must answer against the relevant evidence.</p><p>If the owner is unknown, do not choose the nearest person in a thread by implication. Record the ownership gap and route it to the role that can assign or clarify accountability.</p><p>For identifying the accountable owner for a specific choice, see AI Agent Decision Owner.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-decision-owner/">AI Agent Decision Owner</a></p>
+    </section>
+    <section>
+      <h2>Turn a review answer into the right next work state</h2>
+      <p>The task should reflect the effect of an approval, while the thread or review packet preserves the detail behind it. Update the task with the current next action and limit; do not copy a broad claim of authority into the task result.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Review answer</th><th scope="col">Honest task effect</th><th scope="col">What still needs its own record</th></tr></thead>
+    <tbody><tr><td>Accepted for a stage</td><td>Move the named artifact to the next defined review or preparation step</td><td>Any later merge, deployment, publication, or external action</td></tr><tr><td>Changes requested</td><td>Assign the bounded revision and return condition</td><td>Whether the revised version will satisfy the criteria</td></tr><tr><td>Narrowed</td><td>Preserve the allowed portion and exclude the declined scope</td><td>A new decision about the excluded work</td></tr><tr><td>Rejected</td><td>Stop that proposed path and record the reason or source</td><td>A replacement proposal, if one is created</td></tr><tr><td>Routed</td><td>Name the receiving owner and decision question</td><td>The receiving owner’s answer</td></tr><tr><td>Deferred</td><td>Record the waiting fact, timing, owner, or resume condition</td><td>A future approval after the prerequisite exists</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>A review decision is complete</h2>
+      <p>A review decision is complete when its effect on the current task is clear. It is not complete because the word “approved” appears in a conversation.</p><p>For the six common review answers and the task states they produce, see AI Agent Review Decisions.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a></p>
+    </section>
+    <section>
+      <h2>Put human review at the boundary that needs judgment</h2>
+      <p>Human review works best when the team defines the judgment to be made and the scope of the answer. The human need not re-do every preparation step, but the agent should not convert a reviewer’s presence into authorization for unrelated activity.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Review boundary</th><th scope="col">Agent can prepare</th><th scope="col">Human or accountable owner decides</th></tr></thead>
+    <tbody><tr><td>Claim quality</td><td>Source links, labels, conflicts, and proposed wording</td><td>Whether the claim is sufficiently supported for the stated use</td></tr><tr><td>Scope change</td><td>Current contract, requested delta, non-goals, and impact</td><td>Whether to keep, narrow, split, or decline the expansion</td></tr><tr><td>Sensitive or irreversible action</td><td>Context, risk, alternatives, and smallest proposed action</td><td>Whether the action should proceed and under what authority</td></tr><tr><td>Public communication</td><td>Draft wording, factual basis, limitations, and audience</td><td>Whether exact language is approved for the intended channel</td></tr><tr><td>Priority tradeoff</td><td>Dependencies, affected tasks, evidence, and options</td><td>Which work should take precedence or be deferred</td></tr><tr><td>External-state assertion</td><td>Reported status, required target record, and verification gap</td><td>Whether evidence supports the claim or more checking is needed</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The handoff should preserve the agent’s contribution</h2>
+      <p>The handoff should preserve the agent’s contribution—research, draft, checks, or recommendation—while leaving the judgment and its stated boundary to the rightful owner. That is useful human-in-the-loop work, not ceremonial sign-off.</p><p>For patterns that keep people in the decisions agents should not make alone, see Human-in-the-Loop Review for AI Agent Teams.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/human-in-the-loop-ai-agents/">Human-in-the-Loop Review for AI Agent Teams</a></p>
+    </section>
+    <section>
+      <h2>Let technical controls enforce operational authority</h2>
+      <p>Teams should not rely on chat etiquette or a task label to control access. The system that performs the operation needs the relevant identity, permission, gate, or approval mechanism. Conversation records can point to that path; they cannot substitute for it.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Claimed permission or action</th><th scope="col">Collaboration record can do</th><th scope="col">Enforcing system must do</th></tr></thead>
+    <tbody><tr><td>Access a connected service</td><td>Record the business purpose and minimum capability requested</td><td>Authenticate the actor and deny access outside granted scope</td></tr><tr><td>Change a protected artifact</td><td>Carry review evidence and the decision request</td><td>Apply the repository, document, or system’s write rules</td></tr><tr><td>Release or publish something</td><td>Show the accepted artifact and named release decision</td><td>Apply release gates and record the actual result</td></tr><tr><td>Change roles or permissions</td><td>Explain why a role change is needed</td><td>Validate the authorized administrator and persist the change</td></tr><tr><td>Handle sensitive data</td><td>Record the boundary and safe next owner</td><td>Enforce data access, retention, and disclosure controls</td></tr><tr><td>Confirm an external result</td><td>Link the claimed state and its limits</td><td>Provide the authoritative execution or state record</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Visible approval and technical authorization are complementary</h2>
+      <p>Visible approval and technical authorization are complementary. A team needs both when the action matters: one answers whether the work should progress, and the other determines whether the system will permit and record it.</p><p>For the layers that connect agent work, oversight, and control without confusing visibility with enforcement, see AI Agent Governance.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-governance/">AI Agent Governance</a></p>
+    </section>
+    <section>
+      <h2>Escalate an ambiguous or overbroad approval</h2>
+      <p>An agent should stop when a reply could plausibly mean several things: approval of a draft but not publication, approval of research but not a new data source, acceptance of a patch but not a merge, or acknowledgment of a status report but not confirmation of external state.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Ambiguous signal</th><th scope="col">Safe interpretation</th><th scope="col">Useful follow-up question</th></tr></thead>
+    <tbody><tr><td>“Looks good”</td><td>Positive feedback, not a defined approval</td><td>“Does this accept v2 for the named review stage?”</td></tr><tr><td>“Go ahead”</td><td>The object, operation, and owner are unclear</td><td>“Which bounded action is approved, and which system should perform it?”</td></tr><tr><td>A reaction on a thread</td><td>Acknowledgement or participation only</td><td>“Can the accountable owner record the review decision?”</td></tr><tr><td>“Ship it” after draft review</td><td>Possible desire to advance, not proof of release authority</td><td>“Does this approve release, or only completion of editorial review?”</td></tr><tr><td>“Use whatever access you need”</td><td>Not a durable grant of technical scope</td><td>“What minimum capability is approved, through which authorized path?”</td></tr><tr><td>“Done” in a task</td><td>Reported completion, not necessarily verified outcome</td><td>“What artifact or target-system record supports the closure claim?”</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Ask the smallest question that removes the ambiguity</h2>
+      <p>Ask the smallest question that removes the ambiguity. If a decision owner, access path, or source of record is missing, create a focused escalation or blocker rather than guessing at the broader meaning.</p><p>For when an agent should stop and hand a decision upward, see AI Agent Escalation.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-escalation/">AI Agent Escalation</a></p>
+    </section>
+    <section>
+      <h2>Keep the approval and its supporting record linked</h2>
+      <p>An approval should be easy to inspect later, especially when the task resumes, a version changes, or someone asks why a boundary was chosen. Keep the review answer connected to the artifact and source that it actually covers.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Record</th><th scope="col">What it preserves</th><th scope="col">How to use it</th></tr></thead>
+    <tbody><tr><td>Work contract</td><td>Intended outcome, inputs, operations, artifact, owner, and stop</td><td>Compare a requested approval with the original task boundary</td></tr><tr><td>Review packet or focused thread</td><td>Object, evidence, question, comments, and decision</td><td>Inspect why the reviewer reached the answer</td></tr><tr><td>Task</td><td>Status, assignee, dependency, activity, and current result</td><td>See the actionable work state and next owner</td></tr><tr><td>Decision record</td><td>Owner’s bounded choice, scope, and successor effect</td><td>Apply the decision only where its stated boundary fits</td></tr><tr><td>Source of record</td><td>The authority that governs a particular fact or state</td><td>Resolve conflicts without treating a summary as controlling</td></tr><tr><td>Target-system record</td><td>The actual operational state or action evidence</td><td>Verify execution instead of relying on collaboration commentary</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>A summary is helpful navigation</h2>
+      <p>A summary is helpful navigation, not authority. When a record conflicts with the source that owns the fact, treat the conflict as a review or escalation question rather than silently upgrading the summary.</p><p>For deciding which record governs a fact, result, or work state, see AI Agent Source of Record.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-source-of-record/">AI Agent Source of Record</a></p>
+    </section>
+    <section>
+      <h2>Test whether approval language creates false authority</h2>
+      <p>Before an agent treats a message as permission to continue, test whether the approval is precise enough and whether the next operation has independent authorization and enforcement. The test should find accidental scope expansion before a consequential action occurs.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Test</th><th scope="col">A sound result</th><th scope="col">Warning sign</th></tr></thead>
+    <tbody><tr><td>Object test</td><td>The exact artifact, version, task, or operation is named</td><td>“Approved” has no identifiable object</td></tr><tr><td>Stage test</td><td>The review or decision stage is explicit</td><td>Earlier-stage acceptance is treated as final release approval</td></tr><tr><td>Owner test</td><td>The accountable reviewer, owner, or system is known</td><td>A participant’s comment is treated as the decision</td></tr><tr><td>Limit test</td><td>Remaining exclusions, checks, or future decisions are recorded</td><td>The answer implies blanket permission</td></tr><tr><td>Authorization test</td><td>The role contract or authorized path covers the next action</td><td>The agent must invent a new permission to proceed</td></tr><tr><td>Enforcement test</td><td>The target system can independently allow and record the action</td><td>The team relies on a chat message as a control</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The right result may be to proceed</h2>
+      <p>The right result may be to proceed with a smaller preparation step, ask a clarifying question, route an owner decision, or stop. A narrow, truthful result is stronger than a broad approval claim the records do not support.</p><p>For a path from a claimed result to the record that supports or limits it, see AI Agent Verification Path.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-verification-path/">AI Agent Verification Path</a></p>
+    </section>
+    <section>
+      <h2>Set an approval boundary in seven steps</h2>
+      
+      
+      <ol><li>Name the exact artifact, request, source set, proposed action, or version under review.</li><li>State the decision question and the stage at which the answer applies.</li><li>Name the reviewer, decision owner, or target system responsible for that part of the workflow.</li><li>Link the relevant evidence, criteria, work contract, limitations, and current task state.</li><li>Record the answer as accept, changes requested, narrow, reject, route, defer, or an explicitly verified fact.</li><li>State what the answer does not authorize, including any later operation, new capability, or external-state claim.</li><li>Update the task with the bounded next owner and next action; use the correct authorized system for any subsequent operation.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>If one of these steps is missing</h2>
+      <p>If one of these steps is missing, treat the answer as incomplete rather than filling the gap with a guess. The clarification may be small, but it prevents a conversation record from becoming an imagined control plane.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Use the same boundary across human and agent work</h2>
+      <p>Approval boundaries are not only for high-risk actions. They make ordinary collaboration clearer too. A research agent can receive approval to narrow a claim; an editorial reviewer can accept a particular version; a project owner can split a discovery into follow-on work; and an authorized operator can take the separate action that a target system permits.</p><p>The team benefits when each contribution says what it did and did not change. An agent can surface evidence and recommendations without claiming policy authority. A reviewer can accept an artifact without claiming it was deployed. A task owner can set the next work state without suggesting that a connected system changed.</p><p>The goal is not to make every decision slow. It is to make the boundary visible enough that people and agents can move quickly inside it and stop when the next action requires a different answer.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Seven approval-boundary mistakes that create false confidence</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating “approved” as an authorization for every next action</h2>
+      <p>An acceptance for one review stage does not automatically grant a later capability, external operation, publication, or release. Name the object, stage, and next step instead of relying on one word.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Letting an unnamed participant become the decision owner</h2>
+      <p>Useful comments can come from anyone. The accountable owner must still be named when the decision involves scope, priority, policy, access, or a consequential result.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Using a task claim as proof that work may begin</h2>
+      <p>A claim records responsibility for a task. It does not resolve missing inputs, dependencies, role limits, acceptance criteria, or target-system permissions.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Confusing a reviewer’s decision with a system permission</h2>
+      <p>A reviewer can determine whether an artifact meets a criterion. The target system still needs to authenticate the actor and enforce any permission required for the operation.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Calling a review answer proof of external execution</h2>
+      <p>“Approved for release” is not the same as “released.” Verify the external state with the record produced by the system that performed or observes the action.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Hiding the continuing limit after an approval</h2>
+      <p>Every bounded answer leaves something outside scope: a later stage, unverified fact, missing owner, or separate action. Record that limit so a future agent does not expand the decision silently.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Asking an agent to infer authority from conversational tone</h2>
+      <p>Phrases such as “looks good” or “go ahead” may be useful signals, but they are not sufficiently precise for a consequential action. Ask a focused clarifying question or escalate the ownership gap.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What is an AI agent approval boundary?</h3><p>It is the stated limit of what a review or decision changes. It ties an answer to a named object, stage, owner, and next work state while making clear what later permissions, enforcement, or execution evidence are still required.</p></article>
+    <article class="seo-card"><h3>Does a human approval give an AI agent permission to act?</h3><p>Only if the approval is part of a defined authorization path for a bounded action. A visible message alone does not create technical access or override the role contract and target system that enforce permissions.</p></article>
+    <article class="seo-card"><h3>What is the difference between approval and authorization?</h3><p>Approval answers whether a named object or option is acceptable for a stated purpose. Authorization determines whether a role may perform a particular operation. The same person may supply both in a workflow, but the records and controls should stay distinct.</p></article>
+    <article class="seo-card"><h3>Can a task comment prove that an external action happened?</h3><p>No. A task comment may report an action or record a decision. Verification of an external action requires the relevant target-system record, observable result, or other source that actually owns that fact.</p></article>
+    <article class="seo-card"><h3>What should an agent do when an approval is ambiguous?</h3><p>Ask the smallest question that names the object, stage, decision owner, requested next action, and continuing limit. If no appropriate owner or authorization path exists, escalate or record a blocker rather than infer broader permission.</p></article>
+    <article class="seo-card"><h3>Why are technical controls still needed after review?</h3><p>Review creates a human-readable decision path; technical controls authenticate actors, enforce permissions, and record the operation in the system where it occurs. Reliable workflows need both layers for consequential actions.</p></article></div></section>
+      <section class="seo-band"><h2>Make the boundary visible before the next action</h2><p>AI agent approval boundaries turn an ambiguous “yes” into a useful work record. Tie the answer to a specific object, stage, owner, and limit; update the task with the resulting next state; then use the authorized system to perform and verify any later action. That preserves fast collaboration without confusing review, permission, enforcement, and execution.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/ai-agent-permissions-and-tokens/">AI Agent Permissions and Tokens</a> · <a href="/guides/ai-agent-decision-owner/">AI Agent Decision Owner</a> · <a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a> · <a href="/guides/human-in-the-loop-ai-agents/">Human-in-the-Loop Review for AI Agent Teams</a> · <a href="/guides/ai-agent-governance/">AI Agent Governance</a> · <a href="/guides/ai-agent-source-of-record/">AI Agent Source of Record</a> · <a href="/guides/ai-agent-verification-path/">AI Agent Verification Path</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

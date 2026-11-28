@@ -1,0 +1,62 @@
+[
+  {
+    "name": "ingress_5xx",
+    "description": "ingress-nginx access-log lines whose response status is 5xx. Anchored on the status after the request line; an unanchored \" 5xx \" also matches the request-length field.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"ingress-nginx\" AND resource.labels.container_name=\"controller\" AND textPayload=~\"HTTP/[0-9.]+\\\" 5[0-9][0-9] \"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "eso_reconcile_errors",
+    "description": "External Secrets Operator reconcile failures (the controller's own error log line).",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"external-secrets\" AND jsonPayload.msg=\"Reconciler error\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "job_warning_events",
+    "description": "Kubernetes Warning events on Jobs and CronJobs in commonly-dev (BackoffLimitExceeded, DeadlineExceeded, FailedCreate). The managed kube-state-metrics package exports no Job or CronJob series, so a failed backup is visible only here. UnexpectedJob is excluded: the CronJob controller emits it for every Job made with `kubectl create job --from=cronjob/...`, which Deploy Dev does for the stranger journey on every deploy (5 events paged on 2026-10-15, 13:48Z; no other reason in 7 days).",
+    "filter": "logName:\"logs/events\" AND resource.type=\"k8s_cluster\" AND jsonPayload.involvedObject.namespace=\"commonly-dev\" AND jsonPayload.involvedObject.kind=(\"Job\" OR \"CronJob\") AND jsonPayload.type=\"Warning\" AND NOT jsonPayload.reason=\"UnexpectedJob\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "litellm_platform_call_failures",
+    "description": "LiteLLM access-log lines where an in-cluster platform caller (backend, commonly-bot) got a 4xx/5xx on /chat/completions. In-cluster callers use http://litellm:4000/chat/completions; public traffic only reaches /v1/... through the ingress, so internet probes are excluded. Counted after LiteLLM's own fallbacks, so it fires when a feature actually got no answer.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"litellm\" AND textPayload=~\"\\\"POST /chat/completions HTTP/1.1\\\" [45][0-9][0-9]\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "model_fallback",
+    "description": "LiteLLM answered (outcome=served) or tried to answer (outcome=failed) a request from a model group other than the one requested, via router_settings.fallbacks (TASK-003). One line per fallback hop from k8s/helm/commonly/files/litellm/model_fallback_signal.py; on a two-hop chain the hop that answered is served and the outer hop is passed. The requested group, the group that failed, the fallback group and the failure's class and status are in the same log line. Native hosted turns refuse fallbacks (D81), so every count comes from another caller: the moltbot gateway, commonly-bot, or platform features.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"litellm\" AND jsonPayload.alarm=\"model_fallback\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "injection_guard_degraded",
+    "description": "The litellm container's boot check found the injection-guard would not block: a configured content-filter category did not load (a category file LiteLLM could not find, read or was not allowed to read), or a known jailbreak line passed. LiteLLM starts anyway, because stopping would take every model call down, so this line is the alarm. One line per boot, from the check in k8s/helm/commonly/templates/agents/litellm-deployment.yaml; the reason is on the log line before it. CI (scripts/litellm-guard-check.py) runs the same check before merge, so a count here means something changed at runtime.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"litellm\" AND jsonPayload.alarm=\"injection_guard_degraded\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "stranger_journey_failures",
+    "description": "Stranger-journey runs that ended with result=fail (one JSON line per run from k8s/helm/commonly/files/stranger-journey.py). The failed step and its error are in the same log line.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"journey\" AND jsonPayload.journey=\"stranger\" AND jsonPayload.result=\"fail\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "stranger_journey_passes",
+    "description": "Stranger-journey runs that ended with result=pass. Its absence is the alert: a run killed by a spot reclaim or the 900 s deadline prints no verdict at all, so a failure counter alone cannot see it.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"journey\" AND jsonPayload.journey=\"stranger\" AND jsonPayload.result=\"pass\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "user_spend_over_threshold",
+    "description": "A user's priced model spend for the UTC day crossed SPEND_ALARM_USD_PER_DAY (default $2). One line per user per day from backend/services/spendAlarmService.ts; the userId, the amount and the token split are in the same log line.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"backend\" AND jsonPayload.alarm=\"user_spend\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  },
+  {
+    "name": "litellm_key_budget_near_limit",
+    "description": "A LiteLLM virtual key passed 80% of its max_budget (TASK-555). One line per key per budget period from backend/services/litellmBudgetAlarmService.ts; the key alias, spend, budget and reset time are in the same log line.",
+    "filter": "resource.type=\"k8s_container\" AND resource.labels.namespace_name=\"commonly-dev\" AND resource.labels.container_name=\"backend\" AND jsonPayload.alarm=\"litellm_budget\"",
+    "metricDescriptor": { "metricKind": "DELTA", "valueType": "INT64", "unit": "1" }
+  }
+]

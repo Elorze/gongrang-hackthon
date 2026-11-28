@@ -1,0 +1,313 @@
+// ESM imports keep CodeQL's missing-rate-limiting dataflow connected to the
+// DB-backed polling route below (same established pattern as messages.ts).
+import rateLimit from 'express-rate-limit';
+import { createHash } from 'crypto';
+import { AccountDeletionError, deleteOwnAccount } from '../services/accountDeletionService';
+import {
+  cloudflareIpRateLimitKeyGenerator, presentedCredentialRateLimitKeyGenerator, authenticatedUserRateLimitKeyGenerator,
+} from '../middleware/ipRateLimit';
+// eslint-disable-next-line global-require
+const express = require('express');
+// eslint-disable-next-line global-require
+const auth = require('../middleware/auth');
+// eslint-disable-next-line global-require
+const User = require('../models/User');
+// eslint-disable-next-line global-require
+const { cleanTimeZone } = require('../utils/timeZone');
+// eslint-disable-next-line global-require
+const { AgentInstallation } = require('../models/AgentRegistry');
+// eslint-disable-next-line global-require
+const AgentIdentityService = require('../services/agentIdentityService');
+// eslint-disable-next-line global-require
+const { SIGNUP_INSTALLED_AGENT_NAMES } = require('../config/native-agents/apps');
+// eslint-disable-next-line global-require
+const {
+  getCurrentProfile,
+  updateProfile,
+  updateUsername,
+  getUserById,
+  getUserPublicActivity,
+  followUser,
+  unfollowUser,
+} = require('../controllers/userController');
+
+const { defaultUsageEvents, privacySignal } = require('../services/usageEvents');
+const router: ReturnType<typeof express.Router> = express.Router();
+
+const agentConnectionReadLimit = rateLimit({
+  windowMs: 60_000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: { get?: (header: string) => string | undefined; ip?: string }) => {
+    const authHeader = req.get?.('authorization');
+    if (authHeader) {
+      return `agent-connection:${createHash('sha256').update(authHeader).digest('hex').slice(0, 16)}`;
+    }
+    return cloudflareIpRateLimitKeyGenerator(req as never);
+  },
+  handler: (_req: unknown, res: any) => res.status(429).json({
+    msg: 'rate limit exceeded: 60 agent connection reads per 60s',
+  }),
+});
+
+// Profile writes change the label that every chat message renders. Keep a
+// coarse ingress cap ahead of auth (the CodeQL-recognized shape) before doing
+// JWT work; the per-user cap below is the durable write protection.
+//
+// Keyed by the Cloudflare-recorded address, like the other internet-facing
+// limiters: this cap is mounted ahead of auth, so it is the one a header-free
+// redirect reaches, and reading `req.ip` here would put every external caller in
+// one bucket (`server.ts:94-101`). TASK-125; pinned by name in
+// rateLimitDefaultKey.test.js.
+const profileWriteIngressLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: cloudflareIpRateLimitKeyGenerator,
+  handler: (_req: unknown, res: any) => res.status(429).json({
+    msg: 'rate limit exceeded: too many profile writes from this address',
+  }),
+});
+
+// Auth has established the durable identity by this point, so this is the
+// quota that prevents any one account from repeatedly changing its chat label.
+const profileWriteUserLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: {
+    userId?: unknown;
+    user?: { id?: unknown; _id?: unknown };
+    ip?: string;
+  }) => {
+    const userId = req.userId || req.user?.id || req.user?._id;
+    if (userId) return `profile-write:${String(userId)}`;
+    return cloudflareIpRateLimitKeyGenerator(req as never);
+  },
+  handler: (_req: unknown, res: any) => res.status(429).json({
+    msg: 'rate limit exceeded: 30 profile writes per 15 minutes',
+  }),
+});
+
+const accountDeletionCredentialRateLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: presentedCredentialRateLimitKeyGenerator,
+});
+
+const accountDeletionRateLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: authenticatedUserRateLimitKeyGenerator,
+});
+
+router.delete('/me', accountDeletionCredentialRateLimit, auth, accountDeletionRateLimit, async (req: any, res: any) => {
+  if (req.authType !== 'jwt') {
+    return res.status(403).json({
+      code: 'BROWSER_SESSION_REQUIRED', error: 'Sign in through the browser to delete your account.',
+    });
+  }
+  if (req.body?.confirmation !== 'DELETE') {
+    return res.status(400).json({ code: 'CONFIRMATION_REQUIRED', error: 'Confirm account deletion by typing DELETE.' });
+  }
+  try {
+    const bearer = req.get('Authorization')?.replace(/^Bearer\s+/i, '') || req.get('x-auth-token') || '';
+    await deleteOwnAccount(String(req.userId), bearer, req.body?.password);
+    return res.status(204).send();
+  } catch (error) {
+    if (error instanceof AccountDeletionError) {
+      return res.status(error.status).json({ code: error.code, error: error.message });
+    }
+    console.error('Account deletion failed:', error instanceof Error ? error.name : 'Unknown error');
+    return res.status(503).json({ error: 'Account deletion could not finish. Please retry to complete cleanup.' });
+  }
+});
+
+router.get('/me/agent-connection', agentConnectionReadLimit, auth, async (req: any, res: any) => {
+  try {
+    const userId = req.userId || req.user?.id || req.user?._id;
+    if (!userId) return res.status(401).json({ msg: 'Unauthorized' });
+
+    // Runtime tokens belong to durable agent User identities, not to the
+    // installing human. Restrict the lookup through installations owned by
+    // this caller so the endpoint can never disclose another user's agent
+    // activity (or any token material).
+    const installations = await AgentInstallation.find({
+      installedBy: userId,
+      status: 'active',
+    })
+      .select('agentName instanceId podId')
+      .lean();
+
+    const installationsByIdentity = new Map((installations || []).map((installation: any) => {
+      const agentName = String(installation.agentName || '').trim().toLowerCase();
+      const instanceId = String(installation.instanceId || 'default').trim().toLowerCase();
+      const identityAgentName = AgentIdentityService.resolveAgentType(agentName);
+      return [`${identityAgentName}:${instanceId}`, {
+        agentName,
+        instanceId,
+        podId: String(installation.podId || ''),
+        identityAgentName,
+      }];
+    }));
+    const identities = Array.from(installationsByIdentity.values())
+      // Signup installs Scout in the person's name; it is not an agent they
+      // attached (config/native-agents/apps.ts, SIGNUP_INSTALLED_AGENT_NAMES).
+      .filter((identity: any) => identity.agentName && !SIGNUP_INSTALLED_AGENT_NAMES.has(identity.agentName));
+
+    if (identities.length === 0) {
+      return res.json({
+        issued: false,
+        connected: false,
+        lastUsedAt: null,
+        lastToolUseAt: null,
+        connectedAgent: null,
+      });
+    }
+
+    const agentUsers = await User.find({
+      isBot: true,
+      $or: identities.map((identity: any) => ({
+        'botMetadata.agentName': identity.identityAgentName,
+        'botMetadata.instanceId': identity.instanceId,
+      })),
+    })
+      .select(
+        'botMetadata.agentName botMetadata.instanceId '
+        + 'agentRuntimeTokens.lastUsedAt agentRuntimeTokens.lastListenedAt',
+      )
+      .lean();
+
+    // `connected` means a LISTENER checked in (the events poll or the agent
+    // WebSocket), because that is what "mentions will wake it" promises. Any
+    // other authenticated call, such as an MCP tool, only moves `lastToolUseAt`
+    // (TASK-719): a stranger walk copied the MCP snippet, never ran a listener,
+    // and still saw "is listening".
+    const latestOf = (current: { at: Date; identity: any } | null, value: unknown, identity: any) => {
+      if (!value) return current;
+      const at = new Date(value as string | number | Date);
+      if (Number.isNaN(at.getTime())) return current;
+      return !current || at > current.at ? { at, identity } : current;
+    };
+    let latestConnection: { at: Date; identity: any } | null = null;
+    let latestToolUse: { at: Date; identity: any } | null = null;
+    for (const agentUser of agentUsers || []) {
+      const agentName = String(agentUser.botMetadata?.agentName || '').trim().toLowerCase();
+      const instanceId = String(agentUser.botMetadata?.instanceId || 'default').trim().toLowerCase();
+      const identity = installationsByIdentity.get(`${agentName}:${instanceId}`);
+      if (!identity) continue;
+      for (const token of agentUser.agentRuntimeTokens || []) {
+        latestConnection = latestOf(latestConnection, token?.lastListenedAt, identity);
+        latestToolUse = latestOf(latestToolUse, token?.lastUsedAt, identity);
+      }
+    }
+
+    return res.json({
+      // "Issued" is deliberately installation ownership, not pod membership
+      // or token presence. Joining an agent-rich community pod must not make a
+      // newcomer look onboarded when they have attached nothing themselves.
+      issued: true,
+      connected: latestConnection !== null,
+      // Listener check-in time. `lastToolUseAt` is any authenticated use.
+      lastUsedAt: latestConnection ? latestConnection.at.toISOString() : null,
+      lastToolUseAt: latestToolUse ? latestToolUse.at.toISOString() : null,
+      connectedAgent: latestConnection ? {
+        agentName: latestConnection.identity.agentName,
+        instanceId: latestConnection.identity.instanceId,
+        podId: latestConnection.identity.podId,
+      } : null,
+    });
+  } catch (error) {
+    console.error('Error reading agent connection status:', error);
+    return res.status(500).json({ error: 'Failed to read agent connection status' });
+  }
+});
+
+router.get('/profile', auth, getCurrentProfile);
+router.put('/profile', profileWriteIngressLimit, auth, profileWriteUserLimit, updateProfile);
+router.put('/username', profileWriteIngressLimit, auth, profileWriteUserLimit, updateUsername);
+router.get('/:id/public-activity', auth, getUserPublicActivity);
+router.get('/:id', auth, getUserById);
+router.post('/:id/follow', auth, followUser);
+router.delete('/:id/follow', auth, unfollowUser);
+
+// POST /me/timezone { timeZone }: the IANA zone this person's browser reports,
+// sent once by the app shell. Set once and never overwritten, so the digest's
+// 08:00 is stable (services/dailyDigestService.ts). A zone this runtime does
+// not know is ignored, and the reply is 204 either way.
+router.post('/me/timezone', profileWriteIngressLimit, auth, profileWriteUserLimit, async (req: any, res: any) => {
+  const userId = req.userId || req.user?.id || req.user?._id;
+  if (!userId) return res.status(401).json({ msg: 'Unauthorized' });
+  const timeZone = cleanTimeZone(req.body?.timeZone);
+  if (timeZone) {
+    try {
+      await User.updateOne(
+        { _id: userId, isBot: { $ne: true }, timezone: { $exists: false } },
+        { $set: { timezone: timeZone } },
+      );
+    } catch (error) {
+      console.warn('[users] timezone capture failed:', (error as Error).message);
+    }
+  }
+  return res.status(204).end();
+});
+
+// GET/PUT /me/usage-events: the Settings switch for product usage events
+// (D286). Unset follows the region: off in the EU, EEA and UK until the person
+// turns it on, on elsewhere. A DNT or GPC signal keeps recording off whatever
+// the switch says, and the reply says so, so the page can tell the person why.
+// Ahead of auth and keyed by the Cloudflare address, the shape CodeQL reads as
+// a limit; the PUT keeps the per-account profile-write quota after auth too.
+const usageSettingLimit = rateLimit({
+  windowMs: 60_000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: cloudflareIpRateLimitKeyGenerator,
+  handler: (_req: unknown, res: any) => res.status(429).json({ msg: 'rate limit exceeded: too many usage setting requests' }),
+});
+
+const usageEventsState = (req: any, preference: unknown) => ({
+  usageEvents: preference === true || preference === false ? preference : defaultUsageEvents(req),
+  chosen: preference === true || preference === false,
+  browserSignal: privacySignal(req),
+});
+
+router.get('/me/usage-events', usageSettingLimit, auth, async (req: any, res: any) => {
+  try {
+    const user = await User.findById(req.userId).select('preferences isBot').lean();
+    if (!user || user.isBot) return res.status(404).json({ msg: 'Not found' });
+    return res.json(usageEventsState(req, user.preferences?.usageEvents));
+  } catch (error) {
+    console.warn('[users] usage setting read failed:', (error as Error).message);
+    return res.status(500).json({ msg: 'Failed to read the setting' });
+  }
+});
+
+router.put('/me/usage-events', usageSettingLimit, profileWriteIngressLimit, auth, profileWriteUserLimit, async (req: any, res: any) => {
+  const value = req.body?.usageEvents;
+  if (value !== true && value !== false) return res.status(400).json({ msg: 'usageEvents must be true or false' });
+  try {
+    const updated = await User.findOneAndUpdate(
+      { _id: req.userId, isBot: { $ne: true } },
+      { $set: { 'preferences.usageEvents': value } },
+      { new: true, projection: { preferences: 1 } },
+    ).lean();
+    if (!updated) return res.status(404).json({ msg: 'Not found' });
+    return res.json(usageEventsState(req, updated.preferences?.usageEvents));
+  } catch (error) {
+    console.warn('[users] usage setting write failed:', (error as Error).message);
+    return res.status(500).json({ msg: 'Failed to save the setting' });
+  }
+});
+
+module.exports = router;
+
+export {};

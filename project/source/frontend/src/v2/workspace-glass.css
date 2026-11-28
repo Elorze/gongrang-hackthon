@@ -1,0 +1,113 @@
+/* Materials belong to the authenticated workspace, not the public landing or
+   auth handoff. Keep layout, scrolling and responsive navigation in their
+   owning components. light-dark follows the existing explicit/auto theme. */
+.v2-authenticated-shell {
+  --glass-ground: light-dark(#cddcd0, #10241e);
+  --glass-paper: light-dark(#f6faf6, #1a2924);
+
+  --glass-edge: light-dark(#ffffffb8, #dcffe22b);
+  --glass-filter: blur(16px) saturate(112%);
+  /* Preblur the 8.64s mycelium still, not the pane or its text. */
+  --glass-landscape: url('./assets/journey-mycelium-frost.webp');
+  --glass-panel: light-dark(rgb(246 250 246 / 82%), rgb(21 34 29 / 87%));
+  --glass-clear: light-dark(rgb(246 250 246 / 71%), rgb(19 31 26 / 78%));
+  --glass-pop: color-mix(in srgb, var(--glass-paper) 96%, transparent);
+  --v2-shell-bg: var(--glass-ground);
+  --v2-bg: var(--glass-paper);
+  --v2-surface: var(--glass-paper);
+  --v2-bg-subtle: light-dark(#eff5ef, #20312a);
+  --v2-surface-tint: light-dark(#e2ede4, #293d32);
+  --v2-surface-hover: light-dark(#d7e7db, #324939);
+  --v2-border: light-dark(#afbfb2, #52675a);
+  --v2-border-soft: light-dark(#d1ddd2, #384c40);
+  --v2-text-secondary: light-dark(#344e40, #c2d5c6);
+  --v2-text-muted: light-dark(#4e6556, #acbfaf);
+  --v2-text-tertiary: var(--v2-text-muted);
+  --v2-row-active: var(--v2-surface-tint);
+  --v2-row-active-mark: var(--v2-accent);
+  --v2-accent: light-dark(#216044, #96dab0);
+  --v2-accent-text: var(--v2-accent);
+  --v2-accent-strong: light-dark(#17482f, #b6eccb);
+  --v2-accent-soft: light-dark(#dfede2, #2a4534);
+  --v2-accent-fill: #256343;
+  --v2-accent-fill-a: #337651;
+  --v2-accent-fill-b: #24583e;
+  --v2-key-a: light-dark(#ffffffb8, #66847455);
+  --v2-key-b: light-dark(#c7dfcc88, #253a2f99);
+  --v2-key-edge: var(--v2-border);
+  --v2-key-inset: inset 0 1px var(--glass-edge);
+  --v2-content-radius: 14px;
+}
+/* Keep the original still as the default. Only decorative planes move; the
+   independent clocks and feathered overlap let the two sides drift apart. */
+.v2-authenticated-shell .v2-shell {
+  position: relative;
+  isolation: isolate;
+  background: var(--glass-ground) var(--glass-landscape) center / cover no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .v2-authenticated-shell .v2-shell::before,
+  .v2-authenticated-shell .v2-shell::after {
+    content: '';
+    position: absolute;
+    inset: -6%;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--glass-landscape) center / cover no-repeat;
+    animation: mycelium-west 23s ease-in-out -5s infinite alternate;
+    animation-play-state: var(--mycelium-play, running);
+  }
+  .v2-authenticated-shell .v2-shell::after {
+    mask-image: linear-gradient(105deg, transparent 24%, black 72%);
+    animation-name: mycelium-east;
+    animation-duration: 31s;
+    animation-delay: -19s;
+  }
+}
+@keyframes mycelium-west {
+  from { transform: translate(-4%, 2%) rotate(-1deg); }
+  to { transform: translate(4%, -2%) rotate(1deg); }
+}
+@keyframes mycelium-east {
+  from { transform: translate(3%, 3.5%) scale(1.025); }
+  to { transform: translate(-3%, -3.5%) scale(1.06); }
+}
+.v2-authenticated-shell .v2-pane {
+  background: var(--glass-panel);
+  border-color: var(--v2-border);
+  box-shadow: inset 0 1px var(--glass-edge);
+}
+.v2-authenticated-shell :is(.v2-rail, .v2-pods-aside) { background: var(--glass-clear); }
+.v2-authenticated-shell :is(.v2-pods, .v2-chat, .v2-feature--board .v2-board) { background: transparent; }
+.v2-authenticated-shell :is(.v2-mobile-tabs, .v2-modal, .v2-composer__menu, .v2-mention-dropdown) {
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+.v2-authenticated-shell :is(.v2-thread__header, .v2-feature__header, .v2-composer, .v2-thread-replies) {
+  background-color: var(--glass-panel);
+  box-shadow: inset 0 1px var(--glass-edge);
+}
+/* Keep overlay positioning intact: no filter/transform on shell ancestors. */
+.v2-authenticated-shell .v2-thread .v2-avatar--flat-human { background: var(--v2-surface-tint); color: var(--v2-text-secondary); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .v2-authenticated-shell .v2-shell::before,
+  .v2-authenticated-shell .v2-shell::after { content: none; }
+  .v2-authenticated-shell {
+    --glass-filter: none;
+    --glass-landscape: none;
+    --glass-panel: var(--glass-paper);
+    --glass-clear: var(--glass-paper);
+    --glass-pop: var(--glass-paper);
+    --v2-key-a: var(--glass-paper);
+    --v2-key-b: var(--v2-surface-tint);
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .v2-authenticated-shell { --v2-border: var(--v2-text-secondary); --v2-border-soft: var(--v2-border); --v2-key-edge: var(--v2-border); }
+  .v2-authenticated-shell :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+}
+
+/* Brand context stays separate from the member-provided space name. */
+.v2-space-brand { padding: 10px 12px 4px; font-size: 14px; font-weight: 650; color: var(--v2-text-primary); }
+.v2-space-kicker { display: block; font-size: 12px; line-height: 1.3; font-weight: 600; color: var(--v2-text-secondary); }

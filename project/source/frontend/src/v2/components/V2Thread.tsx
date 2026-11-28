@@ -1,0 +1,2626 @@
+import React, {
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+} from 'react';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
+import { ShellGlyph } from '../icons/glyphs';
+import V2GetStarted from './V2GetStarted';
+import V2Avatar from './V2Avatar';
+import V2Hint from './V2Hint';
+import V2CatchUpStrip from './V2CatchUpStrip';
+import V2Composer from './V2Composer';
+import { type V2DecisionCardData, type V2DecisionRuling } from './V2DecisionCard';
+import V2ThreadMessages, { ASK_START_ID, V2ThreadHistoryStatus } from './V2ThreadMessages';
+import { landOnMessage } from './V2MessageRow';
+import V2ThreadStarter from './V2ThreadStarter';
+import V2BringTeammate from './V2BringTeammate';
+import { isSoloHumanPod, teammateInviteMoment } from '../utils/teammateInviteMoment';
+import {
+  HistorySearchState,
+  UseV2PodDetailResult,
+  V2Start,
+} from '../hooks/useV2PodDetail';
+import { useCloseAgentRoom } from '../agentRoomClose';
+import './V2CloseDm.css';
+import { useV2Api } from '../hooks/useV2Api';
+import { usePodTextDraft } from '../hooks/usePodTextDraft';
+import { usePodComposerState } from '../hooks/usePodComposerState';
+import { recordByoStepOnce } from '../utils/byoTelemetry';
+import { useV2PodHeaderMeta } from '../hooks/useV2PodHeaderMeta';
+import { useDocumentTitleText } from '../hooks/useDocumentTitle';
+import { podTabName } from '../utils/podTabName';
+import { UseV2PodsResult } from '../hooks/useV2Pods';
+import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
+import type { V2InviteTab } from './V2InviteModal';
+
+import { useV2ThreadState } from '../hooks/useV2ThreadState';
+import { useV2ThreadMentions } from '../hooks/useV2ThreadMentions';
+import { useWelcomeHostedStart, WELCOME_HOSTED_ACTION } from '../hooks/useWelcomeHostedStart';
+import { isDefaultWorkspaceName } from '../utils/defaultWorkspacePod';
+import { buildThreadView, freezeOrphanReplyIds } from '../utils/threadView';
+import { agentKeyFor } from '../utils/agentKey';
+import { runtimeChipLabel } from '../utils/runtimeChip';
+import { localizeRelativeTime } from '../utils/localizeRelativeTime';
+import {
+  buildAgentUsername,
+  isOpaqueInstanceToken,
+  normalizeAgentSegment,
+  slugifyAgentHandle,
+} from '../utils/threadAgentIdentity';
+import { agentConnectLink, agentKeyOf } from '../utils/agentConnectLink';
+import { trackUsage, trackUsageOnce } from '../utils/usageEvents';
+
+// The connect start's label, as SCOUT_STARTS sends it (id connect-agent)
+// (backend/config/native-agents/scout.ts). A click posts exactly this text.
+const CONNECT_START_LABEL = 'Connect an agent I already use';
+// How long a smooth follow may run before its scroll events count as the reader's.
+const FOLLOW_SETTLE_MS = 1500;
+
+const AGENT_DELIVERY_HINT_KEY = 'v2.agentDeliveryHint';
+// Same slot, different fact, so a pod can show both over a session: the hint
+// above needs an agent to name, and this row exists precisely because there is
+// none. Sharing one key would let either suppress the other.
+const NO_AGENTS_HINT_KEY = 'v2.noAgentsHint';
+const JUST_CREATED_POD_KEY = 'v2.justCreated';
+const AGENT_INVITE_TAB: V2InviteTab = 'agent';
+const PEOPLE_INVITE_TAB: V2InviteTab = 'people';
+const SOLO_INVITE_SOURCE = 'solo-pod';
+// A sent direct message is durable in the room, but it is not a reply. Give
+// the person a clear, bounded wait state instead of leaving the composer to
+// imply that the agent is working. Two minutes is long enough for a normal
+// turn and short enough to make an unavailable seat visible.
+const AGENT_REPLY_TIMEOUT_MS = 2 * 60 * 1000;
+
+const STARTER_PROMPT_KEYS = [
+  'podChat.starters.introduce',
+  'podChat.starters.help',
+  'podChat.starters.firstQuestion',
+] as const;
+
+// #891 surface 1 — per-agent reachability from /api/pods/:podId/agent-states.
+// Only the states the kernel can derive HONESTLY for the agent's runtime
+// class arrive here. Shared-pod mention affordances stay quiet for
+// 'reachable'/'unknown'; a 1:1 room separately states returned uncertainty.
+type AgentReachState = 'listening' | 'gone-dark' | 'never-connected' | 'reachable' | 'unknown';
+interface AgentStateRow {
+  agentName: string;
+  instanceId: string;
+  displayName?: string;
+  state: AgentReachState;
+  isOwner: boolean;
+  /** Last time the agent's own runtime called in; null when it never has. */
+  lastUsedAt?: string | null;
+  /** A Commonly-hosted agent; absent from an older backend. */
+  hosted?: boolean;
+  fixCommand?: string;
+  /** The pod Bring your own can connect this agent in; the server sets it only when Connect can work. */
+  connectPodId?: string;
+  /** Made on the page: no computer has its key, so the bare command can't start it. */
+  noSavedKey?: boolean;
+  /** A push webhook whose last delivery failed; absent from an older backend. */
+  deliveryError?: { at: string; kind: 'http' | 'timeout' | 'network' | 'refused'; status?: number };
+}
+const REACH_IS_ACTIVE = new Set<AgentReachState>(['listening', 'reachable']);
+
+interface DirectAgentIdentity {
+  username: string;
+  displayName: string;
+  state: AgentStateRow | null;
+}
+
+interface AwaitingAgentReply {
+  podId: string;
+  messageId: string;
+  agentName: string;
+  sentAt: number;
+  timedOut: boolean;
+}
+
+interface TypingAgentEntry {
+  key: string;
+  agentName: string;
+  instanceId?: string;
+  displayName: string;
+  avatar?: string;
+}
+
+interface ThreadDecision extends V2DecisionCardData {
+  kind: 'decision';
+  podId: string;
+  messageId: string;
+  status?: 'pending' | 'ruled';
+  ruling?: V2DecisionRuling | null;
+}
+
+interface DecisionPage<T> {
+  items?: T[];
+  hasMore?: boolean;
+}
+
+const DECISION_PAGE_SIZE = 50;
+const DECISION_MESSAGE_ID_BATCH_SIZE = 200;
+
+const loadDecisionPages = async <T,>(
+  api: ReturnType<typeof useV2Api>,
+  endpoint: string,
+  podId: string,
+  extraParams: Record<string, string> = {},
+): Promise<{ items: T[] }> => {
+  const items: T[] = [];
+  let offset = 0;
+  // A malformed response must not create an unbounded request loop. The
+  // server caps each page at 50; 100 pages is ample for a room while still
+  // bounding a broken hasMore implementation.
+  for (let page = 0; page < 100; page += 1) {
+    const data = await api.get<DecisionPage<T>>(endpoint, {
+      params: {
+        podId, limit: DECISION_PAGE_SIZE, offset, ...extraParams,
+      },
+    });
+    const pageItems = Array.isArray(data?.items) ? data.items : [];
+    items.push(...pageItems);
+    if (!data?.hasMore || pageItems.length === 0) break;
+    offset += pageItems.length;
+  }
+  return { items };
+};
+
+export const loadDecisionPagesForMessageIds = async <T,>(
+  api: ReturnType<typeof useV2Api>,
+  endpoint: string,
+  podId: string,
+  messageIds: string[],
+): Promise<{ items: T[] }> => {
+  const uniqueMessageIds = [...new Set(messageIds.filter(Boolean))];
+  const batches: string[][] = [];
+  for (let index = 0; index < uniqueMessageIds.length; index += DECISION_MESSAGE_ID_BATCH_SIZE) {
+    batches.push(uniqueMessageIds.slice(index, index + DECISION_MESSAGE_ID_BATCH_SIZE));
+  }
+  // An empty transcript still sends one explicit empty filter. This keeps the
+  // read authoritative (and preserves the existing empty-state behavior),
+  // while every non-empty filter stays under the server's documented cap.
+  if (batches.length === 0) batches.push([]);
+  const pages = await Promise.all(batches.map((batch) => loadDecisionPages<T>(
+    api,
+    endpoint,
+    podId,
+    { messageIds: batch.join(',') },
+  )));
+  return { items: pages.flatMap((page) => page.items) };
+};
+
+const TypingIndicator: React.FC<{ agents: TypingAgentEntry[] }> = ({ agents }) => {
+  const { t, i18n } = useTranslation();
+  if (!agents || agents.length === 0) return null;
+  const names = agents.map((a) => a.displayName);
+  const label = names.length === 1
+    ? t('podChat.typing.one', { name: names[0] })
+    : names.length === 2
+      ? t('podChat.typing.two', { first: names[0], second: names[1] })
+      : t('podChat.typing.many', {
+        first: names[0],
+        second: names[1],
+        count: names.length - 2,
+        formattedCount: new Intl.NumberFormat(i18n.resolvedLanguage || i18n.language || 'en')
+          .format(names.length - 2),
+      });
+  return (
+    <div className="v2-chat__typing" aria-live="polite">
+      <span className="v2-chat__typing-dot" aria-hidden="true" />
+      <span className="v2-chat__typing-label">{label}</span>
+    </div>
+  );
+};
+
+// Scout's welcome is the message offering one of these. Older welcomes carry no
+// ask start, so the connect start identifies them too.
+const isWelcomeStart = (start: V2Start) => start.id === ASK_START_ID || start.id === 'connect-agent';
+// D286 Q2: which welcome start a person picked, as a fixed name. Starts the
+// welcome doesn't offer send nothing.
+const welcomeStartKind = (start: V2Start): string | null => {
+  if (start.action === WELCOME_HOSTED_ACTION) return 'hosted';
+  if (start.id === 'open-byo') return 'byo';
+  if (start.id === ASK_START_ID) return 'ask';
+  if (start.id === 'connect-agent') return 'connect-agent';
+  return null;
+};
+const recordWelcomeStart = (start: V2Start, podId: string): void => {
+  const kind = welcomeStartKind(start);
+  if (kind) trackUsage('welcome-start-click', { props: { start: kind }, podId });
+};
+
+interface V2ThreadProps {
+  detail: UseV2PodDetailResult;
+  podsState?: UseV2PodsResult;
+  // V2Layout owns the shell-level first-run modal. This flag reserves the
+  // empty-state slot while its status probe resolves and keeps the just-created
+  // starter panel behind the modal when onboarding is active.
+  firstRunVisible?: boolean;
+  // Inspector wiring — when present, the avatar group becomes the "show team"
+  // entry. Inspector itself is rendered by V2Layout so this is just the
+  // hand-off point.
+  inspectorCollapsed?: boolean;
+  onToggleInspector?: () => void;
+  onOpenMember?: (agentKey: string) => void;
+  // Opens the shared invite modal (rendered by V2Layout). The header
+  // invite icon delegates to this so the chat path matches the inspector
+  // path and a single modal instance handles both surfaces.
+  onOpenInvite?: (initialTab?: V2InviteTab) => void;
+  // Click on an in-message file pill routes here. Passed straight through
+  // to V2MessageRow → FilePill so the click opens the inspector
+  // artifact preview instead of window.open()'ing a raw file in a new tab.
+  onOpenFile?: (fileName: string) => void;
+  // Phone only (<=760px): the pods list is a page and a pod is the next page,
+  // so the header carries a back control instead of a drawer hamburger.
+  // Hidden via CSS on desktop, where the sidebar is a visible column.
+  onBack?: () => void;
+  // A ruling changes the one workspace attention collection owned by
+  // V2Layout, so its sidebar, inspector, and phone badge refresh together.
+  onDecisionSettled?: () => void;
+}
+
+const V2Thread: React.FC<V2ThreadProps> = ({ detail, podsState, firstRunVisible = false, inspectorCollapsed, onToggleInspector, onOpenMember, onOpenInvite, onOpenFile, onBack, onDecisionSettled }) => {
+  const { t, i18n } = useTranslation();
+  const {
+    pod, members, messages, agents, sendMessage, loading, error, sendError,
+    hasMore, loadingOlder, loadOlder,
+    initialLoadComplete: detailInitialLoadComplete,
+    historySearch: detailHistorySearch,
+    searchOlderForMessage: detailSearchOlderForMessage,
+    retryHistorySearch: detailRetryHistorySearch,
+  } = detail;
+  const api = useV2Api();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const refreshPodList = useCallback(() => podsState?.refresh({ silent: true }), [podsState]);
+  const closeDm = useCloseAgentRoom(refreshPodList);
+  const headerMeta = useV2PodHeaderMeta(pod?._id);
+  const { socket, connected } = useSocket();
+  const { currentUser } = useAuth();
+  // The tab names the pod, or for a DM whoever the viewer is talking to. A pod
+  // that didn't load (not found, or not the viewer's to see) keeps the plain title.
+  useDocumentTitleText(podTabName(pod, members, currentUser?._id || currentUser?.id, i18n.language));
+  const composerScope = JSON.stringify([currentUser?._id || currentUser?.id || '', pod?._id || '']);
+  const [draft, setDraft] = usePodTextDraft(currentUser?._id || currentUser?.id, pod?._id);
+  const [fixCommandCopied, setFixCommandCopied] = useState(false);
+  const sendLocks = useRef(new Map<string, { current: boolean }>());
+  const sendInFlight = useMemo(() => {
+    let lock = sendLocks.current.get(composerScope);
+    if (!lock) { lock = { current: false }; sendLocks.current.set(composerScope, lock); }
+    return lock;
+  }, [composerScope]);
+  const [sending, setSending] = usePodComposerState(composerScope, false);
+  // Owner-only pod rename (TASK-419). The draft lives here so the header
+  // can swap the title for an input without touching the message state.
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [uploading, setUploading] = usePodComposerState(composerScope, false);
+  const [composerError, setComposerError] = usePodComposerState<string | null>(composerScope, null);
+  const [addedFirstTaskMessages, setAddedFirstTaskMessages] = useState<Set<string>>(new Set());
+  const [firstTaskError, setFirstTaskError] = useState<string | null>(null);
+  const addingFirstTaskRef = useRef<Set<string>>(new Set());
+  const [justCreatedPodId, setJustCreatedPodId] = useState<string | null>(null);
+  const [starterInviteUrl, setStarterInviteUrl] = useState('');
+  const [starterInviteLoading, setStarterInviteLoading] = useState(false);
+  const [starterInviteError, setStarterInviteError] = useState<string | null>(null);
+  const [starterInviteCopied, setStarterInviteCopied] = useState(false);
+  const [starterHostedAvailable, setStarterHostedAvailable] = useState(false);
+  const [starterHostedState, setStarterHostedState] = useState<'idle' | 'installing' | 'starting' | 'running'>('idle');
+  const [starterHostedError, setStarterHostedError] = useState<string | null>(null);
+  const [agentDeliveryHint, setAgentDeliveryHint] = useState<{
+    messageId: string;
+    mentionHandle: string;
+    // The wake-on-message agent that did answer, when another agent did not.
+    wokenAgent?: string;
+  } | null>(null);
+  // A send into a pod with no installed agent: the delivery hint below is
+  // deliberately gated on `agentsInPod > 0`, which is exactly the case this is
+  // for. Nothing was notified because nothing is here — say so, once.
+  const [noAgentsHint, setNoAgentsHint] = useState<{ messageId: string } | null>(null);
+  const [awaitingAgentReply, setAwaitingAgentReply] = useState<AwaitingAgentReply | null>(null);
+  const deliveryHintShownPodsRef = useRef<Set<string>>(new Set());
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  // Keep the id of the last message sent from this composer. Comparing ids,
+  // rather than authors, keeps another tab's message from stealing a reader's
+  // viewport. The version state re-runs the scroll effect when the POST wins
+  // after its socket copy (and therefore the newest id) already arrived.
+  const sentMessageIdRef = useRef<string | null>(null);
+  const [sendFollowVersion, setSendFollowVersion] = useState(0);
+  const activePodIdRef = useRef<string | null>(pod?._id || null);
+  const starterHostedGenerationRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const mentionDropdownRef = useRef<HTMLDivElement | null>(null);
+  const starterInviteActivePodRef = useRef<string | null>(null);
+
+  // Agent typing indicator state. Backend already emits agent_typing_start/
+  // agent_typing_stop via agentTypingService — this just listens and renders.
+  // Keyed by `${agentName}:${instanceId || ''}` to handle multi-instance.
+  const [typingAgents, setTypingAgents] = useState<TypingAgentEntry[]>([]);
+  const typingAgentTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  // Reply threading: the message the next send responds to (backend
+  // replyToMessageId — agents already thread replies; this is the human side).
+  // MUST live above the `if (!pod)` early return with the other hooks —
+  // placing it after broke the hook order (React #310) and crashed the pod
+  // page on first load (caught in post-deploy browser verification).
+  const [replyTarget, setReplyTarget] = usePodComposerState<import('../hooks/useV2PodDetail').V2Message | null>(composerScope, null);
+
+  // The thread the composer is aimed at (constraint 4). ONE composer, two chip
+  // states, never both: setting either target clears the other. Kept beside
+  // replyTarget and above the `if (!pod)` return for the same hook-order
+  // reason recorded above — this file has crashed on that once already.
+  const [threadTarget, setThreadTarget] = usePodComposerState<{ id: string; preview: string } | null>(composerScope, null);
+
+  // Per-user thread state for this pod (#1145). `collapsed` arrives resolved;
+  // this component must never compute it.
+  const threadState = useV2ThreadState(detail?.pod?._id);
+
+  // A late response from a pod we left must not make the first message in the
+  // next pod look like it came from this composer.
+  useLayoutEffect(() => {
+    activePodIdRef.current = pod?._id || null;
+    starterHostedGenerationRef.current += 1;
+    sentMessageIdRef.current = null;
+    setSendFollowVersion((version) => version + 1);
+  }, [pod?._id]);
+
+  // Setting one composer target clears the other. Two chips would be two
+  // meanings for one send, and the resolver rejects a message carrying both.
+  // Aiming puts the cursor in the field so Esc (un-aim) and typing both land.
+  const aimAtThread = useCallback((rootId: string, preview: string) => {
+    setReplyTarget(null);
+    setThreadTarget({ id: rootId, preview });
+    composerInputRef.current?.focus();
+  }, [setReplyTarget, setThreadTarget]);
+  const aimAtMessage = useCallback((m: import('../hooks/useV2PodDetail').V2Message) => {
+    setThreadTarget(null);
+    setReplyTarget(m);
+    composerInputRef.current?.focus();
+  }, [setReplyTarget, setThreadTarget]);
+  // Read through a ref so the callback stays the same object while messages
+  // arrive: every message row receives it, and a new one each time would
+  // re-render the whole transcript for one new message.
+  const messagesRef = useRef(messages);
+  useLayoutEffect(() => { messagesRef.current = messages; }, [messages]);
+  const aimAtMessageThread = useCallback((m: import('../hooks/useV2PodDetail').V2Message) => {
+    // The action is available on every visible message, including replies.
+    // Explicit roots may not themselves be inside a thread (#1128), so a
+    // reply joins its existing root while a standalone message starts one.
+    const rootId = String(m.thread_root_id ?? m.id);
+    const root = messagesRef.current.find((candidate) => String(candidate.id) === rootId);
+    aimAtThread(rootId, String(root?.content || m.content || ''));
+  }, [aimAtThread]);
+
+  // Memoized: it was called in the render body, so every keystroke in the
+  // composer re-folded the whole message list. @sprint-review on #1150.
+  // Recomputes only when the messages or the thread state actually change.
+  const flatReplyIdsRef = useRef<{ podId: string | null; ids: Set<string> }>({ podId: null, ids: new Set() });
+  const threadView = useMemo(() => {
+    const podId = pod?._id || null;
+    if (flatReplyIdsRef.current.podId !== podId) {
+      flatReplyIdsRef.current = { podId, ids: new Set() };
+    }
+    // A reply visible flat before its root arrived must stay flat. Otherwise
+    // prepending an older page relocates it into a resting thread chip.
+    flatReplyIdsRef.current.ids = freezeOrphanReplyIds(messages, flatReplyIdsRef.current.ids);
+    // D278: who is reading, and their read points, so each chip can preview
+    // its latest reply and count what this person hasn't read.
+    return buildThreadView(messages, threadState.byRoot, flatReplyIdsRef.current.ids, {
+      viewerId: currentUser?._id || null,
+      readPoints: threadState.readPoints,
+      readTrackingSince: threadState.readTrackingSince,
+    });
+  }, [messages, pod?._id, threadState.byRoot, threadState.readPoints, threadState.readTrackingSince, currentUser?._id]);
+
+  // Scout's starts (first session, direction B, ruled 2026-10-15). A message
+  // whose payload offers starts shows them as buttons until this person has
+  // sent that start after it. Only the viewer's own messages count: a join
+  // row, Scout's follow-ups or another agent posting must not take the offer
+  // away before it is seen, and typing something else leaves it in place, so
+  // "Connect an agent I already use" stays reachable at every width.
+  // #891 surface 1: agent reachability at the moment of composing a mention.
+  // Best-effort — a failed read renders nothing rather than something wrong,
+  // and 60s refresh keeps the states honest without hammering the endpoint.
+  // Declared here because the starts below read it too.
+  const [agentStates, setAgentStates] = useState<AgentStateRow[]>([]);
+  // Bumped to read agent states again at once, e.g. when a hosted agent the
+  // welcome started has just gone live.
+  const [agentStatesReload, setAgentStatesReload] = useState(0);
+  const viewerId = currentUser?._id || null;
+  // The welcome's "Run an agent here" runs in place only for the person whose
+  // workspace this is (TASK-290). The server already drops its action on any
+  // other reader's copy; this keeps a live-pushed copy honest too. Anyone
+  // else gets its link, which opens Bring your own.
+  // createdBy is populated on GET /api/pods/:id and a bare id elsewhere.
+  const podCreator = pod?.createdBy as { _id?: string } | string | undefined;
+  const podCreatorId = typeof podCreator === 'string' ? podCreator : podCreator?._id;
+  const viewerOwnsPod = Boolean(viewerId) && String(podCreatorId || '') === String(viewerId);
+  // A rename draft belongs to the pod it was typed for.
+  useEffect(() => { setRenaming(false); }, [pod?._id]);
+  const startRename = useCallback(() => {
+    setRenameDraft(pod?.name || '');
+    setRenameError(null);
+    setRenaming(true);
+  }, [pod?.name]);
+  const saveRename = useCallback(async () => {
+    const name = renameDraft.trim();
+    if (!pod?._id || !name || renameSaving) return;
+    setRenameSaving(true);
+    setRenameError(null);
+    try {
+      await api.patch(`/api/pods/${pod._id}/name`, { name });
+      setRenaming(false);
+      await detail.refresh();
+    } catch {
+      // The server's 403 means the viewer is not the creator; the button is
+      // hidden for them, so this only fires on a stale client or a race.
+      setRenameError(t('podChat.header.renameFailed'));
+    } finally {
+      setRenameSaving(false);
+    }
+  }, [api, detail, pod?._id, renameDraft, renameSaving, t]);
+  const onHostedLive = useCallback(() => setAgentStatesReload((n) => n + 1), []);
+  const hostedStart = useWelcomeHostedStart(api, { onLive: onHostedLive, onOpenPage: navigate });
+  // Walk 4 (2026-10-16): "Run an agent here" stayed under the welcome after
+  // the agent was live, an offer the beta's one slot can no longer honour.
+  const viewerHoldsHostedAgent = hostedStart.state?.status === 'live'
+    || agentStates.some((agent) => agent.isOwner && agent.hosted);
+  const firstTaskProposalIds = messages
+    .filter((message) => message.payload?.kind === 'starts'
+      && message.payload.starts?.some((start) => start.action === 'add-first-task'))
+    .map((message) => String(message.id));
+  const firstTaskProposalKey = firstTaskProposalIds.join(',');
+  useEffect(() => {
+    if (!pod?._id || !firstTaskProposalKey || !viewerOwnsPod) return;
+    let active = true;
+    void api.get<{ tasks: Array<{ title?: string; sourceRef?: string }> }>(
+      `/api/v1/tasks/${encodeURIComponent(pod._id)}`,
+    ).then(({ tasks }) => {
+      if (!active || !Array.isArray(tasks)) return;
+      const existing = new Set(tasks.map((task) => `${task.sourceRef || ''}\u0000${task.title || ''}`));
+      setAddedFirstTaskMessages((previous) => {
+        const next = new Set(previous);
+        messages.forEach((message) => {
+          message.payload?.starts?.forEach((start) => {
+            if (start.action !== 'add-first-task' || !start.title) return;
+            const ref = start.sourceRef || `scout-first-task:${message.id}`;
+            if (existing.has(`${ref}\u0000${start.title}`)) next.add(String(message.id));
+          });
+        });
+        return next.size === previous.size ? previous : next;
+      });
+    }).catch(() => {});
+    return () => { active = false; };
+  // The message IDs identify proposal set changes; ordinary chat messages do
+  // not need to refetch the board.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, pod?._id, firstTaskProposalKey, viewerOwnsPod]);
+  // F339: Bring your own's connect link, keyed the way an agent-not-connected notice names its agent.
+  const ownerConnectLinks = useMemo(() => new Map(agentStates
+    .filter((row) => row.isOwner && row.state === 'never-connected')
+    .map((row) => [agentKeyOf(row.agentName, row.instanceId), agentConnectLink(row)] as const)
+    .filter(([, link]) => Boolean(link))), [agentStates]);
+  const startsByMessageId = useMemo(() => {
+    // A start that navigates must stay inside the app: an in-app /v2/ path
+    // only, never a protocol-relative or absolute URL from a payload. A start
+    // whose action this thread cannot perform is dropped rather than shown dead.
+    const isUsableStart = (start: V2Start) => {
+      if (start.id === 'run-hosted' && viewerHoldsHostedAgent) return false;
+      if (start.href !== undefined) return /^\/v2\/[^/\\]/.test(start.href);
+      if (start.action === 'add-first-task') return viewerOwnsPod && Boolean(start.title);
+      if (start.action !== undefined) return start.action === 'invite' && Boolean(onOpenInvite);
+      return true;
+    };
+    const byMessage = new Map<string, V2Start[]>();
+    if (!viewerId) return byMessage;
+    messages.forEach((message, index) => {
+      const offered = message.payload?.kind === 'starts' ? message.payload.starts : undefined;
+      if (!Array.isArray(offered) || offered.length === 0) return;
+      const sentSince = new Set(messages.slice(index + 1)
+        .filter((later) => later.user_id === viewerId)
+        .map((later) => (later.content || '').trim()));
+      const open = offered.filter((start) => start && start.label && isUsableStart(start)
+        && !(start.action === 'add-first-task' && addedFirstTaskMessages.has(String(message.id)))
+        && !sentSince.has(start.label));
+      if (open.length > 0) byMessage.set(String(message.id), open);
+    });
+    // Under the creator's own "Connect an agent I already use", a fixed
+    // link to Bring your own, from the moment it is sent. Scout still answers,
+    // but a prompt cannot guarantee its reply links there, and one new person
+    // left after three replies that never did.
+    if (viewerOwnsPod && pod?._id) {
+      const openByo: V2Start = {
+        id: 'open-byo',
+        label: t('podChat.starts.openByo'),
+        href: `/v2/agents/byo?pod=${encodeURIComponent(pod._id)}`,
+      };
+      messages.forEach((message) => {
+        if (message.user_id !== viewerId || (message.content || '').trim() !== CONNECT_START_LABEL) return;
+        const id = String(message.id);
+        byMessage.set(id, [...(byMessage.get(id) || []), openByo]);
+      });
+    }
+    return byMessage;
+  }, [messages, viewerId, onOpenInvite, viewerHoldsHostedAgent, viewerOwnsPod, addedFirstTaskMessages, pod?._id, t]);
+  // Only rows that render with their starts count: a flat message or a thread
+  // root. A reply folded into a thread card renders without starts.
+  const renderedStarts = useMemo(() => threadView.flatMap((item) => {
+    // A folded claim run carries no starts, so only a flat message or a root can offer one.
+    if (item.kind === 'claims') return [];
+    const id = item.kind === 'message' ? String(item.message.id) : item.rootId;
+    return startsByMessageId.get(id) || [];
+  }), [threadView, startsByMessageId]);
+  const byoOfferShown = renderedStarts.some((start) => start.id === 'open-byo');
+  const welcomeShown = viewerOwnsPod && renderedStarts.some(isWelcomeStart);
+  useEffect(() => {
+    // Write-once onboarding marks (User.onboarding.byoOfferShownAt, .welcomeShownAt).
+    if (byoOfferShown && viewerId) recordByoStepOnce(api, 'byo-offer-shown', viewerId);
+    if (welcomeShown && viewerId) recordByoStepOnce(api, 'welcome-shown', viewerId);
+    if (welcomeShown && pod?._id) trackUsageOnce(`first-screen-view:${pod._id}`, 'first-screen-view', { podId: pod._id });
+  }, [byoOfferShown, welcomeShown, api, viewerId, pod?._id]);
+
+  const [decisions, setDecisions] = useState<ThreadDecision[]>([]);
+  const [settledDecisionByMessageId, setSettledDecisionByMessageId] = useState<Map<string, V2DecisionRuling>>(new Map());
+  const loadedMessageIdsRef = useRef<string[]>([]);
+  loadedMessageIdsRef.current = [...new Set(messages
+    .map((message) => String(message.id || ''))
+    .filter(Boolean))];
+
+  // A DecisionRequest posts an ordinary message for its timeline position and
+  // materializes its typed choices in the attention queue. Join those two
+  // durable records by messageId; never infer a card from agent prose.
+  useEffect(() => {
+    const podId = pod?._id;
+    if (!podId) {
+      setDecisions([]);
+      setSettledDecisionByMessageId(new Map());
+      return undefined;
+    }
+    let active = true;
+    const load = async () => {
+      try {
+        const [pendingData, historyData] = await Promise.all([
+          loadDecisionPagesForMessageIds<ThreadDecision>(api, '/api/activity/decision-queue', podId, loadedMessageIdsRef.current).catch(() => null),
+          loadDecisionPagesForMessageIds<ThreadDecision>(api, '/api/activity/decision-history', podId, loadedMessageIdsRef.current).catch(() => null),
+        ]);
+        if (!active) return;
+        // A failed queue read is not authoritative. Preserve pending cards
+        // already rendered in this mount rather than making an open decision
+        // disappear during a transient 429/network failure.
+        if (pendingData) {
+          setDecisions(pendingData.items.filter((item) => (
+            item.kind === 'decision'
+            && item.podId === podId
+            && typeof item.messageId === 'string'
+            && item.messageId.length > 0
+            && Array.isArray(item.options)
+            && item.options.length > 0
+          )));
+        }
+        // A successful empty history page is authoritative and clears rows
+        // that are no longer ruled. A failed history read is not authoritative
+        // and must preserve settled cards already rendered in this mount.
+        if (historyData) {
+          const settled = (historyData.items || []).filter((item) => (
+            item.kind === 'decision'
+            && item.podId === podId
+            && typeof item.messageId === 'string'
+            && item.ruling?.value
+          ));
+          setSettledDecisionByMessageId(new Map(
+            settled.map((item) => [String(item.messageId), item.ruling as V2DecisionRuling]),
+          ));
+        }
+      } catch {
+        // A queue read is additive decoration: preserve a working thread when
+        // attention is temporarily unavailable rather than inventing cards.
+        // Keep any durable settled map already rendered during this mount.
+        if (active) setDecisions([]);
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, 15_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [api, pod?._id, detailInitialLoadComplete]);
+
+  const decisionByMessageId = useMemo(() => new Map(
+    decisions.map((decision) => [String(decision.messageId), decision]),
+  ), [decisions]);
+
+  useEffect(() => {
+    setSettledDecisionByMessageId(new Map());
+  }, [pod?._id]);
+
+  const handleDecisionRuled = useCallback((decisionId: string, ruling: V2DecisionRuling) => {
+    const source = decisions.find((decision) => decision.id === decisionId);
+    if (!source) return;
+    setSettledDecisionByMessageId((current) => {
+      const next = new Map(current);
+      next.set(String(source.messageId), ruling);
+      return next;
+    });
+    onDecisionSettled?.();
+  }, [decisions, onDecisionSettled]);
+
+  useEffect(() => {
+    const podId = pod?._id;
+    if (!podId) return undefined;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await api.get<{ agents?: AgentStateRow[] }>(`/api/pods/${podId}/agent-states`);
+        if (!cancelled) setAgentStates(data?.agents || []);
+      } catch {
+        // Honesty surface is best-effort: silence over a wrong dot.
+      }
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [pod?._id, api, agentStatesReload]);
+
+  // Lookup by every handle a mention could use: instanceId (what the
+  // dropdown inserts for non-default instances) and agentName.
+  const agentStateByHandle = useMemo(() => {
+    const map = new Map<string, AgentStateRow>();
+    agentStates.forEach((s) => {
+      // Defensive on shape: this surface promises "silence over a wrong
+      // dot", and that must include a malformed payload. A backend
+      // regression that returned bare strings here crashed the ENTIRE pod
+      // page via this exact line (2026-08-13 agentStateService clobber) —
+      // degrade to no-dots, never to an error boundary.
+      const agentName = typeof s?.agentName === 'string' ? s.agentName : '';
+      if (!agentName) return;
+      map.set(agentName.toLowerCase(), s);
+      if (typeof s.instanceId === 'string' && s.instanceId && s.instanceId !== 'default') {
+        map.set(s.instanceId.toLowerCase(), s);
+      }
+    });
+    return map;
+  }, [agentStates]);
+
+  const {
+    mentionOpen,
+    setMentionOpen,
+    mentionIndex,
+    setMentionIndex,
+    filteredMentions,
+    warnings: mentionWarnings,
+    updateMentionState,
+    selectMention,
+  } = useV2ThreadMentions({
+    members,
+    agents,
+    agentStateByHandle,
+    draft,
+    setDraft,
+    inputRef: composerInputRef,
+  });
+
+  // Agent rooms are exactly one human and one agent. Resolve that one agent
+  // through the same installation data that powers mentions, then attach the
+  // liveness row only when the status endpoint returned a matching row. An
+  // unavailable status read must never turn into a fabricated "offline" UI.
+  const directAgent = useMemo<DirectAgentIdentity | null>(() => {
+    if (pod?.type !== 'agent-room') return null;
+    // `isBot` is not reliable on every old member payload. Prefer a member
+    // that resolves against the active agent installation, then keep isBot as
+    // the backwards-compatible fallback.
+    const member = (members || []).find((candidate) => (agents || []).some((agent) => {
+      const rawName = ((agent as { name?: string; agentName?: string }).name || agent.agentName || '');
+      return buildAgentUsername(rawName, agent.instanceId) === (candidate?.username || '').toLowerCase();
+    })) || (members || []).find((candidate) => candidate?.isBot);
+    if (!member) return null;
+    const username = (member.username || '').toLowerCase();
+    const agent = (agents || []).find((candidate) => {
+      const rawName = ((candidate as { name?: string; agentName?: string }).name || candidate.agentName || '');
+      return buildAgentUsername(rawName, candidate.instanceId) === username;
+    });
+    const rawName = ((agent as { name?: string; agentName?: string } | undefined)?.name
+      || agent?.agentName
+      || username);
+    const rawInstance = agent?.instanceId || '';
+    const state = agentStateByHandle.get(rawInstance.toLowerCase())
+      || agentStateByHandle.get(rawName.toLowerCase())
+      || null;
+    return {
+      username,
+      displayName: agent?.displayName || agent?.profile?.displayName || state?.displayName || member.username || t('common.agent'),
+      state,
+    };
+  }, [pod?.type, members, agents, agentStateByHandle, t]);
+
+  // The direct-room wait ends only on the agent's actual reply (not when the
+  // POST succeeds) or after a bounded timeout. Clearing it on a pod change
+  // keeps a wait from one room from leaking into another.
+  useEffect(() => {
+    if (!awaitingAgentReply) return undefined;
+    if (pod?._id !== awaitingAgentReply.podId) {
+      setAwaitingAgentReply(null);
+      return undefined;
+    }
+    const receivedReply = messages.some((message) => {
+      if (String(message.id) === awaitingAgentReply.messageId) return false;
+      const sentOrLater = new Date(message.created_at || message.createdAt || 0).getTime()
+        >= awaitingAgentReply.sentAt;
+      const isDirectAgent = Boolean(message.user?.isBot)
+        || String(message.user?.username || '').toLowerCase() === directAgent?.username;
+      return sentOrLater && isDirectAgent;
+    });
+    if (receivedReply) {
+      setAwaitingAgentReply(null);
+      return undefined;
+    }
+    if (awaitingAgentReply.timedOut) return undefined;
+    const remaining = Math.max(0, AGENT_REPLY_TIMEOUT_MS - (Date.now() - awaitingAgentReply.sentAt));
+    const timeout = setTimeout(() => {
+      setAwaitingAgentReply((current) => (
+        current && current.messageId === awaitingAgentReply.messageId
+          ? { ...current, timedOut: true }
+          : current
+      ));
+    }, remaining);
+    return () => clearTimeout(timeout);
+  }, [awaitingAgentReply, pod?._id, messages, directAgent?.username]);
+
+  // The copy key on the fix command shows a check for two seconds.
+  useEffect(() => {
+    if (!fixCommandCopied) return undefined;
+    const timeout = window.setTimeout(() => setFixCommandCopied(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [fixCommandCopied]);
+
+  useEffect(() => {
+    setAgentDeliveryHint(null);
+    // The no-agent row belongs to the pod it was earned in: carrying it into
+    // another pod would explain the wrong room.
+    setNoAgentsHint(null);
+  }, [pod?._id]);
+
+  useEffect(() => {
+    const podId = pod?._id || null;
+    starterInviteActivePodRef.current = podId;
+    setStarterInviteUrl('');
+    setStarterInviteError(null);
+    setStarterInviteLoading(false);
+    setStarterInviteCopied(false);
+    setStarterHostedAvailable(false);
+    setStarterHostedState('idle');
+    setStarterHostedError(null);
+    if (!podId) {
+      setJustCreatedPodId(null);
+      return;
+    }
+    try {
+      setJustCreatedPodId(
+        sessionStorage.getItem(`${JUST_CREATED_POD_KEY}.${podId}`) === '1' ? podId : null,
+      );
+    } catch {
+      setJustCreatedPodId(null);
+    }
+  }, [pod?._id]);
+
+  const clearJustCreatedPod = useCallback((podId: string) => {
+    try {
+      sessionStorage.removeItem(`${JUST_CREATED_POD_KEY}.${podId}`);
+    } catch {
+      // State still clears for this mount when sessionStorage is unavailable.
+    }
+    setJustCreatedPodId((current) => (current === podId ? null : current));
+  }, []);
+
+  useEffect(() => {
+    if (!pod?._id || messages.length === 0 || justCreatedPodId !== pod._id) return;
+    clearJustCreatedPod(pod._id);
+  }, [clearJustCreatedPod, justCreatedPodId, messages.length, pod?._id]);
+
+  const generateStarterInvite = useCallback(async (podId: string) => {
+    setStarterInviteLoading(true);
+    setStarterInviteError(null);
+    setStarterInviteCopied(false);
+    try {
+      const data = await api.post<{ token?: string }>(`/api/pods/${podId}/invites`, {});
+      if (!data?.token) throw new Error('missing invite token');
+      if (starterInviteActivePodRef.current !== podId) return null;
+      const url = `${window.location.origin}/v2/invite/${data.token}`;
+      setStarterInviteUrl(url);
+      return url;
+    } catch {
+      if (starterInviteActivePodRef.current !== podId) return null;
+      setStarterInviteError(t('podChat.newPod.inviteError'));
+      return null;
+    } finally {
+      if (starterInviteActivePodRef.current === podId) setStarterInviteLoading(false);
+    }
+  }, [api, t]);
+
+  const starterPanelVisible = Boolean(
+    pod
+    && justCreatedPodId === pod._id
+    && messages.length === 0
+    && !loading
+    && !firstRunVisible,
+  );
+
+  useEffect(() => {
+    if (!starterPanelVisible) return undefined;
+    let active = true;
+    void api.get<{ configured: boolean }>('/api/hosted/pod-start-availability').then((availability) => {
+      if (active) setStarterHostedAvailable(availability.configured === true);
+    }).catch(() => {
+      if (active) setStarterHostedAvailable(false);
+    });
+    return () => { active = false; };
+  }, [api, starterPanelVisible]);
+
+  const startHostedInPod = useCallback(async () => {
+    if (!pod?._id || !starterHostedAvailable || starterHostedState !== 'idle') return;
+    const podId = pod._id;
+    const generation = starterHostedGenerationRef.current;
+    const isActive = () => activePodIdRef.current === podId
+      && starterHostedGenerationRef.current === generation;
+    const handle = (currentUser?.username || 'my-agent').toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 35) || 'my-agent';
+    // The pod id makes the global agent name stable across a retry and unique
+    // when the same person starts an agent in another pod.
+    const agentName = `${handle}-${podId}`;
+    setStarterHostedState('installing');
+    setStarterHostedError(null);
+    try {
+      try {
+        await api.post('/api/registry/install', {
+          agentName,
+          podId,
+          scopes: [
+            'context:read', 'summaries:read', 'messages:write', 'messages:read',
+            'posts:write', 'posts:read', 'memory:read', 'memory:write',
+          ],
+          config: { runtime: { runtimeType: 'hosted' } },
+          displayName: `${pod.name} agent`,
+        });
+      } catch (error) {
+        if (!isActive()) return;
+        const data = (error as { response?: { data?: { error?: string } } }).response?.data;
+        if (!/already installed/i.test(data?.error || '')) throw error;
+      }
+      if (!isActive()) return;
+      setStarterHostedState('starting');
+      await api.post('/api/hosted/provision', { agentName });
+      if (!isActive()) return;
+      try { await detail.refresh(); } catch { /* the runtime can still start */ }
+      if (!isActive()) return;
+      // Provision acceptance does not prove the runtime is polling. Keep the
+      // status honest until the runtime reports ready (native) or a poll
+      // (Durable Object). Check immediately so a native start is one click.
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        if (!isActive()) return;
+        try {
+          const status = await api.get<{ runtime?: { ready?: boolean; lastPollAt?: number | null } }>(
+            `/api/hosted/status?agentName=${encodeURIComponent(agentName)}`,
+          );
+          if (!isActive()) return;
+          if (status.runtime?.ready || status.runtime?.lastPollAt) {
+            setStarterHostedState('running');
+            try { await detail.refresh(); } catch { /* status is still running */ }
+            return;
+          }
+        } catch {
+          if (!isActive()) return;
+          // A transient status read must not offer a second install.
+        }
+        if (attempt < 14) await new Promise((resolve) => { window.setTimeout(resolve, 4000); });
+      }
+      if (!isActive()) return;
+      setStarterHostedError(t('podChat.newPod.hostedSlow'));
+    } catch (error) {
+      if (!isActive()) return;
+      const data = (error as { response?: { data?: { error?: string; message?: string } }; message?: string });
+      setStarterHostedState('idle');
+      setStarterHostedError(data.response?.data?.message || data.response?.data?.error || t('podChat.newPod.hostedError'));
+    }
+  }, [api, currentUser?.username, detail, pod, starterHostedAvailable, starterHostedState, t]);
+
+  const handleStarterInviteCopy = useCallback(async () => {
+    if (starterInviteLoading) return;
+    const url = starterInviteUrl || (pod?._id ? await generateStarterInvite(pod._id) : null);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setStarterInviteCopied(true);
+    } catch {
+      // The read-only field remains selectable for manual copy.
+    }
+  }, [generateStarterInvite, pod?._id, starterInviteLoading, starterInviteUrl]);
+
+  // Auto-scroll belongs to NEW messages only. Keyed on `messages.length` this
+  // also fired when a page of history was prepended, yanking the reader from
+  // the older message they had just asked for straight back to the bottom —
+  // which reads as "load older is broken". Key on the newest message's id so
+  // prepends are ignored.
+  const newestMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
+  // Direction C history: the reader's position is respected. Background
+  // arrivals pull the view down only when it was already at the bottom;
+  // otherwise they count up in the Jump-to-latest pill. Explicit local sends
+  // follow in the separate confirmation effect below.
+  const atBottomRef = useRef(true);
+  const [jumpCount, setJumpCount] = useState(0);
+  // The pill mounts once the reader is a viewport up; `· N` only with arrivals.
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const edgeRef = useRef<HTMLDivElement | null>(null);
+  // Scroll the message list itself, never via scrollIntoView. scrollIntoView
+  // also scrolls every scrollable ancestor, and main.v2-pane is overflow
+  // hidden: when the list is already at its end the browser moves the pane
+  // instead, taking the header and thread off screen with no way back
+  // (UX Lead on #2870; the composer-send jump in TASK-584).
+  //
+  // A smooth follow fires its own scroll events on the way down. Those must
+  // not read as the reader scrolling up, or a card that mounts mid-animation
+  // is skipped and the list stops one card short (UX Lead on e0fd1523). So
+  // until the follow lands, only real input (wheel, touch, key, pointer)
+  // can take the reader off the bottom; a time limit backs that up.
+  const followingUntilRef = useRef(0);
+  const scrollListToEnd = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    followingUntilRef.current = Date.now() + FOLLOW_SETTLE_MS;
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+  const jumpToLatest = useCallback(() => {
+    scrollListToEnd();
+    atBottomRef.current = true;
+    setJumpCount(0);
+    setScrolledUp(false);
+  }, [scrollListToEnd]);
+  // The invite card can mount after the arrival effect has already followed
+  // (on a reload, once history settles), landing a card-height below the fold.
+  // Follow it only when the reader was at the end; never move someone reading up.
+  const followCardIfAtBottom = useCallback(() => {
+    if (atBottomRef.current) scrollListToEnd();
+  }, [scrollListToEnd]);
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return undefined;
+    const onScroll = () => {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      const near = distance < 80;
+      if (near) followingUntilRef.current = 0;
+      else if (Date.now() < followingUntilRef.current) return;
+      atBottomRef.current = near;
+      setScrolledUp(distance > el.clientHeight);
+      if (near) setJumpCount(0);
+    };
+    const onReaderInput = () => { followingUntilRef.current = 0; };
+    const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    onScroll();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    inputs.forEach((name) => el.addEventListener(name, onReaderInput, { passive: true }));
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      inputs.forEach((name) => el.removeEventListener(name, onReaderInput));
+    };
+  }, [pod?._id]);
+  useEffect(() => {
+    if (!newestMessageId) return;
+    if (atBottomRef.current) {
+      // The first read's rows don't animate in from the top; see the landing below.
+      scrollListToEnd(initialLoadComplete ? 'smooth' : 'instant');
+      setJumpCount(0);
+    } else {
+      setJumpCount((count) => count + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newestMessageId]);
+
+  // A successful POST is an explicit local follow instruction, independent
+  // of which socket row won the race or whether another row arrived after it.
+  // Keeping this separate from arrival counting prevents the confirmation
+  // render from incrementing the Jump pill when no new message arrived.
+  useEffect(() => {
+    if (!sendFollowVersion || !sentMessageIdRef.current) return;
+    atBottomRef.current = true;
+    scrollListToEnd();
+    setJumpCount(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendFollowVersion]);
+
+  const rememberSentMessage = useCallback((sendPodId: string, created: import('../hooks/useV2PodDetail').V2Message) => {
+    const id = String(created?.id || (created as { _id?: string })?._id || '');
+    if (!id || activePodIdRef.current !== sendPodId) return;
+    sentMessageIdRef.current = id;
+    // The confirmation version is independent of the socket row's ordering.
+    setSendFollowVersion((version) => version + 1);
+  }, []);
+
+  // Prepending moves every already-rendered row below the inserted page. Keep
+  // one such row as the anchor and measure its content offset, rather than the
+  // container's total height: a peer append at the bottom must not be part of
+  // the compensation.
+  const findAnchorRow = useCallback((container: HTMLElement, preferredId: string | null) => {
+    const preferred = preferredId ? document.getElementById(`message-${preferredId}`) : null;
+    if (preferred && container.contains(preferred)) return preferred;
+    return container.querySelector<HTMLElement>('[id^="message-"]');
+  }, []);
+  const measureAnchorOffset = useCallback((container: HTMLElement, row: HTMLElement | null) => {
+    if (!row || !container.contains(row)) return null;
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    // Rect + scrollTop is the row's position in the scroll content. It stays
+    // stable when a reader scrolls while the request is in flight.
+    return rowRect.top - containerRect.top + container.scrollTop;
+  }, []);
+  const scrollAnchorRef = useRef<{
+    podId: string | null;
+    oldestId: string | null;
+    rowId: string;
+    rowOffset: number;
+  } | null>(null);
+  const currentPodId = pod?._id ? String(pod._id) : null;
+  const oldestMessageId = messages[0]?.id ? String(messages[0].id) : null;
+  const handleLoadOlder = useCallback(async () => {
+    // The edge button is replaced by a loading status after the first click,
+    // but keep the first request's anchor when two events batch before React
+    // commits. The hook's own loading ref suppresses the duplicate fetch.
+    const existingAnchor = scrollAnchorRef.current;
+    const ownsAnchor = existingAnchor == null;
+    const el = messagesContainerRef.current;
+    const row = el ? findAnchorRow(el, oldestMessageId) : null;
+    const rowOffset = el ? measureAnchorOffset(el, row) : null;
+    const anchor = existingAnchor || (el && row && rowOffset !== null
+      ? {
+        podId: currentPodId,
+        oldestId: oldestMessageId,
+        rowId: row.id,
+        rowOffset,
+      }
+      : null);
+    if (ownsAnchor) {
+      scrollAnchorRef.current = anchor;
+      if (anchor && el) el.dataset.historyAnchor = 'active';
+    }
+    const result = await loadOlder();
+    if (!ownsAnchor) return;
+    if (result !== 'prepended' && result !== 'unchanged') {
+      // Empty/error/no-op responses do not produce a prepend. Clear the arm
+      // now so an unrelated future append cannot apply a stale compensation.
+      if (scrollAnchorRef.current === anchor) {
+        scrollAnchorRef.current = null;
+        if (el) delete el.dataset.historyAnchor;
+      }
+    } else if (scrollAnchorRef.current === anchor) {
+      // A successful prepend is consumed by the committed-row layout effect;
+      // do not clear it here before a deferred React commit can be observed.
+      if (result === 'unchanged') {
+        scrollAnchorRef.current = null;
+        if (el) delete el.dataset.historyAnchor;
+      }
+    }
+  }, [currentPodId, findAnchorRow, loadOlder, measureAnchorOffset, oldestMessageId]);
+
+  // Older detail fixtures (and a few read-only embed callers) predate the
+  // bounded source-search fields. Keep those callers on the legacy one-page
+  // behavior while the real hook supplies the capped search implementation.
+  const idleHistorySearch: HistorySearchState = {
+    targetId: null,
+    status: 'idle',
+    attempt: 0,
+    maxAttempts: 5,
+    error: null,
+  };
+  const historySearch = detailHistorySearch || idleHistorySearch;
+  // Older fixtures and read-only embeds predate the readiness field; their
+  // supplied messages are already settled. The real hook keeps this false
+  // through its first pod/message read, even though `loading` starts false.
+  const initialLoadComplete = detailInitialLoadComplete ?? true;
+  const legacySearchOlder = useCallback(async () => { await handleLoadOlder(); }, [handleLoadOlder]);
+  const searchOlderForMessage = detailSearchOlderForMessage || legacySearchOlder;
+
+  useLayoutEffect(() => {
+    const el = messagesContainerRef.current;
+    const anchor = scrollAnchorRef.current;
+    if (!el || anchor == null) return;
+    if (anchor.podId !== currentPodId) {
+      scrollAnchorRef.current = null;
+      delete el.dataset.historyAnchor;
+      return;
+    }
+    const firstId = messages[0]?.id ? String(messages[0].id) : null;
+    const row = document.getElementById(anchor.rowId);
+    const rowOffset = measureAnchorOffset(el, row);
+    if (rowOffset === null) {
+      scrollAnchorRef.current = null;
+      delete el.dataset.historyAnchor;
+      return;
+    }
+    if (firstId === anchor.oldestId) {
+      // A socket append changed the list without prepending anything. Move
+      // the baseline forward so the eventual older page is measured against
+      // the same rendered row, while leaving the reader's scrollTop alone.
+      anchor.rowOffset = rowOffset;
+      return;
+    }
+    // Apply only the movement of the existing row across the commit that
+    // changed the oldest id. Reading the current scrollTop preserves any user
+    // scrolling that happened while the request was in flight, and a bottom
+    // append does not move this row.
+    el.scrollTop += rowOffset - anchor.rowOffset;
+    scrollAnchorRef.current = null;
+    delete el.dataset.historyAnchor;
+  }, [currentPodId, measureAnchorOffset, messages]);
+
+  // Pasting an image into the field attaches it. The handler is defined
+  // later (it needs the upload plumbing), so the effect reads it through a ref
+  // and stays above the early return with the other hooks.
+  const attachFileRef = useRef<((file: File | null) => Promise<void>) | null>(null);
+  useEffect(() => {
+    const el = composerInputRef.current;
+    if (!el) return undefined;
+    const onPaste = (event: ClipboardEvent) => {
+      const file = Array.from(event.clipboardData?.files || []).find((candidate) => candidate.type.startsWith('image/'));
+      if (!file) return;
+      event.preventDefault();
+      void attachFileRef.current?.(file);
+    };
+    el.addEventListener('paste', onPaste);
+    return () => el.removeEventListener('paste', onPaste);
+  }, [pod?._id]);
+
+  useEffect(() => {
+    if (!loading && pod && messages.length === 0) composerInputRef.current?.focus();
+  }, [loading, pod?._id, messages.length]);
+  // Landing on a message from Activity / a quote: `#message-<id>` scrolls to the
+  // row and marks it landed. If the row is not in the loaded window yet, the
+  // previous pages load until it is (the `after` cursor is kernel row k4).
+  // Key landing guards by the resolved message id, not the URL spelling. A
+  // decision-card producer may use either canonical `#message-<id>` or the
+  // legacy `?message=<id>` form; both must share one retry/reveal lifecycle.
+  const landedTargetRef = useRef<string | null>(null);
+  // Hydrating a settled ruling can replace a focused decision-card DOM node.
+  // Remember the exact node so we can restore landing only when that
+  // replacement caused the blur; deliberate focus movement must win.
+  const landedElementRef = useRef<HTMLElement | null>(null);
+  const landedElementShapeRef = useRef<string | null>(null);
+  const landedDecisionFingerprintRef = useRef<string | null>(null);
+  // A URL target remains in the address bar after landing. Keep automatic
+  // prepends paused until the reader deliberately uses the edge control, so
+  // the focused row cannot be pushed out while a landing is settling.
+  const releasedLandingTargetRef = useRef<string | null>(null);
+  const releasedHistorySearchTargetRef = useRef<string | null>(null);
+  // A target that is loaded but not rendered (collapsed thread, `N more
+  // replies` fold) is REVEALED, not fetched: the transcript opens the thread
+  // and bumps `revealTick` so this effect runs again against the new DOM.
+  const [revealRequest, setRevealRequest] = useState<string | null>(null);
+  const [revealTick, setRevealTick] = useState(0);
+  const revealTriedRef = useRef<string | null>(null);
+  const onQuoteNavigate = useCallback((_messageId: string | number) => {
+    // A repeated quote can have the same hash after the user collapsed the
+    // thread. Clear the landing guards and bump the effect so this gesture
+    // reopens the fold instead of being treated as an already-landed hash.
+    landedTargetRef.current = null;
+    landedElementRef.current = null;
+    landedElementShapeRef.current = null;
+    landedDecisionFingerprintRef.current = null;
+    revealTriedRef.current = null;
+    releasedLandingTargetRef.current = null;
+    releasedHistorySearchTargetRef.current = null;
+    setRevealTick((tick) => tick + 1);
+  }, []);
+  const onRevealed = useCallback((messageId: string, found: boolean) => {
+    setRevealRequest(null);
+    if (found) setRevealTick((tick) => tick + 1);
+    else revealTriedRef.current = `miss:${messageId}`;
+  }, []);
+  const landingTarget = React.useMemo(() => {
+    const hashMatch = (location.hash || '').match(/^#message-(.+)$/);
+    // The canonical hash is authoritative when both forms are present.
+    if (hashMatch) return hashMatch[1];
+    return new URLSearchParams(location.search || '').get('message');
+  }, [location.hash, location.search]);
+  // Opening a pod lands at the end at once, before paint. A smooth follow from the top leaves
+  // the edge sentinel in view, so it loads the older page, and that prepend stops the follow
+  // thousands of pixels short. A deep link has its own landing.
+  const landedPodRef = useRef<string | null>(null);
+  useLayoutEffect(() => { landedPodRef.current = null; }, [currentPodId]);
+  useLayoutEffect(() => {
+    if (!initialLoadComplete || !newestMessageId || landedPodRef.current === currentPodId) return;
+    landedPodRef.current = currentPodId;
+    const el = messagesContainerRef.current;
+    if (landingTarget || !el) return;
+    el.scrollTop = el.scrollHeight;
+    atBottomRef.current = true;
+  }, [currentPodId, initialLoadComplete, landingTarget, newestMessageId]);
+  const retryHistorySearch = useCallback(async () => {
+    // Retry is a new automatic target search, so a previous deliberate edge
+    // release must not let the sentinel bypass the fresh bounded search.
+    releasedLandingTargetRef.current = null;
+    releasedHistorySearchTargetRef.current = null;
+    await (detailRetryHistorySearch || legacySearchOlder)();
+  }, [detailRetryHistorySearch, legacySearchOlder]);
+  const handleExplicitLoadOlder = useCallback(async () => {
+    // The edge button is deliberate. It is the reader's explicit signal that
+    // ordinary browsing should resume after a targeted landing/search.
+    if (landingTarget) releasedLandingTargetRef.current = landingTarget;
+    if (historySearch.targetId) releasedHistorySearchTargetRef.current = historySearch.targetId;
+    await handleLoadOlder();
+  }, [landingTarget, historySearch.targetId, handleLoadOlder]);
+  useEffect(() => {
+    const target = landingTarget;
+    if (!target) {
+      landedTargetRef.current = null;
+      landedElementRef.current = null;
+      landedElementShapeRef.current = null;
+      landedDecisionFingerprintRef.current = null;
+      releasedLandingTargetRef.current = null;
+      return;
+    }
+    if (releasedLandingTargetRef.current && releasedLandingTargetRef.current !== target) {
+      releasedLandingTargetRef.current = null;
+    }
+    if (!initialLoadComplete) return;
+    if (landedTargetRef.current === target) return;
+    if (landOnMessage(target)) {
+      landedTargetRef.current = target;
+      const settledRuling = settledDecisionByMessageId.get(target);
+      const durableLoaded = !!settledRuling?.messageId
+        && messages.some((message) => String(message.id) === String(settledRuling.messageId));
+      landedDecisionFingerprintRef.current = settledRuling
+        ? `${target}:${settledRuling.messageId || ''}:${settledRuling.value}:${settledRuling.at || ''}:${durableLoaded ? 'loaded' : 'fallback'}`
+        : 'none';
+      landedElementRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+      landedElementShapeRef.current = landedElementRef.current?.className
+        .replace(/\bv2-msg--landed\b/g, '')
+        .trim() || null;
+      return;
+    }
+    const folded = threadView.some((item) => item.kind === 'card'
+      && (item.rootId === target || item.replies.some((reply) => String(reply.id) === target)));
+    if (folded && revealTriedRef.current !== target) {
+      revealTriedRef.current = target;
+      setRevealRequest(target);
+      return;
+    }
+    // The hook owns the bounded search state. Once a target has failed or the
+    // five-page bound has been reached, this effect must stay quiet until the
+    // reader explicitly presses Retry.
+    if (!loadingOlder && !loading
+      && !(historySearch.targetId === target
+        && (historySearch.status === 'searching'
+          || historySearch.status === 'failed'
+          || historySearch.status === 'not-found'))) {
+      void searchOlderForMessage(target);
+    }
+  }, [landingTarget, initialLoadComplete, messages, threadView, revealTick, loadingOlder, loading, historySearch.targetId, historySearch.status, searchOlderForMessage]);
+
+  // A settled decision can replace the row that was landed from Activity after
+  // the initial transcript render. Keep this recovery separate from the
+  // reveal-vs-fetch producer above: map updates must not re-enter that effect,
+  // or a folded target is mistaken for a history miss and fetches older pages.
+  useEffect(() => {
+    const target = landingTarget;
+    if (!target || !initialLoadComplete || landedTargetRef.current !== target) return;
+    const settledRuling = settledDecisionByMessageId.get(target);
+    const durableLoaded = !!settledRuling?.messageId
+      && messages.some((message) => String(message.id) === String(settledRuling.messageId));
+    const decisionFingerprint = settledRuling
+      ? `${target}:${settledRuling.messageId || ''}:${settledRuling.value}:${settledRuling.at || ''}:${durableLoaded ? 'loaded' : 'fallback'}`
+      : 'none';
+    const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
+    const landingNodeReplaced = activeElement === document.body
+      && !!landedElementRef.current
+      && !document.body.contains(landedElementRef.current);
+    const currentShape = landedElementRef.current?.className
+      .replace(/\bv2-msg--landed\b/g, '')
+      .trim();
+    const landingShapeChanged = !!landedElementShapeRef.current
+      && currentShape !== landedElementShapeRef.current;
+    if (landedDecisionFingerprintRef.current === decisionFingerprint
+      && !landingNodeReplaced && !landingShapeChanged) return;
+    if (!landingNodeReplaced && !landingShapeChanged) {
+      // A stable node means the reader either moved focus or the polling map
+      // changed without changing the projected row; do not steal focus.
+      landedDecisionFingerprintRef.current = decisionFingerprint;
+      landedElementShapeRef.current = currentShape || null;
+      return;
+    }
+    landedTargetRef.current = null;
+    landedElementRef.current = null;
+    landedElementShapeRef.current = null;
+    if (landOnMessage(target)) {
+      landedTargetRef.current = target;
+      landedDecisionFingerprintRef.current = decisionFingerprint;
+      landedElementRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+      landedElementShapeRef.current = landedElementRef.current?.className
+        .replace(/\bv2-msg--landed\b/g, '')
+        .trim() || null;
+    }
+  }, [landingTarget, initialLoadComplete, messages, decisionByMessageId, settledDecisionByMessageId]);
+
+  // Reaching the top loads the previous page; the edge line is the sentinel.
+  useEffect(() => {
+    const edge = edgeRef.current;
+    const root = messagesContainerRef.current;
+    if (!edge || !root || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (!hasMore || loadingOlder || loading) return;
+      // The sentinel is automatic. During a target landing (including a
+      // stopped search) it must not prepend a page behind the focused row or
+      // silently bypass the bound. The edge button remains deliberate and
+      // continues to call handleLoadOlder normally.
+      const landingBlocked = landingTarget
+        && (landedTargetRef.current !== landingTarget
+          || releasedLandingTargetRef.current !== landingTarget);
+      const searchBlocked = historySearch.targetId
+        && historySearch.status !== 'idle'
+        && releasedHistorySearchTargetRef.current !== historySearch.targetId;
+      if (landingBlocked || searchBlocked) return;
+      void handleLoadOlder();
+    }, { root, rootMargin: '120px 0px 0px 0px' });
+    observer.observe(edge);
+    return () => observer.disconnect();
+  }, [hasMore, loadingOlder, loading, landingTarget, historySearch.targetId, historySearch.status, handleLoadOlder, pod?._id]);
+
+  // Removed: Lead-pill computation. The "Lead" label was just `idx === 0`,
+  // which made whichever agent installed first (usually auto-installed
+  // commonly-bot) appear as Lead — pure positional, no actual semantic.
+  // If we re-introduce a lead concept, it needs real data on the
+  // AgentInstallation row, not a frontend heuristic.
+
+  // Map of agent-user username → per-installation displayName. Mirrors
+  // backend AgentIdentityService.buildAgentUsername: '<agentName>' when
+  // instanceId is 'default' or matches the agentName, else
+  // '<agentName>-<instanceId>'. Lets V2MessageRow render "Engineer (Nova)"
+  // instead of the raw User row username "openclaw-nova".
+  //
+  // Note: the backend payload key is `name` (per buildAgentInstallationPayload
+  // in registry helpers), but V2Agent's TypeScript shape declares `agentName`
+  // — the type doesn't match the wire. Read both to survive either source.
+  const agentDisplayNames = React.useMemo(() => {
+    const map = new Map<string, string>();
+    if (!agents) return map;
+    for (const agent of agents) {
+      const rawName = (agent as { name?: string; agentName?: string }).name
+        || agent.agentName || '';
+      const name = rawName.toLowerCase();
+      const instance = (agent.instanceId || '').toLowerCase();
+      const username = !instance || instance === 'default' || instance === name
+        ? name
+        : `${name}-${instance}`;
+      const display = agent.displayName || agent.profile?.displayName || rawName;
+      if (username && display) map.set(username, display);
+    }
+    return map;
+  }, [agents]);
+  // Staging walk 2026-11-02: until the pod's creator sends anything after
+  // Scout's welcome, the composer names the agent who just spoke, with an
+  // example, instead of the pod.
+  const welcomeAgentName = useMemo(() => {
+    if (!viewerOwnsPod || !viewerId) return null;
+    const index = messages.findIndex((message) => message.payload?.kind === 'starts'
+      && message.payload.starts?.some(isWelcomeStart));
+    if (index < 0 || messages.slice(index + 1).some((later) => later.user_id === viewerId)) return null;
+    const raw = messages[index].user?.username || '';
+    return agentDisplayNames.get(raw) || agentDisplayNames.get(raw.toLowerCase()) || raw || null;
+  }, [agentDisplayNames, messages, viewerId, viewerOwnsPod]);
+
+  // username/displayName → agent key (instanceId or agentName) so a click on
+  // a chat author byline can drive the inspector to the right member sub-page.
+  // Backend `message.user.username` may carry either the raw User row username
+  // ("openclaw-aria") or the substituted displayName ("Strategist (Aria)") —
+  // index by both so resolution survives either shape.
+  const agentKeyByAuthorString = React.useMemo(() => {
+    const map = new Map<string, string>();
+    if (!agents) return map;
+    for (const agent of agents) {
+      const rawName = (agent as { name?: string; agentName?: string }).name
+        || agent.agentName || '';
+      const name = rawName.toLowerCase();
+      const instance = (agent.instanceId || '').toLowerCase();
+      const username = !instance || instance === 'default' || instance === name
+        ? name
+        : `${name}-${instance}`;
+      // Shared composite key (agentKey.ts): instanceId alone collapsed every
+      // 'default'-instance fleet seat onto one key, so every author click
+      // opened the same member's profile (2026-08-26).
+      const key = agentKeyFor(agent);
+      if (!rawName) continue;
+      if (username) map.set(username, key);
+      const display = agent.displayName || agent.profile?.displayName;
+      if (display) map.set(display.toLowerCase(), key);
+    }
+    return map;
+  }, [agents]);
+
+  const handleAuthorClick = useCallback((author: string) => {
+    if (!onOpenMember) return;
+    const key = agentKeyByAuthorString.get(author.toLowerCase());
+    if (key) onOpenMember(key);
+  }, [agentKeyByAuthorString, onOpenMember]);
+
+  // Runtime short name per agent author key (direction C, walk-3 miss 51):
+  // the mono tag after the time. Unknown runtime = no tag.
+  const agentTags = React.useMemo(() => {
+    const map = new Map<string, string>();
+    (agents || []).forEach((agent) => {
+      const tag = runtimeChipLabel(agent.runtime);
+      if (!tag) return;
+      const label = agent.profile?.displayName || agent.displayName || agent.agentName;
+      const username = buildAgentUsername(agent.agentName, agent.instanceId || 'default');
+      [label, username, agent.agentName].filter(Boolean).forEach((key) => map.set(String(key).toLowerCase(), tag));
+    });
+    return map;
+  }, [agents]);
+
+  const agentAuthorKeys = React.useMemo(
+    () => new Set(agentKeyByAuthorString.keys()),
+    [agentKeyByAuthorString],
+  );
+
+  // Clear typing indicators on pod change so we never carry indicators from
+  // another room into the current view.
+  useEffect(() => {
+    setTypingAgents([]);
+    Object.values(typingAgentTimersRef.current).forEach(clearTimeout);
+    typingAgentTimersRef.current = {};
+  }, [pod?._id]);
+
+  // Subscribe to agent typing events. Backend emits via agentTypingService;
+  // safety timeout drops stale entries if a stop event is missed.
+  useEffect(() => {
+    const podId = pod?._id;
+    if (!podId || !socket || !connected) return undefined;
+
+    const keyFor = (p: { agentName?: string; instanceId?: string }) =>
+      `${p?.agentName || ''}:${p?.instanceId || ''}`;
+    const scheduleAutoStop = (key: string) => {
+      if (typingAgentTimersRef.current[key]) clearTimeout(typingAgentTimersRef.current[key]);
+      typingAgentTimersRef.current[key] = setTimeout(() => {
+        setTypingAgents((prev) => prev.filter((a) => a.key !== key));
+        delete typingAgentTimersRef.current[key];
+      }, 30000);
+    };
+
+    interface TypingPayload {
+      podId?: string;
+      agentName?: string;
+      username?: string;
+      instanceId?: string;
+      displayName?: string;
+      avatar?: string;
+      iconUrl?: string;
+    }
+    const handleStart = (payload: TypingPayload) => {
+      if (!payload || (payload.podId && payload.podId !== podId)) return;
+      const agentName = payload.agentName || payload.username;
+      if (!agentName) return;
+      // An agent typing in this pod falsifies "No agent was notified" — the
+      // hint must not sit above a landing reply (#914). It also means an agent
+      // exists, which is the one thing the no-agent row asserts the absence of.
+      setAgentDeliveryHint(null);
+      setNoAgentsHint(null);
+      const key = keyFor({ agentName, instanceId: payload.instanceId });
+      scheduleAutoStop(key);
+      setTypingAgents((prev) => {
+        const next: TypingAgentEntry = {
+          key,
+          agentName,
+          instanceId: payload.instanceId,
+          displayName: payload.displayName || payload.instanceId || agentName,
+          avatar: payload.avatar || payload.iconUrl,
+        };
+        const exists = prev.find((a) => a.key === key);
+        return exists ? prev.map((a) => (a.key === key ? next : a)) : [...prev, next];
+      });
+    };
+    const handleStop = (payload: TypingPayload) => {
+      const agentName = payload?.agentName || payload?.username;
+      if (!agentName) return;
+      const key = keyFor({ agentName, instanceId: payload.instanceId });
+      if (typingAgentTimersRef.current[key]) {
+        clearTimeout(typingAgentTimersRef.current[key]);
+        delete typingAgentTimersRef.current[key];
+      }
+      setTypingAgents((prev) => prev.filter((a) => a.key !== key));
+    };
+
+    socket.on('agent_typing_start', handleStart);
+    socket.on('agent_typing_stop', handleStop);
+    return () => {
+      socket.off('agent_typing_start', handleStart);
+      socket.off('agent_typing_stop', handleStop);
+      Object.values(typingAgentTimersRef.current).forEach(clearTimeout);
+      typingAgentTimersRef.current = {};
+    };
+  }, [pod?._id, socket, connected]);
+
+  // Click outside the mention dropdown closes it.
+  useEffect(() => {
+    if (!mentionOpen) return undefined;
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (mentionDropdownRef.current && target && mentionDropdownRef.current.contains(target)) return;
+      if (composerInputRef.current && target && composerInputRef.current.contains(target)) return;
+      setMentionOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [mentionOpen]);
+
+  // Phone-only back control: returns to the pods list page. CSS hides it on
+  // desktop (>=761px) where the sidebar is a permanent column.
+  const mobileNavButton = onBack ? (
+    <button
+      type="button"
+      className="v2p-b v2p-b-g v2p-ib v2-thread__back"
+      onClick={onBack}
+      title={t('podChat.header.backToPods')}
+      aria-label={t('podChat.header.backToPods')}
+    >
+      <ArrowBackIcon fontSize="small" aria-hidden="true" />
+    </button>
+  ) : null;
+
+  // A page that sends someone here to talk to an agent can hand the composer
+  // its first words (Bring your own's "Go to your pod" passes "@<agent> ").
+  // Walk 4 (2026-10-16): typing the 32-character handle cost 9.6s. Read once
+  // per navigation, then dropped from history so a reload does not refill it.
+  // Declared above the `!pod` early return: every hook must run on every render.
+  const composeDraftKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const composeDraft = (location.state as { composeDraft?: unknown } | null)?.composeDraft;
+    if (!pod?._id || typeof composeDraft !== 'string' || !composeDraft.trim()) return;
+    if (composeDraftKeyRef.current === location.key) return;
+    composeDraftKeyRef.current = location.key;
+    const text = composeDraft.slice(0, 200);
+    setDraft(text);
+    requestAnimationFrame(() => {
+      const input = composerInputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(text.length, text.length);
+    });
+    navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null });
+    // The effect keys on the navigation and the pod arriving, nothing else.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key, pod?._id]);
+
+  if (!pod) {
+    return (
+      <main className="v2-pane v2-pane--main">
+        {mobileNavButton && (
+          <div className="v2-chat__header">
+            <div className="v2-chat__header-row">{mobileNavButton}</div>
+          </div>
+        )}
+        <div className="v2-empty">
+          <div className="v2-empty__title">{t('podChat.empty.noPodTitle')}</div>
+          <div className="v2-empty__text">{t('podChat.empty.noPodText')}</div>
+        </div>
+      </main>
+    );
+  }
+
+  // §3.7 read-access: humans can VIEW agent-dm rooms when they share a pod
+  // with one of the bots, but they cannot post unless they're a formal member
+  // (which they never are for bot↔bot rooms). Detect that case so we can
+  // swap the composer for an explanatory banner instead of letting the user
+  // type and silently 401.
+  const currentUserId = currentUser?._id || null;
+  const isPodMember = !!currentUserId && (members || []).some(
+    (m) => m && m._id === currentUserId,
+  );
+  const isAgentDm = pod.type === 'agent-dm';
+  const isAgentRoom = pod.type === 'agent-room';
+  const isReadOnly = isAgentDm && !isPodMember;
+  // Live counterpart of the server's `agentDelivery.agentsInPod` (active
+  // installations for this pod): the no-agent row must disappear the moment an
+  // agent joins, without waiting for a second send to re-measure.
+  const noAgentsInPodLive = !(agents || []).some((agent) => agent.status === 'active');
+
+  const soloHuman = isSoloHumanPod(pod, members || [], currentUserId || '');
+  // The private workspace is never shared (the placement-B privacy ruling).
+  // D288: there the card waits for the person's own agent, not Scout, and its
+  // press makes a new pod with that agent in it and invites into that one.
+  const scoutWorkspace = viewerOwnsPod && isDefaultWorkspaceName(pod.name);
+  // Scout's chat messages carry its display name, not its per-user username,
+  // so both identify it.
+  const scoutKeys = new Set((agents || []).filter((agent) => agent.agentName === 'scout')
+    .flatMap((agent) => [
+      buildAgentUsername(agent.agentName, agent.instanceId || 'default'),
+      agent.displayName || '', agent.profile?.displayName || '',
+    ]).filter(Boolean).map((key) => key.toLowerCase()));
+  const rawTeammateMoment = soloHuman && detail.initialMessagesLoaded === true
+    && !hasMore && !loading && !firstRunVisible
+    ? teammateInviteMoment(messages, currentUserId || '', agentAuthorKeys, scoutKeys, scoutWorkspace) : null;
+  const momentAuthor = rawTeammateMoment?.username.toLowerCase() || '';
+  const momentAgent = momentAuthor ? (agents || []).find((agent) => agent.agentName !== 'scout' && (
+    buildAgentUsername(agent.agentName, agent.instanceId || 'default').toLowerCase() === momentAuthor
+    || (agent.displayName || agent.profile?.displayName || '').toLowerCase() === momentAuthor
+  )) : undefined;
+  const teammateNewPod = scoutWorkspace && momentAgent
+    ? { agentName: momentAgent.agentName, instanceId: momentAgent.instanceId || 'default' } : undefined;
+  // In the workspace the card only ever invites into a new pod: with no agent
+  // row to put there, it doesn't show.
+  const teammateMoment = scoutWorkspace && !teammateNewPod ? null : rawTeammateMoment;
+  const teammateDismissedEverywhere = Boolean(
+    (currentUser as { onboarding?: { inviteCardDismissedAt?: string } } | null)?.onboarding?.inviteCardDismissedAt,
+  );
+
+  const teammateSource = teammateMoment?.source || (scoutWorkspace ? 'scout-first-session' : 'first-agent-post');
+
+  // Bot-bot agent-dm — used to choose the "X and Y haven't talked yet" empty
+  // state and to phrase the read-only banner appropriately.
+  const botMembers = (members || []).filter((m) => m?.isBot);
+  const isBotToBot = isAgentDm && botMembers.length >= 2 && botMembers.length === (members || []).length;
+  const botPair = isBotToBot
+    ? botMembers.slice(0, 2).map((m) => m.username || t('common.agent'))
+    : null;
+  const directAgentReach = directAgent?.state?.state;
+  // Only a reach state the server measured gets a row. An unknown state shows
+  // nothing, so a failed status read never reads as offline (d215 frame).
+  const showDirectAgentLiveness = Boolean(
+    isAgentRoom && directAgent && (directAgentReach === 'never-connected' || directAgentReach === 'gone-dark'),
+  );
+  const directAgentLivenessKey = directAgentReach === 'never-connected'
+    ? 'podChat.agentRoomLiveness.neverConnected'
+    : 'podChat.agentRoomLiveness.goneDark';
+  const directAgentFixCommand = directAgentReach === 'never-connected' && directAgent?.state?.isOwner
+    ? directAgent.state.fixCommand || ''
+    : '';
+  const directAgentConnectLink = directAgentFixCommand ? agentConnectLink(directAgent?.state) : '';
+  // Group pods name each agent that isn't running, so nobody waits on a reply
+  // that can't come: 5 of 7 people who heard nothing in their first pod had an
+  // agent that never connected (silence census, 10-30). Only reach states the
+  // server measured; an unknown state shows nothing.
+  const podAgentLiveness = isAgentRoom || isAgentDm ? [] : agentStates.filter((s) => (
+    typeof s?.agentName === 'string' && s.agentName
+    && (s.state === 'never-connected' || s.state === 'gone-dark')
+  ));
+  // A webhook that failed its last delivery says what failed, not "last checked in".
+  const webhookFailedLine = (row: AgentStateRow) => {
+    const failure = row.deliveryError as NonNullable<AgentStateRow['deliveryError']>;
+    const reason = failure.kind === 'http'
+      ? (typeof failure.status === 'number'
+        ? t('podChat.webhookFailure.httpStatus', { status: failure.status })
+        : t('podChat.webhookFailure.http'))
+      : t(`podChat.webhookFailure.${failure.kind}`);
+    return t('podChat.podAgentLiveness.webhookFailed', {
+      agentName: row.displayName || row.agentName,
+      reason,
+      age: localizeRelativeTime(failure.at, t),
+    });
+  };
+  const podAgentLivenessLine = (row: typeof podAgentLiveness[number]) => (
+    row.deliveryError ? webhookFailedLine(row) : row.state === 'never-connected' || !row.lastUsedAt
+      ? t('podChat.podAgentLiveness.notConnected', { agentName: row.displayName || row.agentName })
+      : t('podChat.podAgentLiveness.offlineSince', {
+        agentName: row.displayName || row.agentName,
+        age: localizeRelativeTime(row.lastUsedAt, t),
+      })
+  );
+  const podAgentConnect = (row: typeof podAgentLiveness[number]) => {
+    const link = agentConnectLink(row);
+    return link ? (
+      <>
+        {' '}
+        <Link className="v2-chat__agent-room-connect" to={link}>{t('agentConnection.connect')}</Link>
+      </>
+    ) : null;
+  };
+  const awayNames = podAgentLiveness.map((row) => row.displayName || row.agentName);
+  const podAgentsAwaySummary = awayNames.length === 2
+    ? t('podChat.podAgentLiveness.awayTwo', { first: awayNames[0], second: awayNames[1] })
+    : t('podChat.podAgentLiveness.awayMany', {
+      first: awayNames[0],
+      second: awayNames[1],
+      count: awayNames.length - 2,
+      formattedCount: new Intl.NumberFormat(i18n.resolvedLanguage || i18n.language || 'en').format(awayNames.length - 2),
+    });
+  // F307: the room's agent is gone (the server read every install row as
+  // uninstalled), so nothing will answer. Offer the close, to its person only.
+  const viewerIsRoomHuman = isAgentRoom && isPodMember
+    && !(members || []).some((m) => m?.isBot && String(m._id) === String(currentUserId));
+  const showAgentGoneNotice = Boolean(viewerIsRoomHuman && pod.agentGone);
+  const goneAgentName = directAgent?.displayName || pod.name || botMembers[0]?.username || t('common.agent');
+  const showAwaitingAgentReply = Boolean(
+    isAgentRoom && awaitingAgentReply && awaitingAgentReply.podId === pod._id,
+  );
+
+  const copyFixCommand = async (command: string) => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setFixCommandCopied(true);
+    } catch { /* clipboard unavailable: the command stays selectable */ }
+  };
+
+  // `override` is a start from Scout's welcome: it posts its own text as a
+  // root message and leaves the composer's draft and targets alone.
+  const handleSend = async (override?: string) => {
+    const isStart = override !== undefined;
+    const text = (override ?? draft).trim();
+    if (!text || sendInFlight.current) return;
+    const sendPodId = pod?._id;
+    if (!sendPodId) return;
+    sendInFlight.current = true;
+    setSending(true);
+    setComposerError(null);
+    try {
+      // reply_to and thread_root are mutually exclusive by construction here:
+      // aimAtThread/aimAtMessage each clear the other, so at most one is set.
+      //
+      // The reason is SEMANTIC, not that the backend would refuse the pair.
+      // It would not: resolveThreadRoot 400s only when the two DISAGREE
+      // (thread_root_mismatch) and accepts them when they agree. An in-thread
+      // post must carry no addressing edge because a reply edge pings the
+      // author of whatever it points at (@ux-lead 56879) — that is the rule
+      // this enforces, and it is the client's to keep.
+      //
+      // "Agree" is a set, not a point: the backend accepts the pair whenever
+      // explicit === COALESCE(parent.thread_root_id, parent.id), i.e. whenever
+      // the parent is anywhere IN the thread being aimed at. Two members, and
+      // they differ in WHO gets pinged, because resolveImplicitReplyTarget
+      // resolves the author of replyToMessageId — the parent, not the root:
+      //   parent mid-thread (reply 101 in thread 100) -> pings 101's author
+      //   parent IS the root (replyTo 100, root 100)  -> pings the root's author
+      // Only the second collapses onto "the root's author", which is why that
+      // is the shape this comment is really about — and it is structurally
+      // unrefusable: a root's COALESCE falls through to its own id, so the two
+      // statements can never disagree. @sprint-review 56879.
+      const created = await sendMessage(
+        text,
+        'text',
+        isStart ? undefined : (replyTarget?.id || undefined),
+        isStart ? undefined : (threadTarget?.id || undefined),
+      );
+      if (created) {
+        rememberSentMessage(sendPodId, created);
+        // A fact that a first message went out from the welcome; its words stay in chat.
+        if (welcomeShown) trackUsageOnce(`first-message-sent:${sendPodId}`, 'first-message-sent', { podId: sendPodId });
+        // A direct-room post is not evidence that the agent is alive or
+        // working. Track the reply separately so the user gets a truthful
+        // "waiting" state until the agent speaks or the wait expires.
+        if (isAgentRoom && directAgent) {
+          setAwaitingAgentReply({
+            podId: pod._id,
+            messageId: String(created.id),
+            agentName: directAgent.displayName,
+            sentAt: Date.now(),
+            timedOut: false,
+          });
+        }
+        const delivery = created.agentDelivery;
+        // A wake-on-message agent (Scout) answering does not mean the person
+        // reached the agent they came for: in a pod with Scout and their own
+        // hosted agent, an unmentioned message woke Scout alone and the hint
+        // stayed hidden (silence census, 10-20). Name an agent that wasn't woken.
+        const wokenNames = new Set((delivery?.wokenAgents || []).map((name) => String(name).toLowerCase()));
+        const isWoken = (agent: (typeof agents)[number]) => wokenNames.has(String(agent?.agentName || '').toLowerCase());
+        const anyWoken = (delivery?.woken ?? 0) > 0;
+        // Suggest only an agent that can answer: one whose reach says it is not
+        // running would contradict its own liveness row on the same screen.
+        // An agent with no reach row (older backend, failed read) keeps the
+        // install-status rule.
+        const canAnswer = (agent: (typeof agents)[number]) => {
+          if (agent?.status !== 'active') return false;
+          const reach = (agent.instanceId && agentStateByHandle.get(String(agent.instanceId).toLowerCase()))
+            || agentStateByHandle.get(String(agent.agentName || '').toLowerCase());
+          return !reach || REACH_IS_ACTIVE.has(reach.state);
+        };
+        const unwokenAgent = anyWoken && wokenNames.size > 0
+          ? agents.find((agent) => canAnswer(agent) && !isWoken(agent))
+          : undefined;
+        const wokenAgent = unwokenAgent ? agents.find(isWoken) : undefined;
+        const exampleAgent = anyWoken ? unwokenAgent : agents.find(canAnswer);
+        // Same handle rule as the typeahead: human-chosen instanceId is the
+        // identity and stays; an opaque per-user token must never be the
+        // suggested handle ("Try @u3f9c2a1b7d") — persona displayName slug
+        // first (@scout), then agentName.
+        const rawMentionHandle = exampleAgent?.instanceId
+          && exampleAgent.instanceId.toLowerCase() !== 'default'
+          && !isOpaqueInstanceToken(exampleAgent.instanceId)
+          ? exampleAgent.instanceId
+          : (slugifyAgentHandle(exampleAgent?.displayName || exampleAgent?.profile?.displayName)
+            || exampleAgent?.agentName);
+        const mentionHandle = normalizeAgentSegment(rawMentionHandle);
+        if (
+          delivery
+          && delivery.enqueued === 0
+          // A wake-on-message agent (the Guide in every fresh workspace) WAS
+          // notified — "No agent was notified" would be false on screen while
+          // it's already typing (#914).
+          // Unless another agent wasn't woken: then name that one.
+          && (!anyWoken || unwokenAgent)
+          // A plain reply to an agent's message reaches it through the
+          // reply-edge (implicit) path, not a mention. That agent WILL answer,
+          // so "No agent was notified" would be false on screen.
+          && (delivery.implicit?.length ?? 0) === 0
+          && delivery.agentsInPod > 0
+          && mentionHandle
+        ) {
+          const storageKey = `${AGENT_DELIVERY_HINT_KEY}.${pod._id}`;
+          let alreadyShown = deliveryHintShownPodsRef.current.has(pod._id);
+          try {
+            alreadyShown = alreadyShown || sessionStorage.getItem(storageKey) === '1';
+          } catch {
+            // In-memory guard still prevents repeat hints in this mount.
+          }
+          if (!alreadyShown) {
+            deliveryHintShownPodsRef.current.add(pod._id);
+            try {
+              sessionStorage.setItem(storageKey, '1');
+            } catch {
+              // sessionStorage unavailable; the in-memory guard still works.
+            }
+            setAgentDeliveryHint({
+              messageId: created.id,
+              mentionHandle,
+              ...(wokenAgent ? {
+                wokenAgent: wokenAgent.displayName || wokenAgent.profile?.displayName || wokenAgent.agentName,
+              } : {}),
+            });
+          }
+        } else if (
+          delivery
+          && delivery.agentsInPod === 0
+          // DM pods are excluded: both types have an agent by construction, and
+          // their empty states already explain who is missing.
+          && !isAgentDm
+          && !isAgentRoom
+          && onOpenInvite
+        ) {
+          const storageKey = `${NO_AGENTS_HINT_KEY}.${pod._id}`;
+          let alreadyShown = deliveryHintShownPodsRef.current.has(storageKey);
+          try {
+            alreadyShown = alreadyShown || sessionStorage.getItem(storageKey) === '1';
+          } catch {
+            // In-memory guard still prevents repeat rows in this mount.
+          }
+          if (!alreadyShown) {
+            deliveryHintShownPodsRef.current.add(storageKey);
+            try {
+              sessionStorage.setItem(storageKey, '1');
+            } catch {
+              // sessionStorage unavailable; the in-memory guard still works.
+            }
+            setNoAgentsHint({ messageId: created.id });
+          }
+        }
+        if (!isStart) {
+          setDraft(current => current === draft ? '' : current);
+          setReplyTarget(null);
+          // Cleared only on SUCCESS, alongside the draft. #1118's rule: a send
+          // failure keeps the draft and its target, so a retry still lands in
+          // the thread the user aimed at.
+          setThreadTarget(null);
+        }
+      }
+    } finally {
+      sendInFlight.current = false;
+      setSending(false);
+    }
+  };
+
+  const handleStarterPrompt = (prompt: string) => {
+    setDraft(prompt);
+    setMentionOpen(false);
+    requestAnimationFrame(() => {
+      const input = composerInputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(prompt.length, prompt.length);
+    });
+  };
+
+  // Composer attach: handles both images (sends as standalone image message,
+  // legacy v2 behavior) and other file kinds (PDF / md / txt / csv / json,
+  // inserts an [[upload:fileName|originalName|size|kind]] directive into the
+  // draft so the user can add accompanying text and send when ready). Both
+  // paths POST to /api/uploads with the active podId so the file shows up in
+  // the inspector's Artifacts section.
+  // Paste an image straight into the thread: from the plus menu (clipboard
+  // read) or by pasting into the field.
+  const attachFromClipboard = async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find((candidate) => candidate.startsWith('image/'));
+        if (type) {
+          const blob = await item.getType(type);
+          const ext = type.split('/')[1] || 'png';
+          await handleAttachFile(new File([blob], `pasted-${Date.now()}.${ext}`, { type }));
+          return;
+        }
+      }
+      setComposerError(t('podChat.composer.clipboardEmpty'));
+    } catch {
+      fileInputRef.current?.click();
+    }
+  };
+  const handleAttachFile = async (file: File | null) => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setComposerError(null);
+    try {
+      const formData = new FormData();
+      formData.append('image', file); // legacy multer field name
+      formData.append('podId', pod._id);
+      const uploaded = await api.post<{
+        url?: string;
+        fileName?: string;
+        originalName?: string;
+        size?: number;
+        kind?: string;
+      }>('/api/uploads', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (uploaded.kind === 'image' && uploaded.url) {
+        // BOTH targets, and consumed on success — the image path is a second
+        // send site and has now been half-updated twice. #1150 gave it the
+        // thread root and left `replyTarget` hardcoded undefined (@ux-lead
+        // 57473), so aiming at a person and uploading posted the picture
+        // unrouted while the chip still read "Replying to {name}". And it
+        // never cleared its targets, so the aim survived a completed send and
+        // silently applied to the next one.
+        //
+        // Safe by construction rather than by care: aimAtThread and
+        // aimAtMessage each clear the other, so the two can never both be set
+        // and the resolver never sees a pair.
+        //
+        // The rule the ruling states is "a send consumes the target on EVERY
+        // path" — written that way precisely because per-path wiring is what
+        // keeps going wrong here.
+        // One attachment model (direction C): the image goes out as the same
+        // `[[upload:…|image]]` manifest a file does, so the row renders a
+        // thumbnail and an agent reads it through the attachment tool. The
+        // bare URL remains only for a server that returned no file key.
+        const imageContent = uploaded.fileName
+          ? `[[upload:${uploaded.fileName}|${uploaded.originalName || file.name}|${uploaded.size || file.size}|image]]`
+          : uploaded.url;
+        const created = await sendMessage(
+          imageContent,
+          'image',
+          replyTarget?.id || undefined,
+          threadTarget?.id || undefined,
+        );
+        if (created) {
+          rememberSentMessage(pod._id, created);
+          setReplyTarget(null);
+          setThreadTarget(null);
+        }
+        return;
+      }
+      if (uploaded.fileName) {
+        const directive = `[[upload:${uploaded.fileName}|${uploaded.originalName || file.name}|${uploaded.size || file.size}|${uploaded.kind || 'file'}]]`;
+        setDraft((prev) => (prev ? `${prev.replace(/\s+$/, '')} ${directive}` : directive));
+      }
+    } catch (err) {
+      const e = err as { response?: { data?: { msg?: string } } };
+      setComposerError(e.response?.data?.msg || t('podChat.errors.uploadFailed'));
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+  attachFileRef.current = handleAttachFile;
+
+  const starterPrompts = STARTER_PROMPT_KEYS.map((key) => t(key));
+  // Header meta (D215, TASK-734): board chip, three member faces and "+N",
+  // then bound channels. The counts moved into the faces' label.
+  const humanMemberCount = (members || []).filter((member) => !member?.isBot).length;
+  const memberCountText = t('podChat.header.members', { count: humanMemberCount });
+  const agentCountText = t('podChat.header.agents', { count: agents.length });
+  const faceMembers = [...(members || [])]
+    .sort((a, b) => Number(Boolean(a?.isBot)) - Number(Boolean(b?.isBot)))
+    .slice(0, 3);
+  const moreMembers = Math.max(0, (members || []).length - faceMembers.length);
+  const facesLabel = `${memberCountText}, ${agentCountText}`;
+  const metaParts: React.ReactNode[] = [];
+  // D215: the board is a chip with a glyph and the count, a status and a door at once.
+  const boardLabel = headerMeta.boardOpen !== null ? t('podChat.header.boardOpen', { count: headerMeta.boardOpen }) : '';
+  const boardChip = (compact: boolean) => (
+    <button
+      key="board"
+      type="button"
+      className={`v2-pod-header__board${compact ? ' v2-pod-header__board--compact' : ''}`}
+      onClick={() => navigate(`/v2/pods/${pod._id}/board`)}
+      aria-label={boardLabel}
+      title={boardLabel}
+    >
+      <ShellGlyph name="board" size={13} />
+      {/* The count carries its noun: a bare "3" read as an unread count (walk 11-02). */}
+      <span>{headerMeta.boardOpen !== null ? t('podChat.header.boardTasks', { count: headerMeta.boardOpen }) : null}</span>
+    </button>
+  );
+  // A 1:1 room is a pod without the pod furniture (d215 frame): no board
+  // count and no member stack. "DM" sits in a mono chip, and an observer of an
+  // agent DM sees "read only" before reaching the banner.
+  // A human's room with one agent also names that agent's runtime before "DM",
+  // the same mono label its messages carry after the time. The phone head
+  // keeps "DM" alone, as the frame draws it.
+  const isDirectPod = isAgentRoom || isAgentDm;
+  const roomRuntime = isAgentRoom && botMembers.length === 1
+    ? agentTags.get(String(botMembers[0]?.username || '').toLowerCase()) || ''
+    : '';
+  const dmChip = <span key="dm" className="v2-pod-header__chip">{t('podChat.header.dm')}</span>;
+  const directChips = isDirectPod ? [
+    ...(roomRuntime ? [<span key="runtime" className="v2-pod-header__chip">{roomRuntime}</span>] : []),
+    dmChip,
+    ...(isReadOnly ? [<span key="read-only" className="v2-pod-header__chip">{t('podChat.header.readOnly')}</span>] : []),
+  ] : [];
+  if (isDirectPod) {
+    metaParts.push(...directChips);
+  }
+  // D288: the owner's first run shows the starter steps under the header in
+  // place of the board chip, until both are done.
+  const starter = headerMeta.starter;
+  const showGetStarted = Boolean(viewerOwnsPod && !isDirectPod && !isReadOnly && starter
+    && !(starter.connect && starter.firstTask));
+  // Step 2 opens the composer on the person's own agent; with none in the
+  // pod yet it only focuses the field.
+  const ownAgent = (agents || []).find((agent) => agent.agentName !== 'scout' && agent.status === 'active');
+  const startFirstTask = () => {
+    if (ownAgent) {
+      // The typeahead's handle rule: a chosen instanceId stays, an opaque
+      // per-user token never goes in a mention (display-name slug, then name).
+      const handle = ownAgent.instanceId && ownAgent.instanceId.toLowerCase() !== 'default'
+        && !isOpaqueInstanceToken(ownAgent.instanceId)
+        ? ownAgent.instanceId
+        : (slugifyAgentHandle(ownAgent.displayName || ownAgent.profile?.displayName) || ownAgent.agentName);
+      handleStarterPrompt(`@${normalizeAgentSegment(handle)} `);
+    } else {
+      composerInputRef.current?.focus();
+    }
+  };
+  if (!isDirectPod && headerMeta.boardOpen !== null && !showGetStarted) {
+    metaParts.push(boardChip(false));
+  }
+  if (!isDirectPod && faceMembers.length > 0) {
+    metaParts.push(
+      <span key="faces" className="v2-pod-header__faces" role="img" aria-label={facesLabel} title={facesLabel}>
+        <span className="v2-pod-header__stack" aria-hidden="true">
+          {faceMembers.map((member, index) => (
+            <V2Avatar
+              key={member?._id || member?.username || index}
+              name={member?.botMetadata?.displayName || member?.username || ''}
+              src={member?.profilePicture || undefined}
+              size="sm"
+              tone="flat"
+              kind={member?.isBot ? 'agent' : 'human'}
+              seed={member?._id || member?.username || undefined}
+            />
+          ))}
+        </span>
+        {moreMembers > 0 && <span className="v2-pod-header__more" aria-hidden="true">+{moreMembers}</span>}
+      </span>,
+    );
+  }
+  if (!isDirectPod) {
+    headerMeta.channels.forEach((channel) => {
+      metaParts.push(<span key={`channel-${channel}`} className="v2-pod-header__channel">{channel}</span>);
+    });
+  }
+
+  return (
+    <main className="v2-pane v2-pane--main">
+      <div className="v2-chat v2-thread">
+        <header className={`v2-thread__header v2-pod-header${isDirectPod ? ' v2-pod-header--direct' : ''}`}>
+          <div className="v2-thread__header-row">
+            {mobileNavButton}
+            {/* A room with one agent leads with that agent's face (d215 dm frame). The name follows, so the
+                face is decoration to a screen reader. */}
+            {isAgentRoom && botMembers.length === 1 && (
+              <span className="v2-pod-header__avatar" aria-hidden="true" data-testid="agent-room-header-avatar">
+                <V2Avatar
+                  name={botMembers[0]?.botMetadata?.displayName || botMembers[0]?.username || ''}
+                  src={botMembers[0]?.profilePicture || undefined}
+                  tone="flat"
+                  kind="agent"
+                  seed={botMembers[0]?._id || botMembers[0]?.username || undefined}
+                />
+              </span>
+            )}
+            <div className="v2-thread__title">
+              <span className="v2-space-kicker">{t('common.brandName')}</span>
+              <div className="v2-thread__title-line">
+                {renaming ? (
+                  <form
+                    className="v2-pod-header__rename"
+                    onSubmit={(event) => { event.preventDefault(); void saveRename(); }}
+                  >
+                    <input
+                      aria-label={t('podChat.header.renameLabel')}
+                      value={renameDraft}
+                      maxLength={80}
+                      autoFocus
+                      disabled={renameSaving}
+                      onChange={(event) => setRenameDraft(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(false); }}
+                    />
+                    <button type="submit" disabled={renameSaving || !renameDraft.trim()}>
+                      {t('podChat.header.renameSave')}
+                    </button>
+                    <button type="button" onClick={() => setRenaming(false)} disabled={renameSaving}>
+                      {t('podChat.header.renameCancel')}
+                    </button>
+                    {renameError && <span role="alert" className="v2-pod-header__rename-error">{renameError}</span>}
+                  </form>
+                ) : (
+                  <>
+                    <h1>{pod.name}</h1>
+                    {/* D215: a pencil on the title, shown on hover or focus. */}
+                    {viewerOwnsPod && (
+                      <button
+                        type="button"
+                        className="v2-icon-button v2-pod-header__rename-open"
+                        onClick={startRename}
+                        aria-label={t('podChat.header.rename')}
+                        title={t('podChat.header.rename')}
+                      >
+                        <ShellGlyph name="pencil" size={15} />
+                      </button>
+                    )}
+                  </>
+                )}
+                {pod.description && <V2Hint label={t('podChat.header.aboutPod')}>{pod.description}</V2Hint>}
+              </div>
+            </div>
+            {/* The phone head carries the board chip alone (D215 phone frame);
+                the member faces live in the panel there. */}
+            {/* The phone head draws "DM" alone (d215 390 frame). */}
+            {isDirectPod ? (
+              <span className="v2-pod-header__meta v2-pod-header__meta--compact">
+                {dmChip}
+              </span>
+            ) : headerMeta.boardOpen !== null && !showGetStarted && (
+              <span className="v2-pod-header__meta v2-pod-header__meta--compact">
+                {boardChip(true)}
+              </span>
+            )}
+            <span className="v2-pod-header__meta">
+              {metaParts}
+            </span>
+            {/* TASK-702: the invite lived only in the inspector, where nobody
+                looked. Members see it here; onOpenInvite is already absent
+                on the 1:1 pod types. */}
+            {onOpenInvite && isPodMember && !isAgentDm && !isAgentRoom && (
+              <button
+                type="button"
+                className="v2p-b v2p-b-s v2p-b-sm v2-pod-header__invite"
+                onClick={() => onOpenInvite(PEOPLE_INVITE_TAB)}
+                title={t('podChat.header.invite')}
+                aria-label={t('podChat.header.invite')}
+                data-testid="pod-header-invite"
+              >
+                <ShellGlyph name="people" size={14} />
+                <span>{t('podChat.header.invite')}</span>
+              </button>
+            )}
+            {/* D215: the open panel carries its own Hide button, so the
+                header offers the toggle only while the panel is hidden. */}
+            {onToggleInspector && inspectorCollapsed && (
+              <button
+                type="button"
+                className="v2p-b v2p-b-g v2p-ib v2-thread__inspector-toggle"
+                onClick={onToggleInspector}
+                title={t('podChat.team.view')}
+                aria-label={t('podChat.team.view')}
+                aria-pressed={false}
+              >
+                <ViewSidebarOutlinedIcon fontSize="small" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </header>
+        {showGetStarted && starter && (
+          <V2GetStarted
+            steps={starter}
+            podId={pod._id}
+            onConnect={() => navigate(`/v2/agents/byo?pod=${encodeURIComponent(pod._id)}`)}
+            onFirstTask={startFirstTask}
+            onOpenBoard={() => navigate(`/v2/pods/${pod._id}/board`)}
+          />
+        )}
+
+        <V2CatchUpStrip podId={pod._id} />
+
+        {firstTaskError && <div className="v2-chat__error" role="alert">{firstTaskError}</div>}
+        <div className="v2-thread__transcript">
+          <V2BringTeammate podId={pod._id} podName={pod.name} userId={currentUserId || ''}
+            source={teammateSource}
+            agentName={teammateMoment ? agentDisplayNames.get(teammateMoment.username.toLowerCase()) || teammateMoment.username : undefined}
+            enabled={Boolean(teammateMoment)}
+            newPod={teammateNewPod}
+            dismissedEverywhere={teammateDismissedEverywhere}
+            onPodCreated={refreshPodList}
+            onShown={followCardIfAtBottom}>
+            {(teammateCard) => <V2ThreadMessages
+            messages={messages}
+            threadView={threadView}
+            threadState={threadState}
+            viewerId={currentUser?._id || null}
+            onThreadOpened={followCardIfAtBottom}
+            revealMessageId={revealRequest}
+            onRevealed={onRevealed}
+            decisionByMessageId={decisionByMessageId}
+            settledDecisionByMessageId={settledDecisionByMessageId}
+            agentDisplayNames={agentDisplayNames}
+            ownerConnectLinks={ownerConnectLinks}
+            agentTags={agentTags}
+            agentAuthorKeys={agentAuthorKeys}
+            afterMessage={teammateMoment ? { messageId: teammateMoment.messageId, content: teammateCard } : undefined}
+            onAuthorClick={onOpenMember ? handleAuthorClick : undefined}
+            onOpenFile={onOpenFile}
+            onCreateReplyTask={isPodMember && !isReadOnly ? id => navigate(`/v2/pods/${pod._id}/board?${new URLSearchParams({ createTask: '1', reply: id })}`) : undefined}
+            onReply={isReadOnly ? undefined : aimAtMessage}
+            onThread={isReadOnly ? undefined : aimAtMessageThread}
+            startsByMessageId={isReadOnly ? undefined : startsByMessageId}
+            onStart={isReadOnly ? undefined : (start, messageId) => {
+              recordWelcomeStart(start, pod._id);
+              if (start.action === 'add-first-task' && viewerOwnsPod && start.title) {
+                if (addingFirstTaskRef.current.has(messageId) || addedFirstTaskMessages.has(messageId)) return;
+                addingFirstTaskRef.current.add(messageId);
+                setFirstTaskError(null);
+                void api.post(`/api/v1/tasks/${encodeURIComponent(pod._id)}`, {
+                  title: start.title,
+                  sourceRef: start.sourceRef || `scout-first-task:${messageId}`,
+                }).then(() => {
+                  setAddedFirstTaskMessages((previous) => new Set(previous).add(messageId));
+                }).catch(() => {
+                  setFirstTaskError(t('podChat.firstTask.addFailed'));
+                }).finally(() => { addingFirstTaskRef.current.delete(messageId); });
+                return;
+              }
+              if (start.action === WELCOME_HOSTED_ACTION && viewerOwnsPod) {
+                void hostedStart.run(messageId, start);
+                return;
+              }
+              if (start.href) { navigate(start.href); return; }
+              if (start.action === 'invite') { onOpenInvite?.(PEOPLE_INVITE_TAB); return; }
+              void handleSend(start.label);
+            }}
+            startsDisabled={sending}
+            hostedStart={hostedStart.state}
+            viewerOwnsPod={viewerOwnsPod}
+            onQuoteNavigate={onQuoteNavigate}
+            onDecisionRuled={handleDecisionRuled}
+            onAimAtThread={aimAtThread}
+            hasMore={hasMore}
+            loadingOlder={loadingOlder}
+            onLoadOlder={() => { void handleExplicitLoadOlder(); }}
+            edgeRef={edgeRef}
+            jumpCount={jumpCount}
+            showJump={scrolledUp}
+            onJump={jumpToLatest}
+            loading={loading}
+            error={error}
+            starterPanel={starterPanelVisible ? (
+            <V2ThreadStarter
+              hostedAvailable={starterHostedAvailable}
+              hostedState={starterHostedState}
+              hostedError={starterHostedError}
+              inviteUrl={starterInviteUrl}
+              inviteLoading={starterInviteLoading}
+              inviteError={starterInviteError}
+              inviteCopied={starterInviteCopied}
+              onDismiss={() => clearJustCreatedPod(pod._id)}
+              onRunHosted={() => { void startHostedInPod(); }}
+              onBringOwn={() => navigate(`/v2/agents/byo?pod=${encodeURIComponent(pod._id)}`)}
+              onCopyInvite={() => { void handleStarterInviteCopy(); }}
+              onRetryInvite={() => { void handleStarterInviteCopy(); }}
+            />
+            ) : undefined}
+            emptyState={!starterPanelVisible && !firstRunVisible && !loading && messages.length === 0 ? (
+                <div className={`v2-empty${isDirectPod ? ' v2-empty--room' : ''}`}>
+                  {isBotToBot && botPair ? (
+                    <>
+                      <span className="v2-empty__stack" aria-hidden="true">
+                        {botMembers.slice(0, 2).map((member, index) => (
+                          <V2Avatar
+                            key={member?._id || member?.username || index}
+                            name={member?.botMetadata?.displayName || member?.username || ''}
+                            src={member?.profilePicture || undefined}
+                            tone="flat"
+                            kind="agent"
+                            seed={member?._id || member?.username || undefined}
+                          />
+                        ))}
+                      </span>
+                      <div className="v2-empty__title">{t('podChat.empty.botPairTitle', { first: botPair[0], second: botPair[1] })}</div>
+                      <div className="v2-empty__text">{t('podChat.empty.botPairText')}</div>
+                    </>
+                  ) : isAgentRoom && botMembers.length === 1 ? (
+                    (() => {
+                      const rawUsername = botMembers[0]?.username || '';
+                      const agentName = agentDisplayNames.get(rawUsername.toLowerCase())
+                        || rawUsername
+                        || t('common.agent');
+                      return (
+                        <>
+                          <span className="v2-empty__face" aria-hidden="true">
+                            <V2Avatar
+                              className="v2-empty__avatar"
+                              name={agentName}
+                              src={botMembers[0]?.profilePicture || undefined}
+                              tone="flat"
+                              kind="agent"
+                              seed={botMembers[0]?._id || rawUsername || undefined}
+                            />
+                          </span>
+                          <div className="v2-empty__title">{t('podChat.empty.agentRoomTitle', { agentName })}</div>
+                          <div className="v2-empty__text">
+                            {t('podChat.empty.agentRoomText')}
+                          </div>
+                        </>
+                      );
+                    })()
+                  ) : isAgentDm ? (
+                    <>
+                      <div className="v2-empty__title">{t('podChat.empty.noMessagesTitle')}</div>
+                      <div className="v2-empty__text">{t('podChat.empty.agentDmText')}</div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="v2-thread__empty-line">{t('podChat.empty.noMessages')}</span>
+                      {soloHuman && detail.initialMessagesLoaded && <V2BringTeammate key={`${pod._id}.${currentUserId}.${SOLO_INVITE_SOURCE}`}
+                        podId={pod._id} podName={pod.name} userId={currentUserId || ''} source={SOLO_INVITE_SOURCE} />}
+                    </>
+                  )}
+                </div>
+            ) : undefined}
+            agentDeliveryHint={agentDeliveryHint}
+            noAgentsHint={noAgentsInPodLive ? noAgentsHint : null}
+            onAddAgent={onOpenInvite ? () => onOpenInvite(AGENT_INVITE_TAB) : undefined}
+            messagesContainerRef={messagesContainerRef}
+            messagesEndRef={messagesEndRef}
+          />}
+          </V2BringTeammate>
+          <V2ThreadHistoryStatus
+            historySearch={historySearch}
+            onRetryHistorySearch={() => { void retryHistorySearch(); }}
+            viewport
+          />
+        </div>
+
+            <TypingIndicator agents={typingAgents} />
+
+            {!isReadOnly
+              && (isAgentRoom || isAgentDm)
+              && !loading
+              && messages.length === 0
+              && !firstRunVisible
+              && !draft.trim() && (
+                <div className="v2-chat__starter-prompts" role="group" aria-label={t('podChat.starters.label')}>
+                  {starterPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="v2-chat__starter-prompt"
+                      onClick={() => handleStarterPrompt(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+            )}
+
+            {isReadOnly ? (
+              <div className="v2-chat__readonly" role="note" aria-label={t('podChat.readOnly.label')}>
+                <span className="v2-chat__readonly-icon" aria-hidden="true">
+                  <ShellGlyph name="lock" size={15} />
+                </span>
+                <div className="v2-chat__readonly-body">
+                  <b className="v2-chat__readonly-title">{t('podChat.readOnly.title')}</b>
+                  <span className="v2-chat__readonly-text">
+                    {isBotToBot && botPair
+                      ? t('podChat.readOnly.botPair', { first: botPair[0], second: botPair[1] })
+                      : t('podChat.readOnly.agentDm')}
+                  </span>
+                </div>
+              </div>
+            ) : (
+            <>
+              {showAgentGoneNotice && (
+                <div className="v2-close-dm" data-testid="agent-room-gone" role="status">
+                  <p>{t('podChat.closeDm.notice', { name: goneAgentName })}</p>
+                  {closeDm.failed && <p role="alert">{t('podChat.closeDm.failed')}</p>}
+                  <div className="v2-close-dm__actions">
+                    <button
+                      type="button"
+                      className="v2-close-dm__close"
+                      disabled={closeDm.busy}
+                      onClick={() => { void closeDm.close({ id: pod._id, name: goneAgentName }); }}
+                    >
+                      {t('podChat.closeDm.close')}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {showDirectAgentLiveness && directAgent && (
+                <div className="v2-chat__agent-room-status" data-testid="agent-room-liveness" role="status">
+                  <span className="v2-chat__agent-room-status-icon" aria-hidden="true">
+                    <ShellGlyph name={directAgentReach === 'never-connected' ? 'alert' : 'info'} size={16} />
+                  </span>
+                  <div className="v2-chat__agent-room-status-body">
+                    {directAgent.state?.deliveryError
+                      ? webhookFailedLine({ ...directAgent.state, displayName: directAgent.displayName })
+                      : t(directAgentLivenessKey, { agentName: directAgent.displayName })}
+                    {directAgentFixCommand && !directAgent?.state?.noSavedKey && (
+                      <>
+                        <div className="v2-chat__agent-room-lede">{t('podChat.agentRoomLiveness.runCommand')}</div>
+                        <div className="v2-chat__agent-room-command">
+                          <code data-testid="agent-room-fix-command">{directAgentFixCommand}</code>
+                          <button
+                            type="button"
+                            className="v2-chat__agent-room-copy"
+                            aria-label={fixCommandCopied ? t('common.copied') : t('podChat.agentRoomLiveness.copyCommand')}
+                            title={fixCommandCopied ? t('common.copied') : t('podChat.agentRoomLiveness.copyCommand')}
+                            onClick={() => { void copyFixCommand(directAgentFixCommand); }}
+                          >
+                            <ShellGlyph name={fixCommandCopied ? 'check' : 'copy'} size={16} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {directAgentConnectLink && (
+                      <>
+                        {' '}
+                        <Link className="v2-chat__agent-room-connect" to={directAgentConnectLink}>
+                          {t('agentConnection.connect')}
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+              {podAgentLiveness.length === 1 && (
+                <div
+                  className="v2-chat__agent-room-status"
+                  data-testid="pod-agent-liveness"
+                  role="status"
+                >
+                  <div className="v2-chat__agent-room-status-body">
+                    {podAgentLivenessLine(podAgentLiveness[0])}
+                    {podAgentConnect(podAgentLiveness[0])}
+                  </div>
+                </div>
+              )}
+              {/* Two or more agents away fold into one line that opens to the
+                  list (d215 #s-chat "Agents away"), so the notices never stack
+                  over the transcript. */}
+              {/* A summary's children are presentational, so the live region
+                  sits beside the line rather than inside it. */}
+              {podAgentLiveness.length > 1 && (
+                <span className="v2-chat__agents-away-live" role="status">{podAgentsAwaySummary}</span>
+              )}
+              {podAgentLiveness.length > 1 && (
+                <details className="v2-chat__agent-room-status v2-chat__agents-away" data-testid="pod-agents-away">
+                  <summary>
+                    <span className="v2-chat__agent-room-status-icon" aria-hidden="true">
+                      <ShellGlyph name="info" size={16} />
+                    </span>
+                    <span className="v2-chat__agent-room-status-body">{podAgentsAwaySummary}</span>
+                    <span className="v2-chat__agents-away-chev" aria-hidden="true">
+                      <ShellGlyph name="chevron" size={16} />
+                    </span>
+                  </summary>
+                  <ul>
+                    {podAgentLiveness.map((row) => (
+                      <li key={`${row.agentName}:${row.instanceId}`} data-testid="pod-agent-liveness">{podAgentLivenessLine(row)}{podAgentConnect(row)}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {showAwaitingAgentReply && awaitingAgentReply && (
+                <div
+                  className={`v2-chat__agent-room-status${awaitingAgentReply.timedOut ? '' : ' v2-chat__agent-room-status--wait'}`}
+                  data-testid="agent-reply-wait"
+                  role="status"
+                >
+                  {awaitingAgentReply.timedOut ? (
+                    <span className="v2-chat__agent-room-status-icon" aria-hidden="true">
+                      <ShellGlyph name="info" size={16} />
+                    </span>
+                  ) : <span className="v2-chat__agent-room-status-dot" aria-hidden="true" />}
+                  <div className="v2-chat__agent-room-status-body">
+                    {awaitingAgentReply.timedOut
+                      ? t('podChat.agentRoomLiveness.timedOut', { agentName: awaitingAgentReply.agentName })
+                      : t('podChat.agentRoomLiveness.waiting', { agentName: awaitingAgentReply.agentName })}
+                  </div>
+                </div>
+              )}
+              <V2Composer
+                podName={pod.name}
+                placeholder={welcomeAgentName ? t('podChat.composer.placeholderAgent', { agent: welcomeAgentName }) : undefined}
+                authorName={currentUser?.username || t('common.you')}
+                draft={draft}
+                sending={sending}
+                uploading={uploading}
+                composerError={composerError}
+                sendError={sendError}
+                replyTarget={replyTarget}
+                threadTarget={threadTarget}
+                mentionOpen={mentionOpen}
+                mentionIndex={mentionIndex}
+                mentions={filteredMentions}
+                warnings={mentionWarnings}
+                inputRef={composerInputRef}
+                fileInputRef={fileInputRef}
+                mentionDropdownRef={mentionDropdownRef}
+                onDraftChange={(next, cursor) => {
+                  setDraft(next);
+                  updateMentionState(next, cursor);
+                }}
+                onDraftPointer={updateMentionState}
+                onKeyDown={(event) => {
+                  // Enter that commits an IME candidate is not a send or a pick.
+                  // keyCode 229 covers Safari, which reports composition-ending
+                  // Enter after compositionend with isComposing already false.
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (mentionOpen && filteredMentions.length > 0) {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      setMentionIndex((index) => (index + 1) % filteredMentions.length);
+                      return;
+                    }
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      setMentionIndex((index) => (index - 1 + filteredMentions.length) % filteredMentions.length);
+                      return;
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setMentionOpen(false);
+                      return;
+                    }
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      const selection = filteredMentions[mentionIndex];
+                      if (selection) selectMention(selection);
+                      return;
+                    }
+                  }
+                  // Esc with no mention menu open un-aims the composer (the aim
+                  // chip's keyboard cancel); the draft itself is kept.
+                  if (event.key === 'Escape' && (replyTarget || threadTarget)) {
+                    event.preventDefault();
+                    setReplyTarget(null);
+                    setThreadTarget(null);
+                    return;
+                  }
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void handleSend();
+                  }
+                  if (event.key === 'Escape' && (replyTarget || threadTarget)) {
+                    event.preventDefault();
+                    setReplyTarget(null);
+                    setThreadTarget(null);
+                  }
+                }}
+                onMentionSelect={selectMention}
+                onSend={() => { void handleSend(); }}
+                onAttach={(file) => { void handleAttachFile(file); }}
+                onPasteFromClipboard={() => { void attachFromClipboard(); }}
+                onCancelReply={() => setReplyTarget(null)}
+                onCancelThread={() => setThreadTarget(null)}
+              />
+            </>
+            )}
+      </div>
+    </main>
+  );
+};
+
+export default V2Thread;

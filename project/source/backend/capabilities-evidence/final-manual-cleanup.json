@@ -1,0 +1,14 @@
+{
+  "interruptedRun": "final",
+  "ports": [
+    63560,
+    63561
+  ],
+  "portsClosed": [
+    true,
+    true
+  ],
+  "ownedDatabaseProcessesRemaining": [],
+  "temporaryDataRemoved": true,
+  "note": "Tool timeout ended process tree before runner finally; manually verified ports and removed only this synthetic test data directory."
+}

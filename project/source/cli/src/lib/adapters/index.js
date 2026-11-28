@@ -1,0 +1,68 @@
+/**
+ * Adapter registry — ADR-005 §Adapter pattern.
+ *
+ * `attach <adapter>` and `run <name>` both resolve an adapter by its string
+ * name through this single registry. Adding a new CLI (claude, codex, cursor,
+ * gemini, …) is a one-file PR that exports a default adapter and adds an
+ * entry below.
+ */
+
+import stub from './stub.js';
+import claude from './claude.js';
+import codex from './codex.js';
+import pi from './pi.js';
+import opencode from './opencode.js';
+import qwen from './qwen.js';
+import dsh from './dsh.js';
+import goose from './goose.js';
+import hermes from './hermes.js';
+
+const ADAPTERS = {
+  [stub.name]: stub,
+  [claude.name]: claude,
+  [codex.name]: codex,
+  [pi.name]: pi,
+  [opencode.name]: opencode,
+  [qwen.name]: qwen,
+  [dsh.name]: dsh,
+  [goose.name]: goose,
+  [hermes.name]: hermes,
+};
+
+export const listAdapterNames = () => Object.keys(ADAPTERS);
+
+// The adapters a person can choose: every one but the internal test stub. Help
+// text and "Known:" lists read this, so they never drift from the registry.
+export const listPublicAdapterNames = () => listAdapterNames().filter((name) => name !== stub.name);
+
+export const getAdapter = (name) => ADAPTERS[name] || null;
+
+/**
+ * TASK-049: the environment a seat's ADAPTER needs from the operator's shell.
+ *
+ * The adapter owns the provider, so the adapter declares the variable (see
+ * `pi.js`); the daemon reads the list to carry those keys into its login
+ * service, because launchd and systemd start the daemon with a clean
+ * environment — a key that exists only in an interactive shell is absent at
+ * boot, and the seat then dies inside its own adapter. An adapter that
+ * authenticates through its own CLI (claude, codex) declares nothing here and
+ * contributes nothing.
+ */
+export const providerKeyEnvNames = (adapters = ADAPTERS) => [...new Set(
+  Object.values(adapters).map((adapter) => adapter.providerKeyEnv).filter(Boolean),
+)];
+
+/**
+ * The provider key ONE seat reads from the environment, or null when it reads
+ * none: its adapter signs in through its own CLI (claude, codex), or its
+ * provider block names a keyFile. The daemon warns per seat with this, so a
+ * BYO computer running only claude never hears about keys it has no use for
+ * (Growth's F370 walk).
+ */
+export const seatProviderKeyEnv = ({ adapter, environment, adapters = ADAPTERS } = {}) => {
+  const declared = adapters[adapter]?.providerKeyEnv;
+  if (!declared) return null;
+  const provider = environment?.provider;
+  if (provider?.keyFile) return null;
+  return provider?.apiKeyEnv || declared;
+};

@@ -1,0 +1,798 @@
+name: Tests
+
+on:
+  push:
+    # main added (tests-slim fast lane): the heavy suites skip on an unrelated
+    # pull_request, but still run on merge_group (so an inter-PR conflict between
+    # two queued PRs is caught in the queue, not as red-on-main — #3186) and here
+    # post-merge as a safety net, with the nightly schedule. v1.0.x stays for
+    # release-branch coverage.
+    branches: [ v1.0.x, main ]
+  # No branches filter on pull_request: stacked PRs (base = another feature
+  # branch) previously got ZERO test runs — every number on them was
+  # single-sourced to the author's local sweep, and the 2026-08-22 threading
+  # train shipped two real failures that only surfaced once CI was dispatched
+  # by hand. Merge-to-main guards (base-freshness, version-guard) stay scoped
+  # to main; the test tiers run for every PR regardless of base.
+  pull_request:
+  # The merge queue on main runs the required check (Test & Coverage) on the
+  # queue's own commit, which is main plus the PRs ahead of it. Without this
+  # trigger a queued PR never gets that check and the queue stalls. The
+  # concurrency group below already falls back to github.sha for this event,
+  # so each queue commit gets its own group.
+  merge_group:
+  # Coverage is collected on this nightly schedule only — not on pull_request
+  # or merge_group, where --coverage added wall time to every required-check
+  # run for a report nobody reads on the PR. 08:00 UTC ~= 01:00 PT, off-peak.
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      latchkey:
+        description: Route this run's heavy jobs through the Latchkey path (rehearsal; the merge queue uses vars.LATCHKEY_HEAVY)
+        type: boolean
+        default: false
+      latchkey_probe_label:
+        description: Runner label for the probe; a label with no runners rehearses a held job
+        type: string
+        default: ''
+      latchkey_budget_eqmin:
+        description: Override the free-minute budget; 0 rehearses spent minutes
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# The push fallback is github.sha, NOT github.ref. On a push event `github.ref`
+# is the branch, so concurrent commits would cancel each other. This caused
+# 18 of 39 Tests runs on main to be cancelled (2026-08-04 → 08-06).
+#
+# The loss is ordered by job depth, not random, which is what makes it worth
+# fixing rather than tolerating:
+#
+#   Chart Lint        no needs,  ~8s      survived 12 of 14
+#   old Test & Coverage   no needs,  ~5.5min  survived  3 of 14
+#   Service Tests         formerly needs:test          survived 0 of 14
+#
+# Service Tests is the ADR-009 Tier 1 real-DB tier — the deepest job, and the
+# only one that never once completed in a cancelled run. So the tier main was
+# silently skipping is the tier hardest to reproduce anywhere else.
+#
+# Per-SHA grouping lets every commit finish; PR runs still supersede correctly
+# because pull_request.number short-circuits before the fallback is read.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Which packages a pull_request touches — gates the heavy suites below so a PR
+  # runs only the matrices its changes need (tests-slim fast lane). On push and
+  # schedule the heavy suites run regardless (see their if:), so this is a no-op
+  # there and the outputs stay false.
+  changes:
+    name: Changed packages
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      chart: ${{ steps.filter.outputs.chart }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          backend=false; frontend=false; chart=false
+          # Resolve a diff base: the PR base for a pull_request, the pushed-from
+          # commit for a push. Other events (merge_group, schedule, dispatch)
+          # leave all-false — the heavy jobs gate those on the event name, not on
+          # these outputs; only Latchkey routing reads them, and on push:main that
+          # is what keeps Latchkey from firing on a docs-only merge (D227).
+          event="${{ github.event_name }}"; base=""
+          if [ "$event" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "$event" = "push" ]; then
+            base="${{ github.event.before }}"
+          fi
+          if [ -n "$base" ] && ! printf '%s' "$base" | grep -qE '^0{40}$'; then
+            files=$(git diff --no-renames --name-only "$base"...HEAD 2>/dev/null || git diff --no-renames --name-only "$base" HEAD)
+            printf '%s\n' "$files"
+            printf '%s\n' "$files" | grep -qE '^(backend/|cli/|packages/|package(-lock)?\.json)' && backend=true
+            printf '%s\n' "$files" | grep -qE '^(frontend/|backend/|README\.md$|docs/assets/|e2e/|docs/adr/|docs/cli/|docs-site/|cli/src/commands/login\.js$|commonly-mcp/src/tools\.js$)' && frontend=true
+            printf '%s\n' "$files" | grep -qE '^(k8s/|charts?/|helm/|scripts/verify-backend-worker-chart\.sh$|scripts/verify-pg-roles-chart\.js$|scripts/verify-pdb-chart\.js$|scripts/verify-dev-provider-env\.js$|scripts/verify-agent-default-model\.(js|test\.mjs)$|scripts/monitoring/apply-alerting\.py$|scripts/litellm-guard-check\.py$|docs/runbooks/alerting\.md$|package(-lock)?\.json)' && chart=true
+            # A change to this workflow runs the full suite as a self-test, so a
+            # PR that edits the test pipeline proves every heavy leg still works.
+            if printf '%s\n' "$files" | grep -qE '^\.github/workflows/tests\.yml$'; then
+              backend=true; frontend=true; chart=true
+            fi
+          fi
+          {
+            echo "backend=$backend"
+            echo "frontend=$frontend"
+            echo "chart=$chart"
+          } >> "$GITHUB_OUTPUT"
+      # Guard the filter regexes: the test reads the three patterns out of this
+      # file and asserts path classification, so a reverted alternative (which
+      # would silently skip a suite for a package it should test) fails CI.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Filter regex regression test
+        run: node --test scripts/changes-filter.test.mjs
+      # Guard the deploy-dev canary exit-code routing: the test reads the canary step
+      # and the rollback condition out of deploy-dev.yml, so a silent edit that turned a
+      # guard block (exit 3) into a green deploy, or dropped the rollback clause, fails CI.
+      - name: Deploy-dev canary wiring regression test
+        run: node --test scripts/guard-canary-wiring.test.mjs
+
+  # One heavy job, Backend tests (1/3), routes to a Latchkey runner on a push to
+  # main when vars.LATCHKEY_HEAVY is 'on' AND the push touched a heavy path (the
+  # changes filter above — D227), so a docs-only merge does not spend Latchkey
+  # minutes. Backend shards 2-3, frontend and both service shards always run on
+  # GitHub-hosted runners: routing every heavy job spent the month's free
+  # minutes in under a month, so one representative job is enough to keep the
+  # path proven. Every other run — PRs, and the merge_group required check —
+  # stays on GitHub-hosted runners, which are free on this public repo. The
+  # heavy jobs still RUN on push and merge_group regardless (safety net); only
+  # the runner shard 1 lands on depends on the route. Unsetting LATCHKEY_HEAVY
+  # turns Latchkey off entirely.
+  #
+  # A Latchkey job that is held (free minutes spent, or an outage) sits
+  # "queued" on GitHub with no error, so the route never trusts Latchkey
+  # blind: it falls back to GitHub-hosted on a recent hold or when the month's
+  # paced budget is spent (only a share of the month's minutes proportional to
+  # the time elapsed in it is allowed), and otherwise waits for this probe to be
+  # picked up first. The probe is deliberately outside the gate's needs: a held
+  # probe must not hold the required check. See docs/runbooks/ci-heavy-runner.md.
+  #
+  # The probe itself runs on a Latchkey runner, so the hold and budget checks
+  # run first, on GitHub-hosted, in latchkey-gate. Without it the probe spent
+  # Latchkey minutes on every heavy push (about 100 a day) that the budget never
+  # counted; now a probe runs only on a run the budget allows and counts.
+  latchkey-gate:
+    name: Latchkey gate
+    needs: changes
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.LATCHKEY_HEAVY == 'on' && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.chart == 'true')) || (github.event_name == 'workflow_dispatch' && inputs.latchkey) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/latchkey-route.mjs
+          sparse-checkout-cone-mode: false
+      - id: gate
+        run: node scripts/latchkey-route.mjs gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUDGET_START: ${{ vars.LATCHKEY_BUDGET_START }}
+          BUDGET_EQMIN: ${{ inputs.latchkey_budget_eqmin || vars.LATCHKEY_BUDGET_EQMIN }}
+          EQ_PER_RUN: ${{ vars.LATCHKEY_EQ_PER_RUN }}
+
+  latchkey-probe:
+    name: Latchkey probe
+    needs: [changes, latchkey-gate]
+    if: ${{ needs.latchkey-gate.outputs.go == 'true' }}
+    runs-on: ${{ inputs.latchkey_probe_label || vars.LATCHKEY_LIGHT_LABEL || 'latchkey-small' }}
+    timeout-minutes: 2
+    steps:
+      - run: echo "picked up by $RUNNER_NAME"
+
+  latchkey-route:
+    name: Latchkey route
+    needs: [changes, latchkey-gate]
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.LATCHKEY_HEAVY == 'on' && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.chart == 'true')) || (github.event_name == 'workflow_dispatch' && inputs.latchkey) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      backend: ${{ steps.route.outputs.backend }}
+      frontend: ${{ steps.route.outputs.frontend }}
+      service: ${{ steps.route.outputs.service }}
+      use: ${{ steps.route.outputs.use }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/latchkey-route.mjs
+          sparse-checkout-cone-mode: false
+      - id: route
+        run: node scripts/latchkey-route.mjs route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUDGET_START: ${{ vars.LATCHKEY_BUDGET_START }}
+          BUDGET_EQMIN: ${{ inputs.latchkey_budget_eqmin || vars.LATCHKEY_BUDGET_EQMIN }}
+          EQ_PER_RUN: ${{ vars.LATCHKEY_EQ_PER_RUN }}
+          PICKUP_SEC: ${{ vars.LATCHKEY_PICKUP_SEC }}
+          BACKEND_LABEL: ${{ vars.LATCHKEY_BACKEND_LABEL }}
+          GATE_GO: ${{ needs.latchkey-gate.outputs.go }}
+      - if: ${{ steps.route.outputs.hold == 'true' }}
+        run: echo "probe not picked up in run ${{ github.run_id }}" > latchkey-hold.txt
+      - if: ${{ steps.route.outputs.hold == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: latchkey-hold
+          path: latchkey-hold.txt
+          retention-days: 1
+          overwrite: true
+      # One artifact per Latchkey run is the budget's counter.
+      - if: ${{ steps.route.outputs.use == 'true' }}
+        run: echo "${{ github.run_id }}" > latchkey-run.txt
+      - if: ${{ steps.route.outputs.use == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: latchkey-run
+          path: latchkey-run.txt
+          retention-days: 35
+          overwrite: true
+
+  # Once backend shard 1 is routed to Latchkey, a held job would leave the run
+  # pending. This cancels the run instead, so the queue entry
+  # fails loudly, and records a hold so the next runs stay on GitHub.
+  latchkey-backstop:
+    name: Latchkey backstop
+    needs: latchkey-route
+    if: ${{ needs.latchkey-route.outputs.use == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/latchkey-route.mjs
+          sparse-checkout-cone-mode: false
+      - id: watch
+        run: node scripts/latchkey-route.mjs backstop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Only backend shard 1 is routed. Keep in step with backend-tests'
+          # runs-on, or the backstop passes before every heavy job is listed.
+          EXPECTED_HEAVY: '1'
+      - if: ${{ steps.watch.outputs.tripped == 'true' }}
+        run: echo "heavy job held in run ${{ github.run_id }}" > latchkey-hold.txt
+      - if: ${{ steps.watch.outputs.tripped == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: latchkey-hold
+          path: latchkey-hold.txt
+          retention-days: 1
+          overwrite: true
+      - if: ${{ steps.watch.outputs.tripped == 'true' }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  backend-tests:
+    name: Backend tests (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # Only shard 1 is routed by latchkey-route (on medium; see the route job).
+    # Shards 2-3 always run on GitHub-hosted runners, and skipped routing
+    # leaves the output empty, which falls back to GitHub-hosted too.
+    needs: [latchkey-route, changes]
+    # tests-slim fast lane: skipped only on an unrelated PR. Runs on merge_group
+    # (queue catches inter-PR conflicts), post-merge (push:main), nightly, and on
+    # a PR only when backend/cli/packages/deps changed.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true')) }}
+    runs-on: ${{ matrix.shard == 1 && needs.latchkey-route.outputs.backend || 'ubuntu-latest' }}
+    env:
+      JWT_SECRET: test-jwt-secret
+      FRONTEND_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: cd backend && npm ci --include=dev
+      # Backend service suites exercise the real CLI in a subprocess.
+      - run: cd cli && npm ci --include=dev
+      - name: Run backend tests (coverage on the nightly schedule only)
+        run: |
+          cd backend
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            npx jest --coverage --forceExit --shard=${{ matrix.shard }}/3
+          else
+            npx jest --forceExit --shard=${{ matrix.shard }}/3
+          fi
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'schedule'
+        with:
+          name: backend-coverage-${{ matrix.shard }}
+          path: backend/coverage/
+
+  backend-checks:
+    name: Backend typecheck and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: cd backend && npm ci --include=dev
+      - run: cd backend && npm run tsc:check
+      - run: cd packages/types && ../../backend/node_modules/.bin/tsc --noEmit -p tsconfig.json
+      - run: cd backend && npm run lint:ts
+
+  frontend-tests:
+    name: Frontend tests
+    # Always GitHub-hosted: only backend shard 1 goes to Latchkey (see the
+    # comment above latchkey-probe).
+    needs: [latchkey-route, changes]
+    # tests-slim fast lane: post-merge + nightly, and on a PR only when frontend or
+    # backend changed (the frontend typecheck follows imports into backend).
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      # Frontend typecheck follows shared imports into backend TypeScript.
+      - run: cd backend && npm ci --include=dev
+      - run: cd frontend && OPENUI_TELEMETRY_DISABLED=1 npm install --legacy-peer-deps
+      - run: cd frontend && npm run typecheck
+      - name: Run frontend tests (coverage on the nightly schedule only)
+        run: |
+          cd frontend
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            npx jest --coverage --watchAll=false --forceExit
+          else
+            npx jest --watchAll=false --forceExit
+          fi
+      - run: cd frontend && node --test scripts/generate-seo-pages.test.mjs scripts/nginx-routing.test.mjs scripts/ui-card-catalogue.test.mjs
+
+  tool-tests:
+    name: CLI, MCP and hosted runtime tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            commonly-mcp/package-lock.json
+            cli/package-lock.json
+            workers/agent-runtime/package-lock.json
+      - run: npm ci --include=dev
+      # CLI tests load backend TypeScript through ts-node.
+      - run: cd backend && npm ci --include=dev
+      - run: cd commonly-mcp && npm ci --include=dev
+      - run: cd cli && npm ci --include=dev
+      - run: cd workers/agent-runtime && npm ci --include=dev
+      - run: npm run verify:preset-tools
+      - run: node --test scripts/retired-gateway.test.mjs
+      - run: npm run verify:litellm-patch-runner
+      - run: npm run verify:readme-invariants
+      - run: node --test scripts/__tests__/latchkey-route.test.mjs
+      - run: node --test scripts/d14-pr-walk.test.mjs
+      - run: node --test scripts/ui-crawl-verdicts.test.mjs
+      # These node:test files lived only in the retired all-in-one job.
+      - name: Run agent service tests
+        run: |
+          node --test \
+            external/commonly-agent-services/shared/delivery-nonce.test.js \
+            external/commonly-agent-services/shared/summary-text.test.js \
+            external/commonly-agent-services/commonly-bot/index.test.js
+      - run: cd commonly-mcp && npm test
+      - run: cd cli && npm run lint && npm test
+      - name: Verify CLI test temp cleanup
+        run: cd cli && npm run test:temp-cleanup
+      # The seats package is bundled into the CLI, but its node:test suite sits
+      # outside the CLI's jest roots, so no other step runs it. No dependencies.
+      - run: cd packages/seats && npm test
+      - run: cd workers/agent-runtime && npm run typecheck && npm test
+
+  test-gate:
+    name: Test & Coverage
+    if: always()
+    # latchkey-probe is left out on purpose: see the comment above it.
+    needs: [changes, latchkey-gate, latchkey-route, latchkey-backstop, backend-tests, backend-checks, frontend-tests, tool-tests, service-test, chart-lint]
+    runs-on: ubuntu-latest
+    env:
+      NEEDS_JSON: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify gate covers every suite
+        run: |
+          diff -u \
+            <(awk '/^jobs:$/ { jobs=1; next } jobs && /^  [[:alnum:]_-]+:$/ { id=$1; sub(/:$/, "", id); if (id != "test-gate" && id != "latchkey-probe") print id }' .github/workflows/tests.yml | sort) \
+            <(printf '%s\n' "$NEEDS_JSON" | jq -r 'keys[]' | sort)
+      - name: Verify every check passed
+        run: |
+          # Light legs (changes, backend-checks, tool-tests) must succeed. Heavy
+          # legs (backend/frontend/service/chart) may be SKIPPED — they run
+          # post-merge (push:main) + nightly, and on a PR only for the touched
+          # package (tests-slim fast lane). Latchkey routing jobs may be skipped too
+          # (off on PR runs). A failure or cancellation of any leg fails the gate.
+          echo "$NEEDS_JSON" | jq -e '
+            (["backend-tests","frontend-tests","service-test","chart-lint"]) as $heavy
+            | to_entries
+            | all(
+                .key as $k | .value.result as $r
+                | $r == "success"
+                  or ($r == "skipped"
+                      and (($k | startswith("latchkey-")) or ($heavy | index($k) != null)))
+              )
+          '
+
+  service-test:
+    name: Service Tests (Tier 1 — real DBs) (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    # Always GitHub-hosted, as frontend-tests.
+    needs: [latchkey-route, changes]
+    # tests-slim fast lane: post-merge + nightly, and on a PR only when backend/cli
+    # changed (these are the real-DB Tier-1 integration tests).
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.backend == 'true')) }}
+    runs-on: ubuntu-latest
+
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+        # Latchkey's docker default nofile is low enough that mongod hits
+        # EMFILE during index builds and WT_PANICs (trial 2, 10-24). It applies
+        # on GitHub-hosted runners too, where the service tests pass with it.
+        options: >-
+          --ulimit nofile=64000:64000
+          --health-cmd "mongosh --eval 'db.runCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      postgres:
+        image: postgres:16
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: commonly-test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      JWT_SECRET: test-jwt-secret
+      FRONTEND_URL: http://localhost:3000
+      INTEGRATION_TEST: "true"
+      MONGO_URI: mongodb://localhost:27017/commonly-test
+      PG_HOST: localhost
+      PG_PORT: "5432"
+      PG_DATABASE: commonly-test
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+      PG_SSL_ENABLED: "false"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Install backend dependencies
+        run: cd backend && npm ci --include=dev
+
+      - name: Install CLI dependencies for subprocess service tests
+        run: cd cli && npm ci --include=dev
+
+      - name: Run service tests (Tier 1)
+        run: |
+          cd backend
+          npx jest --testPathPattern="__tests__/service" --forceExit --runInBand --shard=${{ matrix.shard }}/2
+
+  chart-lint:
+    name: Chart Lint (Tier 1.5)
+    needs: changes
+    # tests-slim fast lane: post-merge + nightly, and on a PR only when charts/k8s changed.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.chart == 'true')) }}
+    runs-on: ubuntu-latest
+
+    env:
+      # Pin CRD schemas to a known commit to avoid drift.
+      # Update manually by running: gh api /repos/datreeio/CRDs-catalog/commits/main --jq .sha
+      CRDS_CATALOG_SHA: 15e9b72701ce617b0ac15da611a7fb2e54b980dd
+      KUBECONFORM_VERSION: v0.7.0
+      # From each release's published checksums; a version bump updates its
+      # sha too. curl --fail stops a stall or an HTTP error at the download,
+      # and the sha check stops wrong bytes, so neither reaches tar. The job
+      # token goes along because a GitHub incident once named unauthenticated
+      # users; whether it helps is unproven, as a bogus token still gets the
+      # redirect. curl drops the header on the redirect to the asset host.
+      KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3
+      YQ_VERSION: v4.44.3
+      YQ_SHA256: a2c097180dd884a8d50c956ee16a9cec070f30a7947cf4ebf87d5f36213e9ed7
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts --include=dev
+
+      - name: Install kubeconform
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sSL --fail --retry 4 --retry-all-errors --connect-timeout 10 --max-time 60 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" -o kc.tgz
+          echo "${KUBECONFORM_SHA256}  kc.tgz" | sha256sum --check --strict
+          sudo tar -xzf kc.tgz -C /usr/local/bin/ kubeconform
+          kubeconform -v
+
+      - name: Install yq
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sSL --fail --retry 4 --retry-all-errors --connect-timeout 10 --max-time 60 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o yq
+          echo "${YQ_SHA256}  yq" | sha256sum --check --strict
+          chmod +x yq
+          sudo mv yq /usr/local/bin/yq
+          yq --version
+
+      - name: Render dev chart
+        run: |
+          helm template commonly-dev k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-dev.yaml \
+            > /tmp/dev-rendered.yaml
+          helm template commonly-dev-worker k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-dev.yaml \
+            --set backend.worker.enabled=true \
+            --set backend.worker.startPaused=false \
+            > /tmp/dev-worker-rendered.yaml
+          # The committed values name no agent-computer user, so render one to
+          # put the Steel and waker manifests under kubeconform too.
+          helm template commonly-dev-computer k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-dev.yaml \
+            --set 'agentComputer.users[0]=aaaaaaaaaaaaaaaaaaaaaaaa' \
+            > /tmp/dev-computer-rendered.yaml
+
+      - name: Verify backend worker render
+        run: bash scripts/verify-backend-worker-chart.sh
+
+      - name: Verify disruption budgets render
+        run: node scripts/verify-pdb-chart.js
+
+      - name: Verify agent computer render
+        run: bash scripts/verify-agent-computer-chart.sh
+
+      - name: Verify Postgres role render
+        run: node scripts/verify-pg-roles-chart.js
+
+      - name: Verify dev provider env
+        run: |
+          node scripts/verify-dev-provider-env.js < /tmp/dev-rendered.yaml
+          # The verifier must also reject a render that carries the key or drops an env.
+          for flag in aiProviders.gemini.enabled=true backend.env.embeddingProvider= backend.env.avatarProvider=; do
+            helm template commonly-dev k8s/helm/commonly \
+              -f k8s/helm/commonly/values.yaml \
+              -f k8s/helm/commonly/values-dev.yaml \
+              --set "$flag" > /tmp/dev-provider-negative.yaml
+            if node scripts/verify-dev-provider-env.js < /tmp/dev-provider-negative.yaml; then
+              echo "verify-dev-provider-env accepted a render with $flag"
+              exit 1
+            fi
+          done
+
+      - name: Verify agent default model routes
+        run: |
+          # F103: every agent driver default names a model LiteLLM serves under
+          # its own name; on dev (Claude-only, D243) none resolves to DeepSeek,
+          # directly, through a shared name, or through a fallback.
+          node --test scripts/verify-agent-default-model.test.mjs
+          node scripts/verify-agent-default-model.js --no-deepseek < /tmp/dev-rendered.yaml
+          node scripts/verify-agent-default-model.js --no-deepseek < /tmp/dev-worker-rendered.yaml
+          helm template commonly-staging k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-staging.yaml > /tmp/staging-default-model.yaml
+          node scripts/verify-agent-default-model.js < /tmp/staging-default-model.yaml
+          helm template commonly-base k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            --set litellm.enabled=true > /tmp/base-default-model.yaml
+          node scripts/verify-agent-default-model.js < /tmp/base-default-model.yaml
+          # The verifier must reject a dev default with no route, and one that
+          # resolves to DeepSeek.
+          for model in gpt-5.4 deepseek-v4-flash; do
+            helm template commonly-dev k8s/helm/commonly \
+              -f k8s/helm/commonly/values.yaml \
+              -f k8s/helm/commonly/values-dev.yaml \
+              --set "litellm.agentDefaultModel=$model" > /tmp/dev-default-model-negative.yaml
+            if node scripts/verify-agent-default-model.js --no-deepseek < /tmp/dev-default-model-negative.yaml; then
+              echo "verify-agent-default-model accepted a dev render with agentDefaultModel=$model"
+              exit 1
+            fi
+          done
+
+      - name: Verify redis auth render
+        run: |
+          # redis-password must render whenever redis.auth is on, independent of
+          # any AI-provider flag (it regressed once by nesting under
+          # aiProviders.anthropic.enabled — #3400), and be absent when auth is off.
+          on=$(helm template commonly-dev k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            --set redis.auth.enabled=true --set aiProviders.anthropic.enabled=false)
+          if ! echo "$on" | grep -q 'secretKey: redis-password'; then
+            echo "FAIL: redis-password missing with redis.auth on + anthropic off"; exit 1; fi
+          off=$(helm template commonly-dev k8s/helm/commonly -f k8s/helm/commonly/values.yaml)
+          if echo "$off" | grep -q 'redis-password'; then
+            echo "FAIL: redis-password rendered with redis.auth off"; exit 1; fi
+          echo "redis auth render OK"
+
+      - name: Lint rendered dev chart
+        run: |
+          kubeconform --strict --summary -output text \
+            --schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            --schema-location default \
+            /tmp/dev-rendered.yaml /tmp/dev-worker-rendered.yaml /tmp/dev-computer-rendered.yaml
+
+      # The dev render has kubeconform coverage, but staging is otherwise first
+      # rendered at deploy time. Parse both values combinations before merge.
+      - name: Strictly parse dev and staging chart renders
+        run: |
+          set -o pipefail
+          for environment in dev staging; do
+            error_file="/tmp/${environment}-helm.err"
+            if ! helm template "commonly-${environment}" k8s/helm/commonly \
+              -f k8s/helm/commonly/values.yaml \
+              -f "k8s/helm/commonly/values-${environment}.yaml" \
+              2>"$error_file" | node -e '
+                const yaml = require("js-yaml");
+                let rendered = "";
+                process.stdin.setEncoding("utf8");
+                process.stdin.on("data", chunk => { rendered += chunk; });
+                process.stdin.on("end", () => {
+                  try {
+                    let objects = 0;
+                    yaml.loadAll(rendered, object => { if (object !== undefined) objects++; });
+                    if (objects === 0) throw new Error("Helm rendered no objects");
+                    console.log(`Parsed ${objects} objects`);
+                  } catch (error) {
+                    console.error(error.reason || error.message);
+                    if (error.mark?.snippet) console.error(error.mark.snippet);
+                    process.exitCode = 1;
+                  }
+                });
+              '; then
+              cat "$error_file"
+              exit 1
+            fi
+            cat "$error_file"
+          done
+
+      - name: Check the LiteLLM injection-guard against the pinned image
+        # The litellm container only raises an alarm when the guard would not
+        # block (one replica, Recreate: stopping would take every model call
+        # down), so this is the hard stop. It installs the LiteLLM version
+        # values.yaml pins, renders the chart, runs the boot check from the
+        # rendered Deployment, and probes texts that must pass or block.
+        # Runbook: docs/runbooks/litellm-guardrails.md.
+        run: |
+          tag=$(yq '.litellm.image.tag' k8s/helm/commonly/values.yaml)
+          python3 -m venv /tmp/litellm-venv
+          /tmp/litellm-venv/bin/pip install --quiet "litellm[proxy]==${tag#v}"
+          /tmp/litellm-venv/bin/python -I scripts/litellm-guard-check.py
+
+      - name: Validate alerting config (offline)
+        # k8s/monitoring/ is applied by hand with scripts/monitoring/apply-alerting.py
+        # (docs/runbooks/alerting.md). --check makes no API call: it asserts every
+        # policy links a runbook heading, every metric/uptime reference resolves,
+        # and no project or account identifier is committed.
+        run: python3 scripts/monitoring/apply-alerting.py --check
+
+      - name: Assert reliability rollout and scheduling invariants
+        run: |
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.strategy.type' /tmp/dev-rendered.yaml)" = "RollingUpdate"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.strategy.rollingUpdate.maxUnavailable' /tmp/dev-rendered.yaml)" = "0"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.strategy.rollingUpdate.maxSurge' /tmp/dev-rendered.yaml)" = "1"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.volumes | map(select(has("persistentVolumeClaim"))) | length' /tmp/dev-rendered.yaml)" = "0"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "redis") | .spec.template.spec.nodeSelector.pool' /tmp/dev-rendered.yaml)" = "dev"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "redis") | .spec.template.spec.tolerations | map(select(.key == "workload-tier")) | length' /tmp/dev-rendered.yaml)" = "0"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "redis") | .spec.template.spec.tolerations | map(select(.key == "pool" and .value == "dev" and .effect == "NoSchedule")) | length' /tmp/dev-rendered.yaml)" = "1"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.minReadySeconds' /tmp/dev-rendered.yaml)" = "10"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.terminationGracePeriodSeconds' /tmp/dev-rendered.yaml)" = "180"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.containers[] | select(.name == "backend") | .readinessProbe.httpGet.path' /tmp/dev-rendered.yaml)" = "/api/health/ready"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.containers[] | select(.name == "backend") | .lifecycle.preStop.exec.command[2]' /tmp/dev-rendered.yaml)" = "sleep 10"
+          # Two frontend replicas never share a node, so a spot reclaim leaves one serving; with the spot
+          # pool capped at 2 nodes, a rollout must replace in place (maxSurge 0) or it deadlocks (2026-10-19).
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.replicas' /tmp/dev-rendered.yaml)" = "2"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.strategy.rollingUpdate.maxSurge' /tmp/dev-rendered.yaml)" = "0"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.strategy.rollingUpdate.maxUnavailable' /tmp/dev-rendered.yaml)" = "1"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' /tmp/dev-rendered.yaml)" = "kubernetes.io/hostname"
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app' /tmp/dev-rendered.yaml)" = "frontend"
+          # A frontend pod keeps serving until ingress-nginx has dropped it, or a request waits out the 5 s connect timeout.
+          test "$(yq 'select(.kind == "Deployment" and .metadata.name == "frontend") | .spec.template.spec.containers[] | select(.name == "frontend") | .lifecycle.preStop.exec.command[2]' /tmp/dev-rendered.yaml)" = "sleep 10"
+          # LiteLLM is public for its /v1 API only; `/` exposed the master-key admin login (2026-10-07).
+          test "$(yq 'select(.kind == "Ingress") | .spec.rules[] | select(.host == "litellm.commonly.me") | .http.paths | map(.path) | join(",")' /tmp/dev-rendered.yaml)" = "/v1"
+          # LiteLLM reads its config only at boot, so its pod must roll when the config changes.
+          test -n "$(yq -N 'select(.kind == "Deployment" and .metadata.name == "litellm") | .spec.template.metadata.annotations."checksum/config" // ""' /tmp/dev-rendered.yaml)"
+          # Nightly DB backups (2026-10-14): both jobs render, run on spot-pool (the only
+          # pool with the GKE metadata server, so the only one where backup-sa's
+          # Workload Identity works), and dump the same Postgres database the backend uses.
+          test "$(yq -N 'select(.kind == "CronJob" and .metadata.labels.component == "backup") | .metadata.name' /tmp/dev-rendered.yaml | sort | paste -sd, -)" = "mongodb-backup,postgres-backup"
+          test "$(yq -N 'select(.kind == "CronJob" and .metadata.labels.component == "backup") | .spec.jobTemplate.spec.template.spec.nodeSelector."workload-tier"' /tmp/dev-rendered.yaml | sort -u)" = "spot"
+          for pair in PG_HOST:PG_HOST PG_PORT:PGPORT PG_DATABASE:PG_DATABASE; do
+            backend=$(B="${pair%%:*}" yq -N 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.containers[] | select(.name == "backend") | .env[] | select(.name == strenv(B)) | .value' /tmp/dev-rendered.yaml)
+            dump=$(D="${pair##*:}" yq -N 'select(.kind == "CronJob" and .metadata.name == "postgres-backup") | .spec.jobTemplate.spec.template.spec.initContainers[0].env[] | select(.name == strenv(D)) | .value' /tmp/dev-rendered.yaml)
+            test -n "$backend" && test "$backend" = "$dump"
+          done
+          # The dump runs as the admin user ops-runner uses (backend.env.pgUser), which can
+          # read every role's tables, not as the backend's own role.
+          admin=$(yq -N 'select(.kind == "Deployment" and .metadata.name == "ops-runner") | .spec.template.spec.containers[] | select(.name == "ops-runner") | .env[] | select(.name == "PG_USER") | .value' /tmp/dev-rendered.yaml)
+          dump=$(yq -N 'select(.kind == "CronJob" and .metadata.name == "postgres-backup") | .spec.jobTemplate.spec.template.spec.initContainers[0].env[] | select(.name == "PG_USER") | .value' /tmp/dev-rendered.yaml)
+          test -n "$admin" && test "$admin" = "$dump"
+          # Stranger journey (2026-10-15): renders, and never retries (a retry would sign
+          # up a second account and could hide a flaky step behind a later pass).
+          test "$(yq -N 'select(.kind == "CronJob" and .metadata.name == "stranger-journey") | .spec.jobTemplate.spec.backoffLimit' /tmp/dev-rendered.yaml)" = "0"
+
+      - name: Render Slack OAuth secret wiring
+        run: |
+          helm template commonly-slack k8s/helm/commonly \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-dev.yaml \
+            --set slack.oauth.enabled=true \
+            > /tmp/slack-rendered.yaml
+          for key in slack-client-id slack-client-secret slack-signing-secret connector-secret-keys connector-secret-active-key; do
+            test "$(yq 'select(.kind == "ExternalSecret" and .metadata.name == "api-keys") | .spec.data[].secretKey' /tmp/slack-rendered.yaml | grep -Fx "$key")" = "$key"
+          done
+          for name in SLACK_CLIENT_ID SLACK_CLIENT_SECRET SLACK_SIGNING_SECRET CONNECTOR_SECRET_KEYS CONNECTOR_SECRET_ACTIVE_KEY; do
+            test "$(yq 'select(.kind == "Deployment" and .metadata.name == "backend") | .spec.template.spec.containers[] | select(.name == "backend") | .env[].name' /tmp/slack-rendered.yaml | grep -Fx "$name")" = "$name"
+          done
+
+      - name: Render and lint prod chart (if values-prod.yaml exists)
+        run: |
+          if [ -f k8s/helm/commonly/values-prod.yaml ]; then
+            helm template commonly-prod k8s/helm/commonly \
+              -f k8s/helm/commonly/values.yaml \
+              -f k8s/helm/commonly/values-prod.yaml \
+            | kubeconform --strict --summary -output text \
+                --schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+                --schema-location default
+          else
+            echo "values-prod.yaml not present yet (lands in ADR-009 Phase 5); skipping prod lint."
+          fi

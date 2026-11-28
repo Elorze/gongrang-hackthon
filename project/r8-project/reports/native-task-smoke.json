@@ -1,0 +1,51 @@
+{
+  "classification": {
+    "sql": "real PostgreSQL 16 schema/ACL/public-record clone + rollback",
+    "auth": "synthetic fixture provider + temporary SQLite only",
+    "browser": "real Chrome native forms, offline DOM; serialized submissions use real local HTTP handler",
+    "productionWrites": false,
+    "productionSemiAcceptance": false
+  },
+  "checks": [
+    {
+      "name": "mirrored ACL + grant regression rejected"
+    },
+    {
+      "name": "anonymous 401 + foreign Origin 403 for all actions",
+      "auth": "synthetic fixture callbacks, no Semi/network"
+    },
+    {
+      "name": "nonmember, invalid source, duplicate fields and actor injection rejected"
+    },
+    {
+      "name": "real native create form -> real HTTP -> real SQL",
+      "task": 1,
+      "source": 6
+    },
+    {
+      "name": "second claimant, other completer and empty result rejected"
+    },
+    {
+      "name": "native complete form + visible result + exact attributable source/root reply + duplicate refusal",
+      "reply": 7
+    },
+    {
+      "name": "source and result permalinks resolve beyond the latest 100 messages"
+    },
+    {
+      "name": "completion failure is atomic; direct DELETE refused"
+    },
+    {
+      "name": "all HTTP/browser/SQL fixture mutations rolled back"
+    },
+    {
+      "name": "new task writer exercised against real read-only-default PG pool; failure rollback preserves default"
+    },
+    {
+      "name": "original public records/tasks/schema ACL/database ACL unchanged"
+    },
+    {
+      "name": "disposable DB and local fixture sessions deleted"
+    }
+  ]
+}

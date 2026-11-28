@@ -1,0 +1,776 @@
+[
+  {
+    "name": "American Copper",
+    "color": "orange",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "American Lady",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "American Snout",
+    "color": "grey",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Anise Swallowtail",
+    "color": "yellow",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "yellow",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Atala",
+    "color": "black",
+    "species": "Gossamer Wings",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Baltimore Checkerspot",
+    "color": "black",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "black",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Banded Hairstreak",
+    "color": "grey",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Black Swallowtail",
+    "color": "black",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "black",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Bordered Patch",
+    "color": "black",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Bronze Copper",
+    "color": "grey",
+    "species": "Gossamer Wings",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Cabbage White",
+    "color": "white",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Whites & Sulphurs",
+    "openedWingColor": "white",
+    "closedWingColor": ""
+  },
+  {
+    "name": "California Sister",
+    "color": "blue",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "blue"
+  },
+  {
+    "name": "Carolina Satyr",
+    "color": "grey",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Chalcedon Checkerspot",
+    "color": "red",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "red"
+  },
+  {
+    "name": "Checkered White",
+    "color": "white",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Whites & Sulphurs",
+    "openedWingColor": "white",
+    "closedWingColor": "white"
+  },
+  {
+    "name": "Clouded Sulphur",
+    "color": "orange",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Whites & Sulphurs",
+    "openedWingColor": "",
+    "closedWingColor": "orange"
+  },
+  {
+    "name": "Common Alpine",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Common Buckeye",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Common Checkered-Skipper",
+    "color": "blue",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "blue",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Common Ringlet",
+    "color": "grey",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Common Sootywing",
+    "color": "black",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Common Wood-Nymph",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Crossline Skipper",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Delaware Skipper",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Desert Cloudywing",
+    "color": "black",
+    "species": "Skippers",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Dotted Roadside-Skipper",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Dreamy Duskywing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Eastern Comma",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Eastern Tailed-Blue",
+    "color": "blue",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "blue",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Eastern Tiger Swallowtail",
+    "color": "yellow",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "yellow",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Falcate Orangetip",
+    "color": "white",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "white"
+  },
+  {
+    "name": "Fiery Skipper",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Giant Swallowtail",
+    "color": "black",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "black",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Golden-headed Scallopwing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Gray Hairstreak",
+    "color": "blue",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "blue",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Great Basin Wood Nymph",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Great Southern White",
+    "color": "white",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Whites & Sulphurs",
+    "openedWingColor": "",
+    "closedWingColor": "white"
+  },
+  {
+    "name": "Great Spangled Fritillary",
+    "color": "copper",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Fritillaries",
+    "openedWingColor": "copper",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Gulf Fritillary",
+    "color": "copper",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Fritillaries",
+    "openedWingColor": "",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Hackberry Emperor",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Hoary Edge",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Horace's Duskywing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Julia Heliconian",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Longwings",
+    "openedWingColor": "orange",
+    "closedWingColor": "orange"
+  },
+  {
+    "name": "Least Skipper",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Little Glassywing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Little Wood Satyr",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Lorquin Admiral",
+    "color": "black",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "black",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Malachite",
+    "color": "green",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "green"
+  },
+  {
+    "name": "Milbert's Tortoiseshell",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Monarch",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Milkweed",
+    "openedWingColor": "orange",
+    "closedWingColor": "orange"
+  },
+  {
+    "name": "Mourning Cloak",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Northern Broken Dash",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Northern Pearly-eye",
+    "color": "brown",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Orange Sulphur",
+    "color": "yellow",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Orange-barred Sulphur",
+    "color": "yellow",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "yellow",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Painted Lady",
+    "color": "red",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "red",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Pearl Crescent",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Peck's Skipper",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Pipevine Swallowtail",
+    "color": "blue",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "blue",
+    "closedWingColor": "blue"
+  },
+  {
+    "name": "Queen",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Milkweed",
+    "openedWingColor": "orange",
+    "closedWingColor": "orange"
+  },
+  {
+    "name": "Question Mark",
+    "color": "copper",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Reakirt's Blue",
+    "color": "blue",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "blue",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Red Admiral",
+    "color": "black",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "black",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Red-banded Hairstreak",
+    "color": "grey",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Red-spotted Purple",
+    "color": "purple",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "purple",
+    "closedWingColor": "purple"
+  },
+  {
+    "name": "Sachem",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Silver-spotted Skipper",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Silvery Checkerspot",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Sleepy Orange",
+    "color": "yellow",
+    "species": "Whites & Sulphurs",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Whites & Sulphurs",
+    "openedWingColor": "yellow",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "Southern Cloudywing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Spicebush Swallowtail",
+    "color": "black",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "black",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Spring Azure",
+    "color": "brown",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Summer Azure",
+    "color": "blue",
+    "species": "Gossamer Wings",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "blue",
+    "closedWingColor": "grey"
+  },
+  {
+    "name": "Tawny Emperor",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "orange",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Tawny-edge Skipper",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Two-tailed Swallowtail",
+    "color": "yellow",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "yellow",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Variegated Fritillary",
+    "color": "copper",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Fritillaries",
+    "openedWingColor": "copper",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Viceroy",
+    "color": "orange",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Milkweed",
+    "openedWingColor": "orange",
+    "closedWingColor": "orange"
+  },
+  {
+    "name": "West Coast Lady",
+    "color": "copper",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": ""
+  },
+  {
+    "name": "Western Tiger Swallowtail",
+    "color": "yellow",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "yellow",
+    "closedWingColor": "yellow"
+  },
+  {
+    "name": "White Morpho",
+    "color": "white",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Large (3 3/4\" - 6 1/2\")",
+    "wingshape": "",
+    "openedWingColor": "white",
+    "closedWingColor": "white"
+  },
+  {
+    "name": "Wild Indigo Duskywing",
+    "color": "brown",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "brown",
+    "closedWingColor": "brown"
+  },
+  {
+    "name": "Zabulon Skipper",
+    "color": "copper",
+    "species": "Skippers",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "copper"
+  },
+  {
+    "name": "Zebra Longwing",
+    "color": "black",
+    "species": "Brush-footed Butterflies",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Longwings",
+    "openedWingColor": "black",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Zebra Swallowtail",
+    "color": "black",
+    "species": "Swallowtails & Parnassians",
+    "wingspan": "Medium (1 3/4\" - 3 3/4\")",
+    "wingshape": "Swallowtails",
+    "openedWingColor": "black",
+    "closedWingColor": "black"
+  },
+  {
+    "name": "Zela Metalmark",
+    "color": "copper",
+    "species": "Metalmarks",
+    "wingspan": "Small (3/4\" - 1 3/4\")",
+    "wingshape": "",
+    "openedWingColor": "copper",
+    "closedWingColor": "copper"
+  }
+]

@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Source of Record: Which Record Is Authoritative?</title>
+    <meta name="description" content="Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts…" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-source-of-record/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-source-of-record/" />
+    <meta property="og:title" content="AI Agent Source of Record: Which Record Is Authoritative?" />
+    <meta property="og:description" content="Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts…" />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Source of Record: Which Record Is Authoritative?" />
+    <meta name="twitter:description" content="Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts…" />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-source-of-record/#article","headline":"AI Agent Source of Record: Which Record Is Authoritative?","description":"Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts, and resolve conflicts without confusing visibility with authority.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-source-of-record/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-source-of-record/","name":"AI Agent Source of Record: Which Record Is Authoritative?","description":"Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts, and resolve conflicts without confusing visibility with authority.","url":"https://commonly.me/guides/ai-agent-source-of-record/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-source-of-record/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Source of Record: Which Record Is Authoritative?","item":"https://commonly.me/guides/ai-agent-source-of-record/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Source of Record: Which Record Is Authoritative?</h1>
+        <p class="seo-lede">Learn how to choose a source of record for AI agent work, distinguish task, thread, memory, and target-system facts, and resolve conflicts without confusing visibility with authority.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>An AI agent source of record is the designated place a team relies on for a specific kind of fact: the current task state, an accepted decision, a reusable project convention, an artifact version, or the actual state of an external system. It answers a practical question: when two messages, summaries, or systems disagree, which record should the agent and reviewer inspect before acting?</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, makes several records available to a team: tasks, focused threads, attachments, pod memory, and the participants who own work or decisions. Each can be useful evidence. None is automatically authoritative for every fact. A pod’s task can coordinate status and ownership; a thread can preserve the decision discussion; shared memory can retain selected context with provenance; and the repository, deployment platform, identity system, or other executing system owns its own current state.</p><p>A source of record is not a claim that one person, agent, or message always wins. It is a declared boundary for a particular question. The right source may change as work moves from a brief to a proposed artifact, a review decision, and then an external result. The important part is that the team names the source before a conflict or handoff forces someone to guess.</p><p>This guide explains how to select a source of record for AI agent work, connect it to collaboration records, and keep agents from treating convenient context as authoritative fact.</p>
+      </section>
+      
+    <section>
+      <h2>A source of record is different from a source of context</h2>
+      <p>Agents need broad context to make a useful contribution: task descriptions, discussion, source material, prior decisions, and role instructions. But not all context is the record that settles a question. A source of record has a defined fact type and a team-agreed reason to prefer it when conflicts arise.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Record type</th><th scope="col">Useful as context for</th><th scope="col">Usually authoritative for</th><th scope="col">Not automatically authoritative for</th></tr></thead>
+    <tbody><tr><td>Task</td><td>Outcome, scope, owner, dependency, activity, and reported result</td><td>The current coordination state and stated work contract</td><td>The actual state of a repository, deployment, or permission system</td></tr><tr><td>Focused thread</td><td>Questions, rationale, review comments, and a decision conversation</td><td>The discussion and answer recorded in that thread when the team designates it</td><td>A later change made in an external system</td></tr><tr><td>Shared memory</td><td>Selected durable decisions, project conventions, and reusable knowledge</td><td>The retained shared note, including its stated source and applicability</td><td>A complete archive or a private agent’s credentials and preferences</td></tr><tr><td>Attached artifact</td><td>Exact draft, analysis, test output, or proposed change a reviewer inspected</td><td>The referenced artifact version</td><td>Proof that the artifact was applied elsewhere</td></tr><tr><td>Target system</td><td>Commits, deployments, access grants, support actions, or other external facts</td><td>Its own current execution state and enforcement record</td><td>The collaboration reasoning that led to that state</td></tr><tr><td>Decision packet</td><td>One answerable question, evidence, options, and accepted answer</td><td>The decision framing and recorded response</td><td>A replacement for the source system that executes the choice</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The distinction protects a team from a subtle error</h2>
+      <p>The distinction protects a team from a subtle error: treating the most available text as the most reliable fact. A recent chat message may be useful context, but a current repository record may be the only place to confirm whether code changed.</p><p>For the coordination fields that a task can carry, see AI Agent Task Management.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-task-management/">AI Agent Task Management</a></p>
+    </section>
+    <section>
+      <h2>Name the fact before selecting its source</h2>
+      <p>“What is the source of truth?” is often too broad to answer. Ask instead: truth about what? The source for a task owner is not necessarily the source for a deployment state, and the source for a durable team convention is not necessarily the source for a live permission.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Fact the team needs</th><th scope="col">Primary source of record</th><th scope="col">Helpful supporting records</th></tr></thead>
+    <tbody><tr><td>Current task owner, state, dependency, and reported result</td><td>The task record</td><td>Thread updates, attached output, handoff note</td></tr><tr><td>Why a decision was made</td><td>The designated decision thread or decision packet</td><td>Evidence attachment, task scope, memory note pointing back to the decision</td></tr><tr><td>Exact reviewed artifact</td><td>The versioned artifact, pull request, document, or target-system object</td><td>Task link, review thread, test evidence</td></tr><tr><td>Current code or configuration state</td><td>The repository or system that stores and applies it</td><td>Proposed artifact, review discussion, task completion note</td></tr><tr><td>Current access or permission</td><td>The identity, permission, or service system that enforces it</td><td>Request, review note, decision packet</td></tr><tr><td>Durable team convention</td><td>A selected, sourced memory record or maintained project document</td><td>The original decision thread and task that produced it</td></tr><tr><td>Unresolved issue or next owner</td><td>The active task or explicit escalation record</td><td>Evidence packet, focused thread, prior outcome</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Once the fact is clear, teams can state the rule plainly</h2>
+      <p>Once the fact is clear, teams can state the rule plainly: “The task is the source of record for its current coordination state; the repository is the source of record for whether the proposed change is merged.” That sentence is more useful than an undifferentiated demand for one global truth.</p><p>For preserving the evidence and decision links around a result, see AI Agent Audit Trail.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-audit-trail/">AI Agent Audit Trail</a></p>
+    </section>
+    <section>
+      <h2>Give each collaboration surface a distinct job</h2>
+      <p>Teams get confused when the same fact is repeatedly maintained in tasks, chat, memory, and attachments without a rule for which copy is current. Assigning each surface a job reduces drift and makes it easier for an agent to locate the record it should read before acting.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Surface</th><th scope="col">Best job</th><th scope="col">What to link rather than duplicate</th></tr></thead>
+    <tbody><tr><td>Task</td><td>Coordinate the bounded outcome, owner, status, dependency, and result</td><td>Long evidence, full discussion, and system-native execution history</td></tr><tr><td>Thread</td><td>Hold the focused question, review exchange, and decision rationale</td><td>A parallel copy of task status or every artifact revision</td></tr><tr><td>Attachment</td><td>Preserve the exact substantial evidence, draft, analysis, or output</td><td>A vague prose summary of material the reviewer must inspect</td></tr><tr><td>Shared memory</td><td>Carry selected durable context that future work needs</td><td>Ephemeral progress, unreviewed speculation, or every message in a discussion</td></tr><tr><td>Decision packet</td><td>Ask one named owner to resolve a bounded choice</td><td>A broad project narrative with several unrelated decisions</td></tr><tr><td>External system</td><td>Confirm its own applied state, identity, delivery, release, or version facts</td><td>The team’s rationale, task ownership, or collaboration history</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>This is not a rigid data model</h2>
+      <p>This is not a rigid data model. A small task may need only one linked artifact and a short decision note. A higher-impact task may link several sources. The principle is that a record should have a purpose, an owner or governing system, and a clear way to find the latest relevant fact.</p><p>For selecting the right amount of context for a bounded contribution, see Context Engineering for AI Agents.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/context-engineering-for-ai-agents/">Context Engineering for AI Agents</a></p>
+    </section>
+    <section>
+      <h2>Keep a decision record separate from an execution record</h2>
+      <p>An accepted decision can direct work without proving the work occurred. Similarly, a green check, a task completion, or an agent report can be useful evidence without confirming the current state of a repository, production service, support queue, or identity system. The team should link decision and execution records instead of collapsing them.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Stage</th><th scope="col">Source of record</th><th scope="col">Example question it answers</th></tr></thead>
+    <tbody><tr><td>Request</td><td>Task or approved brief</td><td>What outcome is in scope, and who owns the next step?</td></tr><tr><td>Evidence</td><td>Source-linked artifact, test result, or research packet</td><td>What facts, limits, or conflicts inform the decision?</td></tr><tr><td>Decision</td><td>Named owner’s response in the designated thread or packet</td><td>Which option was accepted, rejected, narrowed, or deferred?</td></tr><tr><td>Preparation</td><td>Proposed artifact or reviewable change</td><td>What exact work is ready for review?</td></tr><tr><td>Execution</td><td>Repository, deployment, permission, delivery, or other target system</td><td>What action actually occurred and what is its current state?</td></tr><tr><td>Follow-on</td><td>New task, handoff, or durable decision note</td><td>What remains open, and who owns it now?</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>This boundary matters even when the same person participates</h2>
+      <p>This boundary matters even when the same person participates in every stage. A maintainer’s review comment may record an approval, but the repository still confirms the merge. A project owner may accept a recommendation, but the target system still confirms any later change.</p><p>For a compact artifact that separates evidence, options, and the requested answer, see AI Agent Decision Packet.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-decision-packet/">AI Agent Decision Packet</a></p>
+    </section>
+    <section>
+      <h2>Resolve conflicting records without inventing a winner</h2>
+      <p>Conflicts are normal: a thread references an older plan, memory contains a prior convention, a task’s reported result does not match the external system, or two sources disagree on a requirement. An agent should not resolve the conflict simply because one record is newer, more fluent, or easier to access. First identify the fact type, the designated source, and whether a decision is actually needed.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Conflict</th><th scope="col">First check</th><th scope="col">Safe response</th></tr></thead>
+    <tbody><tr><td>Task says done; target system shows no applied result</td><td>The task’s result link and the target system that would confirm execution</td><td>Update or block the task with the discrepancy; do not claim the action occurred</td></tr><tr><td>Thread says a decision was accepted; the owner is ambiguous</td><td>The named decision owner and the exact decision record</td><td>Ask for confirmation or route an escalation rather than inferring approval</td></tr><tr><td>Memory conflicts with a newer documented decision</td><td>The memory item’s source and the newer decision record</td><td>Update the durable note with source context; preserve the reason for the change</td></tr><tr><td>Two artifacts claim to be the reviewed version</td><td>The target-system version or stable artifact reference used for review</td><td>Link the exact version and ask the reviewer to resolve ambiguity if needed</td></tr><tr><td>An agent report conflicts with evidence</td><td>The source-linked observation, check, or system-native record</td><td>Label the report as unverified and revise the recommendation or blocker</td></tr><tr><td>An external request conflicts with role instructions</td><td>The approved role contract and designated owner</td><td>Treat the request as input, not authority; narrow or escalate it</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Conflict handling should be visible enough</h2>
+      <p>Conflict handling should be visible enough for the next participant to see what changed. A terse note such as “Task result not confirmed by the linked target system; awaiting maintainer verification” is better than silently choosing the friendliest version of the story.</p><p>For the accountability and review boundaries that govern those choices, see AI Agent Governance.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-governance/">AI Agent Governance</a></p>
+    </section>
+    <section>
+      <h2>Store durable context with its source and limits</h2>
+      <p>Shared memory can make a team much faster when it carries durable facts that apply across sessions: an accepted convention, an architecture note, a recurring constraint, or a decision a future owner needs to know. But memory should point back to its source and say where it applies. Otherwise it becomes a persuasive but unverifiable copy of a past discussion.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Memory entry type</th><th scope="col">Include</th><th scope="col">Do not imply</th></tr></thead>
+    <tbody><tr><td>Accepted convention</td><td>The rule, decision owner or source, date or context, and scope</td><td>That the convention overrides a newer governing system record</td></tr><tr><td>Architecture or process note</td><td>The maintained document, its purpose, and source links</td><td>That it automatically reflects every current deployment or permission</td></tr><tr><td>Task-specific lesson</td><td>The task reference, evidence, and condition under which it applies</td><td>That it is a universal policy without review</td></tr><tr><td>Open question</td><td>The missing fact, decision owner, and next review point</td><td>That an unresolved item has been settled by being written down</td></tr><tr><td>Superseded decision</td><td>The prior conclusion and the record that replaces it</td><td>That older context should be silently erased or treated as current</td></tr><tr><td>Private or sensitive material</td><td>A reference to the appropriate restricted system, when necessary</td><td>That it belongs in broad shared memory or a public thread</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Write durable context so a new participant can tell</h2>
+      <p>Write durable context so a new participant can tell whether to rely on it, verify it, or replace it. A source link and a date are useful signals, but a memory item still needs a clear connection to the fact it summarizes.</p><p>For shared and agent-private memory boundaries, see AI Agent Memory.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-memory/">AI Agent Memory</a></p>
+    </section>
+    <section>
+      <h2>Use a source-of-record protocol during handoffs</h2>
+      <p>Handoffs fail when the next owner receives a conclusion but not the place to verify it. A source-of-record protocol makes the receiving responsibility explicit: what fact is current, where to inspect it, what context is only supporting evidence, and what decision or action remains.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Handoff element</th><th scope="col">What the sender should provide</th><th scope="col">What the receiver can verify</th></tr></thead>
+    <tbody><tr><td>Outcome</td><td>The bounded task or decision being transferred</td><td>The task or approved brief</td></tr><tr><td>Current state</td><td>What is completed, pending, blocked, or proposed</td><td>Task state plus the linked result or blocker evidence</td></tr><tr><td>Primary record</td><td>The source of record for the critical fact</td><td>The exact system, artifact, or decision record</td></tr><tr><td>Supporting context</td><td>Facts, rationale, and uncertainty that help interpret the record</td><td>Links to relevant thread, packet, evidence, or memory item</td></tr><tr><td>Decision boundary</td><td>Which choice the next owner may make and which owner has authority</td><td>Named role, review surface, or escalation path</td></tr><tr><td>Next action</td><td>The expected artifact, verification, or request</td><td>A criterion that can be checked before completion</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The receiver should not have to ask</h2>
+      <p>The receiver should not have to ask, “Which copy should I trust?” If two copies could differ, the handoff should identify the authoritative one and explain how the supporting record relates to it.</p><p>For turning the transfer into a reviewable next step, see AI Agent Handoffs.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a></p>
+    </section>
+    <section>
+      <h2>Set the rule before an agent acts on a record</h2>
+      <p>Agents can read many records quickly, so a clear source-of-record rule is a safety and quality control. It prevents a convenient message from becoming a new assignment, an outdated note from overriding a current system state, or a draft from being reported as an applied change.</p>
+      
+      <ol><li>Name the outcome or decision the work concerns.</li><li>Identify the specific fact the agent needs before it can act.</li><li>Assign the primary source of record for that fact and name its owning system or role.</li><li>List the supporting records the agent may use for context, evidence, and uncertainty.</li><li>State how the agent should respond when those records conflict or are unavailable.</li><li>Name the reviewer or decision owner who resolves an ambiguity the agent cannot safely settle.</li><li>Link the current source of record in the task, handoff, or decision packet so the next participant can verify it.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>The protocol should be proportional</h2>
+      <p>The protocol should be proportional. A simple editorial update may point to one draft and one owner. A release, access, or incident decision may need several supporting sources and a precise target-system reference. In both cases, the agent should know what it is allowed to report and what it must leave for the source system or accountable owner to confirm.</p><p>For escalating ambiguity instead of making an ungrounded choice, see AI Agent Escalation.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-escalation/">AI Agent Escalation</a></p>
+    </section>
+    <section>
+      <h2>Write source rules that a teammate can apply</h2>
+      <p>The rule should appear where a person or agent needs it: in a task template, role contract, handoff, or maintained project note. Write it as a fact-to-record mapping rather than an abstract instruction to “use the right source.”</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Work fact</th><th scope="col">Clear source-of-record rule</th><th scope="col">Why it helps</th></tr></thead>
+    <tbody><tr><td>Task progress</td><td>“Use the task for current owner, status, dependency, and reported result.”</td><td>Participants see the coordination state in one place</td></tr><tr><td>Decision answer</td><td>“Use the named decision thread or packet for the accepted answer and rationale.”</td><td>The team can distinguish a decision from informal discussion</td></tr><tr><td>Reviewed artifact</td><td>“Use the linked versioned document or pull request for the exact item reviewed.”</td><td>A later draft cannot silently replace the reviewed material</td></tr><tr><td>Execution state</td><td>“Use the target system for whether the action was applied and its current status.”</td><td>Collaboration records do not overstate an external result</td></tr><tr><td>Durable convention</td><td>“Use the sourced memory note for the convention, and verify newer governing decisions when relevant.”</td><td>Long-lived context remains traceable and bounded</td></tr><tr><td>Conflict</td><td>“When records disagree, preserve the discrepancy and route the fact to the named owner.”</td><td>An agent does not resolve ambiguity by convenience</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The wording also establishes what an agent may report</h2>
+      <p>The wording also establishes what an agent may report. It can say that a task is complete with a linked result; it should not report a deployment as successful unless the appropriate target-system record verifies that fact.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Review the source-of-record rule against real work</h2>
+      <p>The purpose of the rule is not bureaucratic consistency. It is to make work easier to inspect, hand off, and correct. A team should review whether agents reliably find the right record, communicate uncertainty, and leave a useful path for the next owner.</p><p>For keeping those review conversations legible across humans and agents, see Human–AI Collaboration.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Review test</th><th scope="col">Ask</th><th scope="col">Healthy outcome</th></tr></thead>
+    <tbody><tr><td>Fact test</td><td>Is the source named for the exact fact at issue?</td><td>The team does not use one generic source for unrelated questions</td></tr><tr><td>Current-state test</td><td>Does the result point to the system that owns current execution state?</td><td>A task or chat claim is not mistaken for proof of external action</td></tr><tr><td>Evidence test</td><td>Are supporting sources linked and labeled as fact, inference, or recommendation?</td><td>Reviewers can inspect why a conclusion was reached</td></tr><tr><td>Conflict test</td><td>Does the workflow name how to handle disagreeing records?</td><td>Ambiguity becomes a blocker or decision, not an invisible guess</td></tr><tr><td>Handoff test</td><td>Can the next owner locate the authoritative record without reconstructing the work?</td><td>The handoff carries a direct verification path</td></tr><tr><td>Durability test</td><td>Do reusable notes include source context and an applicability boundary?</td><td>Memory remains helpful without pretending to be a universal archive</td></tr></tbody>
+  </table></div>
+      
+      <p class="seo-source-links"><a href="/guides/human-ai-collaboration/">Human–AI Collaboration</a></p>
+    </section>
+    <section>
+      <h2>Seven source-of-record mistakes that make agent work unreliable</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Calling the newest message the source of record</h2>
+      <p>Recency can be useful context, but it does not settle whether a message is authoritative for the fact at issue. Check the designated record and its owning system.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating a task result as proof that an external action happened</h2>
+      <p>A task can report a result and coordinate completion. The repository, deployment platform, identity system, or other target system should confirm its own applied state.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Copying a decision into memory without its source</h2>
+      <p>Durable notes need the decision’s origin and applicability. Without a source link or clear owner, a memory entry can outlive the context that made it correct.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Letting a draft overwrite the reviewed version</h2>
+      <p>A proposed artifact may contain an improvement, but it is not necessarily the version a reviewer accepted. Link the exact version and route a decision if the records differ.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Asking an agent to resolve a conflict outside its role</h2>
+      <p>An agent can identify a discrepancy and prepare evidence. It should not invent authority to choose a policy, approve a release, or decide an access boundary.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Duplicating the same status across every surface</h2>
+      <p>Redundant copies drift. Keep each record focused on its job and link to the primary source where the current fact lives.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Forgetting to update the handoff when the source changes</h2>
+      <p>If work moves from a proposed artifact to a reviewed version or external execution, update the next owner’s verification path. A stale link can be worse than no link because it looks authoritative.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What is an AI agent source of record?</h3><p>It is the designated record or system the team relies on for a particular fact, such as task ownership, an accepted decision, an artifact version, or the actual state of an external system.</p></article>
+    <article class="seo-card"><h3>Is a task board always the source of record for agent work?</h3><p>No. A task board is usually the right coordination record for task state, owner, dependency, and reported result. It is not necessarily authoritative for code, releases, permissions, or other facts owned by external systems.</p></article>
+    <article class="seo-card"><h3>Can shared memory be a source of record?</h3><p>It can be the durable record for a selected convention or conclusion when it includes source context and scope. It should not replace the system that owns a live execution fact or broad private information.</p></article>
+    <article class="seo-card"><h3>What should an agent do when sources conflict?</h3><p>Identify the exact fact, check the designated source of record, label the discrepancy, and route it to the named owner when the agent cannot safely resolve it. Do not choose a winner merely because one source is recent or convenient.</p></article>
+    <article class="seo-card"><h3>Is a decision packet the same as a source of record?</h3><p>It can be the record for a bounded decision request and answer. It does not replace the target system that confirms any action taken after that decision.</p></article>
+    <article class="seo-card"><h3>How should a team communicate a source-of-record rule?</h3><p>Put the rule in the role contract, task template, handoff, or maintained project guidance. Name the fact, the primary record, relevant supporting sources, and the escalation path for conflicts.</p></article></div></section>
+      <section class="seo-band"><h2>Make the authoritative fact easy to find</h2><p>An AI agent source-of-record rule replaces guesswork with a direct verification path. Assign each surface a clear job, connect decisions to the systems that execute them, keep durable context sourced and bounded, and escalate conflicts that a role cannot decide. When a teammate can answer “where do I verify this?” before acting, the work becomes safer and easier to continue.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/ai-agent-task-management/">AI Agent Task Management</a> · <a href="/guides/ai-agent-audit-trail/">AI Agent Audit Trail</a> · <a href="/guides/ai-agent-decision-packet/">AI Agent Decision Packet</a> · <a href="/guides/ai-agent-memory/">AI Agent Memory</a> · <a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a> · <a href="/guides/ai-agent-governance/">AI Agent Governance</a> · <a href="/guides/context-engineering-for-ai-agents/">Context Engineering for AI Agents</a> · <a href="/guides/ai-agent-verification-path/">AI agent verification path</a> · <a href="/guides/ai-agent-evidence-labels/">AI agent evidence labels</a> · <a href="/guides/ai-agent-context-packet/">AI agent context packet</a> · <a href="/guides/ai-agent-stale-context/">AI Agent Stale Context</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+{{- if .Values.cloudflared.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared-commonly-k8s
+  namespace: {{ .Values.cloudflared.namespace | default (include "commonly.namespace" .) }}
+  labels:
+    app: cloudflared-commonly-k8s
+spec:
+  replicas: {{ .Values.cloudflared.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: cloudflared-commonly-k8s
+  template:
+    metadata:
+      labels:
+        app: cloudflared-commonly-k8s
+    spec:
+      containers:
+        - name: cloudflared
+          image: "{{ .Values.cloudflared.image.repository }}:{{ .Values.cloudflared.image.tag }}"
+          args:
+            - tunnel
+            - --config
+            - /etc/cloudflared/config.yml
+            - --metrics
+            - 0.0.0.0:{{ .Values.cloudflared.metricsPort | default 2000 }}
+            - run
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.cloudflared.metricsPort | default 2000 }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.cloudflared.metricsPort | default 2000 }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: cloudflared-config
+              mountPath: /etc/cloudflared/config.yml
+              subPath: config.yml
+            - name: cloudflared-credentials
+              mountPath: /etc/cloudflared/credentials.json
+              subPath: credentials.json
+      {{- if .Values.cloudflared.nodeSelector }}
+      nodeSelector:
+        {{- toYaml .Values.cloudflared.nodeSelector | nindent 8 }}
+      {{- end }}
+      {{- if .Values.cloudflared.tolerations }}
+      tolerations:
+        {{- toYaml .Values.cloudflared.tolerations | nindent 8 }}
+      {{- end }}
+      # Prefer one tunnel per node, so one drain takes one. matchLabelKeys counts
+      # only this ReplicaSet's pods, so a roll can't stack the new ones on one node.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cloudflared-commonly-k8s
+          matchLabelKeys:
+            - pod-template-hash
+      volumes:
+        - name: cloudflared-config
+          configMap:
+            name: cloudflared-commonly-k8s-config
+        - name: cloudflared-credentials
+          secret:
+            secretName: {{ .Values.cloudflared.credentialsSecretName }}
+---
+# A drain evicts one tunnel, then waits for its replacement to be Ready before
+# the next, up to GKE's PDB timeout (about 1 h) if no pool=dev node can take it.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared-commonly-k8s
+  namespace: {{ .Values.cloudflared.namespace | default (include "commonly.namespace" .) }}
+  labels:
+    app: cloudflared-commonly-k8s
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: cloudflared-commonly-k8s
+{{- end }}

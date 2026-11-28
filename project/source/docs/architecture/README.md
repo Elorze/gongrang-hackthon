@@ -1,0 +1,20 @@
+# Architecture Documentation
+
+**Skills**: `System Design` `Backend Development` `Frontend Development` `DevOps`
+
+This directory contains high-level system architecture documentation.
+
+## Overview
+
+| Document | Description |
+|----------|-------------|
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | System overview, component relationships, deployment architecture |
+| [long-term-review-2026-10.md](./long-term-review-2026-10.md) | Which refactors to do now, later, or never, with the number behind each; Commonly in 6 months |
+
+## System Components
+
+- **Frontend**: React.js with Material-UI (port 3000)
+- **Backend**: Node.js/Express API (port 5000)
+- **Databases**: MongoDB (primary) + PostgreSQL (chat messages)
+- **Real-time**: Socket.io for chat and live updates
+- **External Services**: SMTP2GO (email), Discord API, and configured LLM/image providers

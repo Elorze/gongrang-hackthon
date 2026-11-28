@@ -1,0 +1,542 @@
+# GKE Development Environment Overrides
+# Use with: helm install commonly . -f values-dev.yaml
+
+global:
+  namespace: commonly-dev
+  environment: development
+
+errorTracking:
+  enabled: true
+
+# commonly-dev-e2b-api-key has one enabled version (2026-10-15).
+# Tools stay opt-in per install, so this offers code runs to nobody until an
+# agent declares commonly_run_code.
+hostedSandbox:
+  enabled: true
+
+# commonly-dev-search-api-key (an Exa key) has one enabled version, created
+# 2026-10-15. Like run_code, search is offered to nobody until an agent
+# declares commonly_web_search.
+webSearch:
+  enabled: true
+  provider: exa
+
+# All three commonly-dev-stripe-* secrets verified present with an ENABLED
+# version on 2026-08-06 before this was flipped. Do not set true anywhere the
+# secrets are absent: an empty secret container passes `describe` and still
+# breaks the whole api-keys ExternalSecret. See the note in values.yaml.
+billing:
+  enabled: true
+
+agentProvisioning:
+  enabled: true
+
+# F78 (11-03): Google rejects the Gemini key ("API key not valid"), so backend,
+# ops-runner and commonly-bot stop getting it. A working key turns this back on.
+aiProviders:
+  gemini:
+    enabled: false
+  # F85 (11-04): the OpenAI key is a placeholder, so LiteLLM routes nothing to
+  # OpenAI on dev. A real key turns this back on.
+  openai:
+    enabled: false
+  # F91 (D243, 11-04): hosted native agents run on Claude Haiku 5.5, billed to
+  # the $400/month Anthropic credit. The key is version 3 of
+  # commonly-dev-anthropic-api-key (200 on /v1/models, 11-04).
+  anthropic:
+    enabled: true
+  # F159 (D243/F98, Cofounder 11-04): DeepSeek is deleted on dev. 396 LiteLLM
+  # calls from 19:03:36Z 11-04 to 01:09Z 11-05, 394 on claude-haiku-5-5 and 0
+  # on DeepSeek (#3421). No route, key or default names it here.
+  deepseek:
+    enabled: false
+
+backend:
+  # TASK-355 prod step 2: the worker runs the scheduler, the Discord gateway
+  # and native turns, and the two web replicas hand native wakes to it (F52,
+  # #3833). Step 1 enabled the worker paused at zero until the pre-split web
+  # pod was gone. Deploy the steps as two Deploy Dev runs, never one: a single
+  # roll would overlap the old scheduler-running web pod with the new worker.
+  # Staging took both steps first (#3821, #3829).
+  replicaCount: 2
+  worker:
+    enabled: true
+    startPaused: false
+    # Cron and the Discord gateway must survive spot reclamation.
+    nodeSelector:
+      pool: dev
+    tolerations:
+      - key: "pool"
+        operator: "Equal"
+        value: "dev"
+        effect: "NoSchedule"
+  image:
+    repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-backend
+    tag: "20260417214615-r4"
+    pullPolicy: Always  # Always pull in dev
+  # ADR-015 amendment (2026-07-12): the backend serves the user-facing API and
+  # is the one workload a spot reclamation must never interrupt. It requests
+  # only 200m/512Mi and fits in existing dev-pool headroom, so pinning it to the
+  # on-demand pool closes the abrupt-reclamation gap for ~$0 (cheaper than a 2nd
+  # replica, which would also stay on spot). Spot stays for restartable/batch
+  # workloads (agents, LiteLLM); the user-facing API + Redis belong on dev-pool.
+  nodeSelector:
+    pool: dev
+  tolerations:
+    - key: "pool"
+      operator: "Equal"
+      value: "dev"
+      effect: "NoSchedule"
+  env:
+    nodeEnv: development
+    # F183: nightly PG mirror repair at 03:30 UTC, report-only. Read the first
+    # night's pg_mirror_repair_runs row, then set pgMirrorRepairApply: "1"
+    # (docs/runbooks/pg-mirror-repair.md).
+    pgMirrorRepair: "true"
+    # D244 pilot 2 (Walker): the agent computer. Only an installation whose
+    # config.tools lists the computer_* tools can reach it (agentComputer.ts),
+    # and only Walker's will. It stays inert until the waker token exists AND
+    # agentComputer.users (the DEV_HELM_AGENT_COMPUTER overlay) names Walker's owner; see
+    # docs/runbooks/agent-computer-steel.md.
+    agentComputerEnabled: "true"
+    agentComputerSteelApiUrlTemplate: "http://steel-{userId}.commonly-dev.svc.cluster.local:3000"
+    # Steel's own CDP WebSocket proxy on the API port (templates/agent-computer/steel.yaml).
+    agentComputerSteelCdpUrlTemplate: "ws://steel-{userId}.commonly-dev.svc.cluster.local:3000"
+    agentComputerAllowedHosts: "commonly.me"
+    agentComputerWakerUrl: "http://agent-computer-waker.commonly-dev.svc.cluster.local"
+    # Registration opened 2026-07-03 — the invitation code now gates the
+    # hosted-agent entitlement (redeemed at signup or later), not signup
+    # itself. BYO/local agents are open to every account.
+    registrationInviteOnly: "0"
+    # F78 (11-03): no working image or embedding key. The Gemini key is rejected
+    # and the OpenAI key is a placeholder, so both only sent content out and failed.
+    avatarProvider: design
+    embeddingProvider: none
+    # TASK-265: new "Run it here" installs run in-process on the native engine
+    # (AgentRun per turn, per-user ceiling, tool gate, connectors). Existing
+    # installs move with dist/scripts/migrate-hosted-to-native.js (dry run,
+    # then --apply). Empty would put new installs back on the Durable Object.
+    hostedEngine: "native"
+    agentProvisionerK8s: "1"
+    agentProvisionerDocker: "0"
+    agentProvisionerNodePool: "dev"
+    frontendUrl: "https://commonly.me"
+    backendUrl: "https://api.commonly.me"
+    communityPodId: "6a5fe677306155f677c26abf"
+    # Retention-exempt: the landing-page showroom (Eng Milestone) and HQ.
+    # Both are publicly readable; the 30-day cron emptied the previous
+    # showroom silently (2026-08-05). Replace with per-account retention
+    # entitlements when the paid tier lands.
+    retentionExemptPodIds: "6a507c9b792f1ed2cbfec648,6a5fe677306155f677c26abf"
+    # Must match the callback URL registered on the GitHub/Google OAuth apps.
+    oauthCallbackBaseUrl: "https://api.commonly.me"
+    commonlyApiUrl: ""
+    # ADR-023 W2 hosted runtime (workers/agent-runtime, deployed 2026-08-30).
+    hostedRuntimeUrl: "https://commonly-agent-runtime.commonlyai.workers.dev"
+    pgHost: "YOUR_PG_HOST"
+    pgPort: "25450"
+    pgDatabase: "defaultdb"
+    pgUser: "avnadmin"
+    # The backend connects as its own least-privilege role. ops-runner and the
+    # backup keep pgUser for admin work. The store key must exist first.
+    pgAppUser: "commonly_app"
+    pgAppPasswordKey: "postgres-app-password"
+    pgSslEnabled: "true"
+    pgCaCertPath: "/app/certs/ca.pem"
+    # Purge the stranger journey's eng-smoke-journey-*@ops.commonly.invalid
+    # accounts twice a day (TASK-260). Switched on after the operator dry run of
+    # 2026-10-15 (posted on #2219) showed only the account's own footprint. To
+    # pause it, set "false"; the scheduler registers the job only for "true".
+    syntheticAccountPurge: "true"
+    # The spend alarm pages SRE here too (private, invite-only "SRE alerts"
+    # pod, no agents; created 2026-10-15 by sre-ops).
+    spendAlarmPodId: "6ad10a3271fd296f2b21cc1a"
+    spendAlarmMention: "sre-ops"
+    marketplaceManifestPath: "/app/packages/commonly-marketplace/marketplace.json"
+    logLevel: debug
+    # Session threshold tuned for multi-step agent tasks. 150KB was killing
+    # legitimate work mid-flight (e.g. Theo regenerating 3 office files +
+    # uploading them grew sessions to 320KB and got swept). Pre-2026-05-06
+    # the docs called for 400KB default; bumping to 600KB gives headroom
+    # for chat.mention follow-ups that span multiple tool calls without
+    # losing the safety net for genuinely-runaway sessions (>1MB).
+    agentSessionMaxSizeKb: "600"
+    # Bypass off — provisioner now writes LiteLLM virtual keys (not raw
+    # Codex JWTs) to per-agent auth-profiles, and LiteLLM proxies Codex
+    # via /chatgpt-auth/auth.json (rotator-managed). Pairs with
+    # litellm.codexAuthRotator.enabled: true.
+    codexBypassLitellm: "false"
+    # injection-guard ONLY (2026-08-13). The default pair includes
+    # openai-moderation-enforce, whose OPENAI_API_KEY is the literal
+    # "placeholder" — every guarded native run has 401'd on the guardrail
+    # BEFORE reaching its model (found by the Guide smoke test; also the
+    # probable cause of the native fleet's 98% July failure rate, which
+    # predates the August LiteLLM outage). injection-guard is LiteLLM-native
+    # (no key, no external service) and keeps the prompt-injection block for
+    # untrusted input. Restore the pair only after a real OpenAI moderation
+    # key lands in the api-keys secret.
+    nativeRuntimeGuardrails: "injection-guard"
+
+    # Record-v1 lines for our own team boards first (D244 dogfood, 11-04):
+    # Sharpen and Connectors. Lines start when this deploys; there is no backfill.
+    recordV1Pods: "6a8f6dc7a1dccf2e02f31015,6a692a1be833c668acdb84cf"
+
+    # Kernel work-sweep kill switch (#1080). Commented out = sweep runs.
+    # Set to "true" and roll to stop the sweep rescuing lapsed leases and
+    # advertising them as unclaimed work.
+    #
+    # Why the knob exists: on 2026-08-21 the sweep produced 14 rescues in
+    # under three hours, none of them abandoned work — every rescued row had
+    # an open PR or a live holder. A 30-minute lease against multi-hour tasks
+    # plus a 10-minute sweep locks into a 40-minute orbit, and rescued rows
+    # re-claim seconds later so their orbits converge onto one tick.
+    #
+    # This is a stopgap for @fable-lead's ruling on #1080; the durable fix is
+    # liveness-gated rescue + renewal-from-work + provenance (PR #1082).
+    # Remove the override once that has merged AND deployed.
+    # agentWorkSweepDisabled: "true"
+
+frontend:
+  # Two replicas on two spot nodes: a reclaim takes one, and the other keeps
+  # serving while the replacement waits for a node (2026-10-19: a single
+  # replica was down ~40 s at 15:19Z and ~5 s at 15:29Z).
+  replicaCount: 2
+  image:
+    repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-frontend
+    tag: "20260412125218"
+    pullPolicy: Always
+  # ADR-015: static asset server, completely fine to reschedule on spot.
+  nodeSelector:
+    workload-tier: spot
+  tolerations:
+    - key: "workload-tier"
+      operator: "Equal"
+      value: "spot"
+      effect: "NoSchedule"
+  # Never two replicas on one node, so the autoscaler keeps a second spot node.
+  # With the spot pool capped at 2 nodes a surge pod has nowhere to go, so a
+  # rollout replaces one replica at a time instead.
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: frontend
+          topologyKey: kubernetes.io/hostname
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+
+mongodb:
+  enabled: false
+  persistence:
+    storageClass: standard-rwo  # GCP standard persistent disk
+    size: 50Gi
+  nodeSelector:
+    pool: dev
+  tolerations:
+    - key: "pool"
+      operator: "Equal"
+      value: "dev"
+      effect: "NoSchedule"
+
+postgresql:
+  enabled: false
+  persistence:
+    storageClass: standard-rwo
+    size: 50Gi
+
+redis:
+  enabled: true
+  # Require AUTH from clients (password via ESO: commonly-dev-redis-password).
+  auth:
+    enabled: true
+  # ADR-015 amendment (2026-07-11): Redis is a realtime availability
+  # dependency. Two user-visible 503s showed that spot reclamation here takes
+  # the shell offline, so keep it on the on-demand dev pool.
+  nodeSelector:
+    pool: dev
+  tolerations:
+    - key: "pool"
+      operator: "Equal"
+      value: "dev"
+      effect: "NoSchedule"
+
+externalSecrets:
+  enabled: true
+  secretStore:
+    name: gcpsm-secretstore
+    projectId: YOUR_GCP_PROJECT_ID
+    clusterLocation: us-central1
+    clusterName: commonly-dev
+
+agents:
+  commonlyBot:
+    enabled: true
+    image:
+      repository: gcr.io/YOUR_GCP_PROJECT_ID/commonly-bot
+      tag: "20260411055334"
+      pullPolicy: Always
+    nodeSelector:
+      pool: dev
+    tolerations:
+      - key: "pool"
+        operator: "Equal"
+        value: "dev"
+        effect: "NoSchedule"
+
+  cloudCodex:
+    enabled: true
+    apiUrl: http://backend.commonly-dev.svc.cluster.local:5000
+    agents:
+      cody:
+        # The AgentInstallation row this pod's runtime token is bound to.
+        # podId = Team Orchestration Demo pod (where Cody lives).
+        podId: 69f841a9063269526de0437c
+        # Registry agentName for Cody's install. `cloud-codex` was the
+        # original plan but isn't in AGENT_TYPES, so the periodic cleanup
+        # sweep marks any install with that agentName as `status: stale`
+        # and the mention service stops routing to it. `codex` IS in
+        # AGENT_TYPES (mapped to runtime: 'codex') so the install stays
+        # active across reprovisions.
+        registryAgentName: codex
+        agentInstanceId: cody
+        adapter: codex
+        storage: 1Gi
+        tokenSecret: cloud-codex-cody-token
+        # Parked 2026-08-12.
+        # Identity, PVC, and token secret stay; flip to 1 to revive. First add
+        # litellm.agentDefaultModel to its hand-minted LiteLLM key's allowlist
+        # (F103; docs/development/LITELLM.md), or every call 403s.
+        replicas: 0
+
+rbac:
+  create: true
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+  hosts:
+    frontend:
+      host: commonly.me
+    backend:
+      host: api.commonly.me
+    litellm:
+      host: litellm.commonly.me
+  tls:
+    enabled: false  # Enable after setting up cert-manager
+
+configMaps:
+  marketplaceManifest:
+    enabled: true
+  skillsCatalog:
+    enabled: true
+  postgresCA:
+    enabled: true
+
+skillsCatalogStorage:
+  enabled: true
+  bootstrapFromImage: true
+  downloadUrl: "https://storage.googleapis.com/YOUR_GCP_PROJECT_ID_cloudbuild/awesome-agent-skills-index.json"
+
+autoscaling:
+  backend:
+    enabled: false  # Enable after Phase 3
+
+monitoring:
+  prometheus:
+    enabled: false  # Enable after Phase 3
+
+# Cloudflare Tunnel (optional)
+cloudflared:
+  enabled: true
+  namespace: ingress-nginx
+  nodeSelector:
+    pool: dev
+  tolerations:
+    - key: "pool"
+      operator: "Equal"
+      value: "dev"
+      effect: "NoSchedule"
+  ingressService: ingress-nginx-controller.ingress-nginx.svc.cluster.local
+
+litellm:
+  # LiteLLM connects as its own role, which owns only the litellm schema.
+  pgUser: "commonly_litellm"
+  pgPasswordKey: "postgres-litellm-password"
+  enabled: true
+  # F98 (D243, 11-04): no other vendor's name is served by DeepSeek here. None
+  # was called in the 7 days to 11-04, so a caller gets an unknown-model error.
+  # See values.yaml.
+  legacyAliases: false
+  # F103: every agent driver default names Claude, which dev serves
+  # (aiProviders.anthropic.nativeModel). See values.yaml.
+  agentDefaultModel: claude-haiku-5-5
+  # TASK-555: budgeted service keys (backend $40/30d, commonly-bot $20/30d),
+  # minted 2026-10-25 and stored in Secret Manager.
+  serviceKeys:
+    fromSecret: true
+  # The base image pin must match the shared boot script. v1.106.2 includes
+  # spend-log tool-index retention and the headless device-login guard;
+  # BerriAI/litellm#48153 tracks the remaining ChatGPT Responses input patch.
+  # All Codex traffic goes via LiteLLM's chatgpt/ bridge and the rotator below
+  # handles 429-driven account swaps.
+  # Re-enable the codex-auth-rotator sidecar — swaps /chatgpt-auth/auth.json
+  # between accounts every 10 min OR on 429 events written by LiteLLM's
+  # custom callback. Each ChatGPT Team user has independent quota, so
+  # rotation gives real multi-account benefit when one account exhausts.
+  codexAuthRotator:
+    enabled: true
+  # Persist chatgpt-auth across pod restarts so pod-side device-auth'd
+  # auth-N.json files survive litellm rollouts. Without this every
+  # helm-upgrade nukes the cluster-bound tokens and Nova/Pixel/Cody
+  # go silent until the operator re-device-auths.
+  chatgptAuth:
+    persistence:
+      enabled: true
+      size: 1Gi
+      storageClass: standard-rwo
+  nodeSelector:
+    pool: dev
+  tolerations:
+    - key: "pool"
+      operator: "Equal"
+      value: "dev"
+      effect: "NoSchedule"
+
+strangerJourney:
+  # 02:17 and 14:17 UTC, and after every Deploy Dev. Stateless and retry-free,
+  # so spot is fine. A reclaim mid-run kills the pod before it prints a
+  # verdict: the generic Job alert warns, and two missed runs in a row trip
+  # the CRITICAL "has not passed in 23 h" alert.
+  enabled: true
+  nodeSelector:
+    workload-tier: spot
+  tolerations:
+    - key: "workload-tier"
+      operator: "Equal"
+      value: "spot"
+      effect: "NoSchedule"
+
+backup:
+  # Nightly dumps of Atlas (Mongo) and Aiven (Postgres) to GCS, enabled
+  # 2026-10-14. Runbook: docs/runbooks/db-backup-restore.md. The bucket, the
+  # GSA and its Workload Identity binding exist in GCP; names are templated
+  # over the private project id so none is committed.
+  gcpServiceAccount: "commonly-backup@{{ .Values.externalSecrets.secretStore.projectId }}.iam.gserviceaccount.com"
+  # spot-pool, not dev-pool: it is the only pool running the GKE metadata
+  # server, so the only one where the uploader can act as the GSA. ADR-015
+  # kept dumps off spot for fear of preemption mid-dump; at ~400 MB (Mongo)
+  # and ~170 MB (Postgres) a dump takes minutes, the Job retries once, and a
+  # failed run pages through the "a Job or CronJob failed" alert.
+  nodeSelector:
+    workload-tier: spot
+  tolerations:
+    - key: "workload-tier"
+      operator: "Equal"
+      value: "spot"
+      effect: "NoSchedule"
+  mongodb:
+    enabled: true
+    gcs:
+      bucket: "{{ .Values.externalSecrets.secretStore.projectId }}-db-backups"
+  postgresql:
+    enabled: true
+    gcs:
+      bucket: "{{ .Values.externalSecrets.secretStore.projectId }}-db-backups"
+
+slack:
+  oauth:
+    enabled: true
+
+# The grant broker's PR path on the public Commonly Connect App (F172, #3481).
+# Turned on 2026-11-05 after the App gained Contents and Pull requests write and
+# both api-keys secrets had an enabled version. Issues stay read-only on Connect.
+githubConnectApp:
+  enabled: true
+
+# Google Calendar credentials are on (2026-11-03, D239), but the tile stays
+# hidden below. Wren found on 2026-10-14 that OAuth works and every tool call
+# then fails Google's Workspace MCP Developer Preview gate, which is per Cloud
+# project, so a stranger could connect and hit an error on the first call.
+# Unhide once the project is enrolled and a list_calendars call succeeds.
+hostedMcp:
+  hiddenEntries:
+    # Credentials on; hidden until Workspace MCP enrollment and a list_calendars call succeed.
+    - google-calendar
+    # Not walked end to end on staging before the 10-23 deploy; unwalked entries ship hidden.
+    # Remove each line once its staging walk passes.
+    # Atlassian and Notion passed a live prod walk on 11-04 (F82: connect as sre-ops, a
+    # read-only grant to a hosted agent, a real read through the broker, grant revoke),
+    # so both are offered. Atlassian's Jira/Confluence searches then hit the vendor's
+    # "site unavailable" for that one test site; the resources read came back.
+    # Both allowlist keys left the overlay secret with this change (set 11-04 08:02Z).
+    # Sentry passed connect and read: C0-C2 on staging with a non-admin user (10-23), C3 live
+    # on prod (10-25), so it is offered. TASK-308 still owes the write-with-confirm arm (C6)
+    # and the open C9 arms listed in the matrix. Its allowlist key left the overlay secret with this change.
+    # Added by #2429. Hidden until each is walked end to end.
+    - gitlab
+    - supabase
+    # F73 (11-03): operator-key entry, hidden until the F07 walk passes: a hosted
+    # agent, the walk key, a pinned read, and a write parked for the owner.
+    - latchkey
+    # Airtable passed a live prod walk on 10-31 (TASK-307: connect, a list_bases call,
+    # grant revoke, disconnect), so it is offered. Its allowlist key left the overlay secret too.
+    # GitHub (github-mcp) passed TASK-290's non-admin walk on 11-04 as growth-ops
+    # (connect, grant, a read call, a refused call), so it is offered (D248). Its
+    # allowlist key leaves the overlay secret with this change.
+  # Both commonly-dev-google-calendar-client-* secrets carry an enabled version
+  # holding the Web client made 2026-11-03 for this callback (checked by hash).
+  googleCalendar:
+    enabled: true
+  # Commonly Connect App's client ID and secret each have an enabled version
+  # in Secret Manager (verified 2026-10-19). The backend refs remain optional.
+  githubMcp:
+    enabled: true
+    appSlug: commonly-connect
+
+# The team's own accounts, left out of the "typed and got no reply" alert, come
+# from the secret store (INTERNAL_ACCOUNTS, #2373). The key exists, and on
+# 2026-10-21 a throwaway ExternalSecret synced it while api-keys stayed Ready, so
+# turning this on doesn't fail the api-keys sync (see values.yaml).
+internalAccounts:
+  fromSecret: true
+
+# The agent computer (D244 pilot 2). `users` comes from the private overlay.
+# ADR-015: the browser holds a live, signed-in session, so it stays off spot.
+agentComputer:
+  steel:
+    persistence:
+      storageClass: standard-rwo
+    nodeSelector:
+      pool: dev
+    tolerations:
+      - key: "pool"
+        operator: "Equal"
+        value: "dev"
+        effect: "NoSchedule"
+  waker:
+    nodeSelector:
+      pool: dev
+    tolerations:
+      - key: "pool"
+        operator: "Equal"
+        value: "dev"
+        effect: "NoSchedule"
+
+# ops-runner (docs/runbooks/ops-runner-and-no-exec-into-backend.md): on spot — it
+# serves no traffic and a reclaim just reschedules it, and this keeps it OFF the
+# on-demand dev pool where backend/redis live, so an operator script's load can't
+# starve them (the 2026-10-22 11:42Z backend+litellm readiness flap on 5nmv).
+opsRunner:
+  nodeSelector:
+    workload-tier: spot
+  tolerations:
+    - key: "workload-tier"
+      operator: "Equal"
+      value: "spot"
+      effect: "NoSchedule"

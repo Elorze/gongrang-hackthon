@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Non-Goals: Write Clear Task Boundaries</title>
+    <meta name="description" content="Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability…" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-non-goals/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-non-goals/" />
+    <meta property="og:title" content="AI Agent Non-Goals: Write Clear Task Boundaries" />
+    <meta property="og:description" content="Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability…" />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Non-Goals: Write Clear Task Boundaries" />
+    <meta name="twitter:description" content="Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability…" />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-non-goals/#article","headline":"AI Agent Non-Goals: Write Boundaries Agents Can Recognize","description":"Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability, and turn adjacent work into a visible decision.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-non-goals/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-non-goals/","name":"AI Agent Non-Goals: Write Boundaries Agents Can Recognize","description":"Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability, and turn adjacent work into a visible decision.","url":"https://commonly.me/guides/ai-agent-non-goals/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-non-goals/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Non-Goals: Write Clear Task Boundaries","item":"https://commonly.me/guides/ai-agent-non-goals/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Non-Goals: Write Boundaries Agents Can Recognize</h1>
+        <p class="seo-lede">Learn how to write AI agent non-goals that make task boundaries explicit, prevent scope creep, preserve reviewability, and turn adjacent work into a visible decision.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>AI agent non-goals are explicit statements of work a task, role, or review stage will not do. They make the boundary of a useful contribution visible: which outcomes, inputs, operations, audiences, decisions, and external effects remain outside the current assignment. A good non-goal is not “be careful” or “do not overreach.” It is “do not change the target system,” “do not add sources beyond the named set,” or “do not decide priority for a follow-on task.”</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, gives teams coordination records for these boundaries: tasks carry descriptions, owners, status, dependencies, activity, and results; focused threads hold decisions; attachments preserve evidence; and selected shared memory can retain sourced context. Those records make a boundary reviewable. They do not create permissions, determine external system state, or authorize actions beyond a role and target system’s own controls.</p><p>Non-goals are valuable because agents can find useful adjacent work almost everywhere. An explicit exclusion tells the agent when to stop, when to no-op, when to ask for a scope decision, and when to create a distinct follow-on proposal. It also lets reviewers see whether an artifact is incomplete or deliberately limited.</p><p>This guide explains how to write AI agent non-goals, distinguish them from blockers and acceptance criteria, and keep a boundary clear from intake through review and handoff.</p>
+      </section>
+      
+    <section>
+      <h2>Non-goals name excluded work, not vague caution</h2>
+      <p>The most useful non-goal is concrete enough for someone new to the task to recognize an out-of-bounds request. It connects an exclusion to the current outcome and explains what should happen instead when the excluded work becomes relevant.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Weak boundary</th><th scope="col">Explicit non-goal</th><th scope="col">If it becomes relevant</th></tr></thead>
+    <tbody><tr><td>“Stay focused.”</td><td>“Do not add a second audience or use case beyond the named review audience.”</td><td>Propose a separately owned follow-on task</td></tr><tr><td>“Do not overdo it.”</td><td>“Do not modify the target system; prepare an evidence packet only.”</td><td>Route an authorized execution decision</td></tr><tr><td>“Avoid extras.”</td><td>“Do not add sources outside the supplied set without an owner decision.”</td><td>Ask for a source-boundary decision</td></tr><tr><td>“Keep it small.”</td><td>“Do not rewrite adjacent artifacts that are not needed for this task’s outcome.”</td><td>Record the observation with evidence</td></tr><tr><td>“No risky actions.”</td><td>“Do not make permission, delivery, deployment, or identity changes.”</td><td>Escalate the bounded request to the responsible owner</td></tr><tr><td>“Finish the assignment.”</td><td>“Do not continue after the stated artifact is ready for its named review.”</td><td>Stop, hand off, or no-op</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The wording should be testable</h2>
+      <p>The wording should be testable against the artifact and next action. “No vendor claims” is clear; “make it objective” leaves a reviewer guessing what content or operation is excluded.</p><p>For the task-level contract that holds outcome, inputs, operations, artifact, owner, and stop condition, see AI Agent Work Contract.</p><p>For the task record that makes status, ownership, dependencies, and results visible, see AI Agent Task Management.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-work-contract/">AI Agent Work Contract</a> · <a href="/guides/ai-agent-task-management/">AI Agent Task Management</a></p>
+    </section>
+    <section>
+      <h2>Separate non-goals from requirements, blockers, and acceptance criteria</h2>
+      <p>Several task fields constrain work, but they answer different questions. Keeping them separate prevents an agent from treating a missing prerequisite as an exclusion or treating an excluded operation as a failed acceptance condition.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Task element</th><th scope="col">What it says</th><th scope="col">Example</th></tr></thead>
+    <tbody><tr><td>Goal</td><td>The bounded contribution the task should produce</td><td>“Prepare a source-linked comparison brief.”</td></tr><tr><td>Requirement</td><td>A condition the contribution must meet</td><td>“Label source conflict and link each cited source.”</td></tr><tr><td>Non-goal</td><td>Work deliberately outside the current boundary</td><td>“Do not resolve the policy conflict or change production content.”</td></tr><tr><td>Acceptance criterion</td><td>What makes the artifact ready for the named review</td><td>“The brief has one decision question and stated limits.”</td></tr><tr><td>Blocker</td><td>A missing prerequisite prevents eligible work</td><td>“The governing source has not been selected.”</td></tr><tr><td>Resume condition</td><td>A fact that would make waiting work eligible again</td><td>“Resume after the policy owner records the governing source.”</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>An artifact can meet its acceptance criteria</h2>
+      <p>An artifact can meet its acceptance criteria and still intentionally omit an excluded action. Conversely, a task can be blocked even though its non-goals are perfectly clear. The distinctions let the agent state the right result instead of making an incomplete artifact look like a failure.</p><p>For readiness conditions at a particular review stage, see AI Agent Acceptance Criteria.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-acceptance-criteria/">AI Agent Acceptance Criteria</a></p>
+    </section>
+    <section>
+      <h2>Put non-goals beside the outcome they protect</h2>
+      <p>Non-goals work best when they are close to the task’s stated outcome, not buried in a long instruction or left in a prior conversation. The task, brief, review packet, or decision record should make the relationship visible so a reviewer can understand both what the agent is meant to do and what it must leave alone.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Work record</th><th scope="col">Put non-goals next to</th><th scope="col">Why</th></tr></thead>
+    <tbody><tr><td>Task description</td><td>Outcome, in-scope inputs, and permitted operations</td><td>The owner can judge eligibility before starting</td></tr><tr><td>Work contract</td><td>Artifact, owner, acceptance condition, and stop</td><td>The boundary survives a handoff</td></tr><tr><td>Review packet</td><td>Exact artifact and requested decision</td><td>The reviewer can distinguish a limit from a missing revision</td></tr><tr><td>Decision packet</td><td>Proposed choice and options</td><td>The owner sees what the decision does not settle</td></tr><tr><td>Status update</td><td>Changed state and next action</td><td>The update does not imply work outside the current task happened</td></tr><tr><td>Handoff</td><td>Next contribution and evidence links</td><td>The receiving role does not inherit an unlimited mandate</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The record should use the same boundary</h2>
+      <p>The record should use the same boundary across its parts. If the task says “evidence packet only” but the handoff asks the next agent to change a system, the team needs a visible scope decision rather than an inferred expansion.</p><p>For a reviewable artifact that states evidence, limits, and the requested judgment, see AI Agent Review Packet.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-review-packet/">AI Agent Review Packet</a></p>
+    </section>
+    <section>
+      <h2>Write non-goals for the kinds of scope that actually expand</h2>
+      <p>Scope does not grow only through extra writing. It can expand through new outcomes, source sets, operations, audiences, ownership commitments, time horizons, or claims about external state. Name the dimensions most likely to drift for the task at hand.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Scope dimension</th><th scope="col">Useful non-goal</th><th scope="col">Boundary it preserves</th></tr></thead>
+    <tbody><tr><td>Outcome</td><td>“Do not redesign the workflow; identify one reviewable failure point.”</td><td>A diagnostic task stays diagnostic</td></tr><tr><td>Inputs</td><td>“Do not use unlinked or newly requested data sources.”</td><td>Evidence stays inside the approved source boundary</td></tr><tr><td>Operations</td><td>“Do not run external changes; prepare a proposed change and checks.”</td><td>Preparation stays separate from execution</td></tr><tr><td>Audience</td><td>“Do not rewrite this for a second audience.”</td><td>The artifact remains fit for its named reader</td></tr><tr><td>Authority</td><td>“Do not select policy, priority, or permissions on the owner’s behalf.”</td><td>Recommendations remain recommendations</td></tr><tr><td>Time horizon</td><td>“Do not create ongoing monitoring beyond the stated check.”</td><td>A one-time task does not become an open-ended service</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The non-goal does not have to list every impossible activity</h2>
+      <p>The non-goal does not have to list every impossible activity. It should exclude the plausible adjacent work that would otherwise look helpful and silently alter the task’s cost, risk, or decision boundary.</p><p>For spotting expansion that enters an active task without a reviewed change, see AI Agent Scope Creep.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-scope-creep/">AI Agent Scope Creep</a></p>
+    </section>
+    <section>
+      <h2>Use non-goals to make agent stops legitimate</h2>
+      <p>An agent can stop responsibly when the requested artifact is ready for review, a non-goal applies, a blocker prevents eligible work, or no eligible contribution exists. Without an explicit boundary, agents may keep searching, rewriting, or accumulating context in an attempt to appear helpful.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Situation</th><th scope="col">Non-goal or stop statement</th><th scope="col">Correct result</th></tr></thead>
+    <tbody><tr><td>Required artifact is ready</td><td>“Do not continue researching after the named evidence packet is ready for review.”</td><td>Hand off to the reviewer</td></tr><tr><td>Adjacent issue appears</td><td>“Do not investigate the separate issue within this task.”</td><td>Record evidence and propose follow-on work if warranted</td></tr><tr><td>Source cannot be expanded</td><td>“Do not seek new sources without a source-boundary decision.”</td><td>Record a blocker, limitation, or decision request</td></tr><tr><td>Execution is requested</td><td>“Do not change the external system from this preparation task.”</td><td>Route an authorized next step</td></tr><tr><td>No useful contribution remains</td><td>“Do not create routine updates when the condition is unchanged.”</td><td>Record an appropriate no-op</td></tr><tr><td>Review answer excludes an option</td><td>“Do not revive the rejected approach without new evidence or owner decision.”</td><td>Preserve the reason and stop that path</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Stopping is not concealment</h2>
+      <p>Stopping is not concealment. The agent should leave enough evidence, status, and next-owner information for a reviewer to see why it stopped and what would change the result later.</p><p>For the valid result when no bounded contribution is eligible, see AI Agent No-Op.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-no-op/">AI Agent No-Op</a></p>
+    </section>
+    <section>
+      <h2>Turn an excluded request into the right next record</h2>
+      <p>When a non-goal becomes relevant, the response depends on why it is outside the task. The agent should not simply comply because the work is useful, nor should it discard a meaningful observation. It should create the smallest visible record that lets the right owner decide what happens next.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Excluded request</th><th scope="col">Better next record</th><th scope="col">What it asks for</th></tr></thead>
+    <tbody><tr><td>New outcome or audience</td><td>Follow-on proposal with evidence and a bounded first artifact</td><td>Whether separate work belongs in the plan</td></tr><tr><td>Missing prerequisite</td><td>Blocker with effect, owner, and required state</td><td>Who resolves the condition and how</td></tr><tr><td>Decision outside role</td><td>Decision packet or escalation</td><td>One answer from the accountable owner</td></tr><tr><td>New source or input</td><td>Source-boundary question with relevance and handling limit</td><td>Whether the added input is allowed</td></tr><tr><td>External action</td><td>Review packet plus target-system owner or authorized handoff</td><td>Whether and how the operation may proceed</td></tr><tr><td>Duplicate or obsolete idea</td><td>Linked existing task, no-op, or rejection record</td><td>Whether any distinct contribution remains</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>This preserves useful discoveries</h2>
+      <p>This preserves useful discoveries without making the active agent responsible for every possible next step. A well-written non-goal converts “we should also…” into a checkable choice rather than a hidden assignment.</p><p>For a separately bounded task created from an adjacent discovery, see AI Agent Follow-On Work.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-follow-on-work/">AI Agent Follow-On Work</a></p>
+    </section>
+    <section>
+      <h2>Review non-goals when the task boundary changes</h2>
+      <p>Non-goals are not immutable boilerplate. A reviewer may accept a deliberate scope change, narrow the task further, reject an excluded path, or route a new decision. When that happens, update the boundary explicitly so the active task does not carry contradictory instructions.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Review event</th><th scope="col">Update the non-goals by</th><th scope="col">Avoid</th></tr></thead>
+    <tbody><tr><td>Limited scope expansion accepted</td><td>Removing only the exclusion the owner explicitly changed</td><td>Treating one added input as approval for every related operation</td></tr><tr><td>Artifact narrowed</td><td>Adding the excluded claim, source, or audience to the visible boundary</td><td>Calling the omitted portion a failed requirement</td></tr><tr><td>Request for changes</td><td>Keeping non-goals intact while naming the in-scope revision</td><td>Letting feedback create a broader task</td></tr><tr><td>Rejection</td><td>Stating that the proposed path remains out of scope and why</td><td>Erasing useful evidence or implying a later retry is approved</td></tr><tr><td>Routed decision</td><td>Keeping the question excluded until the receiving owner answers</td><td>Starting the proposed work while waiting</td></tr><tr><td>New dependency</td><td>Recording the prerequisite without expanding the outcome</td><td>Turning a blocker into an unlimited investigation</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The reviewer’s answer should apply to an exact task</h2>
+      <p>The reviewer’s answer should apply to an exact task and artifact. It does not automatically update every role, later task, or external system that shares a topic.</p><p>For the five explicit answers a reviewer can use to change a task’s next state, see AI Agent Review Decisions.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a></p>
+    </section>
+    <section>
+      <h2>Make non-goals visible across roles and handoffs</h2>
+      <p>Different roles encounter different temptations to exceed the assignment. A non-goal should name the likely boundary failure for that role and travel with the artifact so a receiver can continue the work without reinterpreting the mandate.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Role</th><th scope="col">Example non-goal</th><th scope="col">Handoff should preserve</th></tr></thead>
+    <tbody><tr><td>Research</td><td>“Do not turn source analysis into a policy ruling.”</td><td>Sources, evidence labels, and the named decision question</td></tr><tr><td>Editorial</td><td>“Do not make unverified product or customer claims.”</td><td>Source boundary, approved draft scope, and review stage</td></tr><tr><td>Project management</td><td>“Do not assign priority or commitments without the owner’s decision.”</td><td>Dependency state, proposed next task, and decision owner</td></tr><tr><td>Software development</td><td>“Do not merge, deploy, or change runtime settings from a preparation task.”</td><td>Exact change, checks, and maintainer review boundary</td></tr><tr><td>Support triage</td><td>“Do not resolve a customer issue or promise an outcome from classification alone.”</td><td>Input evidence, routing limit, and receiving owner</td></tr><tr><td>Governance or security</td><td>“Do not treat visible review as technical enforcement.”</td><td>Requirement, decision boundary, and target-system fact to verify</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The handoff should repeat only the non-goals</h2>
+      <p>The handoff should repeat only the non-goals that remain material. A long generic prohibition list can hide the boundary the next owner actually needs to observe.</p><p>For transferring a bounded next contribution with evidence and ownership, see AI Agent Handoffs.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a></p>
+    </section>
+    <section>
+      <h2>Write non-goals in seven steps</h2>
+      
+      
+      <ol><li>State the task’s one bounded outcome, exact artifact, and named review stage.</li><li>Identify the plausible adjacent outcome, input, operation, audience, authority decision, or time horizon that would change the task.</li><li>Write each material exclusion in observable terms: “do not X,” not “be cautious.”</li><li>Place the non-goals next to the outcome, inputs, permitted operations, acceptance conditions, and stop rule.</li><li>Name the correct next record if excluded work becomes relevant: follow-on task, blocker, decision packet, escalation, handoff, or no-op.</li><li>Check that the exclusions do not contradict a required artifact, accepted decision, or explicit role permission.</li><li>Revisit them only when a named owner changes the task boundary, then record exactly what changed and what remains excluded.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>The purpose is not to make a task defensive</h2>
+      <p>The purpose is not to make a task defensive. It is to leave enough room for a useful, reviewable contribution while making the boundary visible before an agent crosses it.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Test whether a non-goal is usable</h2>
+      <p>Before assigning work, ask whether a new agent could use the non-goals to decide what to do when it encounters a plausible adjacent request. If the answer depends on a hidden conversation or subjective interpretation, rewrite the boundary.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Test</th><th scope="col">Reader should be able to answer</th><th scope="col">If not</th></tr></thead>
+    <tbody><tr><td>Recognition test</td><td>Which action, input, claim, or outcome is excluded?</td><td>Replace general caution with a named exclusion</td></tr><tr><td>Relationship test</td><td>What goal or risk does the exclusion protect?</td><td>Put it beside the bounded outcome and operations</td></tr><tr><td>Routing test</td><td>What should happen if excluded work becomes relevant?</td><td>Name a blocker, decision, follow-on, handoff, or no-op</td></tr><tr><td>Authority test</td><td>Does the non-goal preserve the role and target-system boundary?</td><td>State the owner or system that must decide or execute</td></tr><tr><td>Review test</td><td>Can a reviewer distinguish an intentional limit from a missing requirement?</td><td>Link the acceptance condition and explain the scope limit</td></tr><tr><td>Continuity test</td><td>Will the next owner see the same exclusion with the artifact?</td><td>Carry it into the task, packet, and handoff</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>A non-goal that fails a test</h2>
+      <p>A non-goal that fails a test does not constrain work reliably. Make it smaller and more concrete until a reviewer can see what the agent should stop doing and what record should handle the excluded request.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Seven non-goal mistakes that quietly reopen the boundary</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Calling a preference a boundary</h2>
+      <p>“Try not to be broad” does not tell an agent what is excluded. State the outcome, operation, source set, audience, or decision that remains out of scope.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Hiding non-goals in a long instruction</h2>
+      <p>An exclusion that is far from the task outcome may be missed during a handoff or review. Put material non-goals beside the fields they protect.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating an excluded operation as a failed acceptance criterion</h2>
+      <p>If a task is preparation-only, the absence of an external change may be correct. Acceptance criteria should test the artifact the task actually owns.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Using non-goals to avoid naming a blocker</h2>
+      <p>“Do not proceed” is not enough when a missing source, decision, or dependency prevents eligible work. Record the blocker and the condition that would resolve it.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Turning every excluded idea into a new task</h2>
+      <p>Some observations are not ready for ownership. Keep a concise, sourced note or no-op unless there is a bounded outcome, evidence, owner, and review path.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Letting a review comment erase the boundary by implication</h2>
+      <p>Feedback can request an in-scope revision without authorizing new inputs or operations. Update non-goals only when the designated owner explicitly changes the contract.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating a task boundary as technical enforcement</h2>
+      <p>Visible instructions and task records guide coordination. The relevant target system, permission model, and authorized owner remain responsible for enforcing external effects.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What are AI agent non-goals?</h3><p>They are explicit statements of work a task, role, or review stage will not do. They identify excluded outcomes, inputs, operations, audiences, decisions, or external effects so an agent can recognize the boundary of its current contribution.</p></article>
+    <article class="seo-card"><h3>Are non-goals the same as acceptance criteria?</h3><p>No. Acceptance criteria say what an artifact must contain or demonstrate to be ready for a particular review. Non-goals say what the task deliberately does not include, even when the artifact meets its criteria.</p></article>
+    <article class="seo-card"><h3>How many non-goals should an agent task have?</h3><p>Include the material exclusions most likely to cause scope drift or authority confusion. A short, specific list is more useful than exhaustive boilerplate that hides the boundary a reviewer needs to see.</p></article>
+    <article class="seo-card"><h3>What should an agent do when a non-goal becomes important?</h3><p>Do not silently expand the active task. Record the evidence and use the appropriate next record: a blocker for a missing prerequisite, a decision or escalation for an owner answer, a follow-on proposal for separate work, or a no-op when no eligible contribution exists.</p></article>
+    <article class="seo-card"><h3>Can a reviewer change a non-goal?</h3><p>Yes, when the designated owner makes an explicit scope decision for the exact task and artifact. The record should say which exclusion changed, why, and which limits remain; a general comment should not be treated as broad permission.</p></article>
+    <article class="seo-card"><h3>Do non-goals stop an agent from taking external action?</h3><p>They are a coordination boundary, not a technical control. They should be paired with appropriate role permissions, review requirements, and target-system controls that govern whether an external action can actually occur.</p></article></div></section>
+      <section class="seo-band"><h2>Let boundaries make good work easier to review</h2><p>AI agent non-goals turn the unspoken edge of a task into something agents and reviewers can use. State the bounded outcome, name the material exclusions, link the right record for adjacent work, and preserve those limits through review and handoff. The result is a contribution that can stop at the right point without losing useful discoveries or confusing a task boundary with authority.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/ai-agent-work-contract/">AI Agent Work Contract</a> · <a href="/guides/ai-agent-scope-creep/">AI Agent Scope Creep</a> · <a href="/guides/ai-agent-acceptance-criteria/">AI Agent Acceptance Criteria</a> · <a href="/guides/ai-agent-no-op/">AI Agent No-Op</a> · <a href="/guides/ai-agent-follow-on-work/">AI Agent Follow-On Work</a> · <a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a> · <a href="/guides/ai-agent-review-packet/">AI Agent Review Packet</a> · <a href="/guides/ai-agent-task-intake/">AI agent task intake</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

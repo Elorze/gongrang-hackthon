@@ -1,0 +1,89 @@
+/* 共壤: the existing approved sprout/wordmark and captured mycelium material.
+   This is a token/material adaptation of the native community, not a new shell.
+   Brand reaches auth, feature pages and their inline dialogs; provider logos,
+   semantic warning/error colors, member content and route contracts stay intact. */
+:root .v2-root.v2-root {
+  --v2-bg: light-dark(#f6faf6, #1a2924);
+  --v2-page-bg: light-dark(#edf2ec, #10241e);
+  --v2-bg-subtle: light-dark(#eff5ef, #20312a);
+  --v2-surface: var(--v2-bg);
+  --v2-surface-tint: light-dark(#e2ede4, #293d32);
+  --v2-surface-hover: light-dark(#d7e7db, #324939);
+  --v2-shell-bg: var(--v2-page-bg);
+  --v2-border: light-dark(#afbfb2, #52675a);
+  --v2-border-soft: light-dark(#d1ddd2, #384c40);
+  --v2-border-strong: light-dark(#657c6c, #81998a);
+  --v2-text-primary: light-dark(#172b21, #e6efe8);
+  --v2-message-text: light-dark(#223d2f, #e0eae2);
+  --v2-text-secondary: light-dark(#344e40, #c2d5c6);
+  --v2-text-muted: light-dark(#4e6556, #acbfaf);
+  --v2-text-tertiary: var(--v2-text-muted);
+  --v2-text-placeholder: var(--v2-text-muted);
+  --v2-rail-icon: light-dark(#586f60, #a1b8a8);
+  --v2-control-outline: var(--v2-text-muted);
+  --v2-accent: light-dark(#216044, #96dab0);
+  --v2-accent-text: var(--v2-accent);
+  --v2-accent-strong: light-dark(#17482f, #b6eccb);
+  --v2-accent-deep: light-dark(#17482f, #b6eccb);
+  --v2-accent-soft: light-dark(#dfede2, #2a4534);
+  --v2-accent-fill: #256343;
+  --v2-accent-fill-hover: #17482f;
+  --v2-focus-ring: 0 0 0 3px light-dark(#21604440, #96dab050);
+  --v2-row-active: var(--v2-surface-tint);
+  --v2-row-active-text: var(--v2-text-primary);
+  --v2-row-active-mute: var(--v2-text-secondary);
+  --v2-row-active-mark: var(--v2-accent);
+  --v2-ink: light-dark(#172b21, #e6efe8);
+  --v2-ink-hover: light-dark(#294d37, #c2d5c6);
+  --v2-on-ink: light-dark(#ffffff, #172b21);
+  --v2-content-radius: 14px;
+  --v2-font: system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --v2-font-display: var(--v2-font);
+  --v2-fs-body: .9375rem;
+  --v2-lh-body: 1.5rem;
+}
+body.modern-ui.v2-canvas { background: light-dark(#edf2ec, #10241e); }
+.v2-root .v2-login {
+  background: var(--v2-page-bg) url('./assets/journey-mycelium-frost.webp') center / cover;
+}
+.v2-root .v2-login__card {
+  background: var(--v2-surface);
+  border-color: var(--v2-border);
+  border-radius: 1rem;
+}
+.v2-authenticated-shell { height: 100dvh; }
+.v2-workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding-inline: 1rem;
+  min-block-size: 2rem;
+  background: var(--v2-surface);
+  color: var(--v2-text-primary);
+  border-block-end: 1px solid var(--v2-border-soft);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.v2-workspace-tools__note { color: var(--v2-text-secondary); }
+.v2-root button.v2-background-control {
+  min-block-size: 2rem;
+  min-inline-size: 4.5rem;
+  padding: .25rem .5rem;
+  border: 0;
+  border-radius: .375rem;
+  background: transparent;
+  color: var(--v2-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.v2-root button.v2-background-control:hover { background: var(--v2-surface-tint); }
+.v2-root button.v2-background-control:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.v2-root button.v2-background-control:active { background: var(--v2-surface-hover); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .v2-root .v2-login { background: var(--v2-page-bg); }
+}
+@media (pointer: coarse) {
+  .v2-root button.v2-background-control { min-block-size: 2.75rem; }
+}

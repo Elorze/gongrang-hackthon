@@ -1,0 +1,44 @@
+✔ 人物与关系的身份、顺序及全部非文案字段保持不变 (14.106806ms)
+✔ 320份档案逐项具有可读案例、三段经历、两份可直接阅读的资源 (77.549651ms)
+✔ 去掉人物编号后，全部简介、长档案、经历和资源仍唯一 (5.560309ms)
+✔ 每一条经历与资源正文去编号后仍不重复，且与既有主题及真实邻接关系相符 (12.958635ms)
+✔ 378条关系都有两端人物、角色、材料与具体协作说明 (5.816943ms)
+✖ 原有预览脚本、图形、页面和样式逐字节不变 (3.859401ms)
+✔ copied PG configuration starts every connection read-only and never disables it (7.555678ms)
+✔ host is exact and forwarded headers cannot authorize or rewrite a request (92.581579ms)
+✔ mutations and OAuth callbacks never reach the real injected downstream handler (139.800326ms)
+✔ invalid targets fail closed and HEAD reaches the same read-only GET path (13.469187ms)
+✔ PUBLIC_ORIGIN must be an explicit canonical http(s) origin (0.892123ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 10
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 643.429215
+
+✖ failing tests:
+
+test at test/public-atlas-profiles.test.mjs:93:1
+✖ 原有预览脚本、图形、页面和样式逐字节不变 (3.859401ms)
+  AssertionError [ERR_ASSERTION]: deploy/public-member/preview-ripple/quartz-atlas-main.js
+  + actual - expected
+  
+  + '8aa3f627fb9e40053015f92580403208442f688b55bc77e0f73a2ea45bbe397a'
+  - '0b3e19f42e47c2d3ced28dc2fe7d79f57834e6af79bad80d521abc59b1988d83'
+  
+      at TestContext.<anonymous> (file:///Users/wcici/Projects/gongrang-cloud-deploy/project/test/public-atlas-profiles.test.mjs:96:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '8aa3f627fb9e40053015f92580403208442f688b55bc77e0f73a2ea45bbe397a',
+    expected: '0b3e19f42e47c2d3ced28dc2fe7d79f57834e6af79bad80d521abc59b1988d83',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

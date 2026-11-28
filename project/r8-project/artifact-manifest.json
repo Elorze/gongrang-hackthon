@@ -1,0 +1,1471 @@
+{
+  "schema": 1,
+  "purpose": "session-scoped-private-nt-preparation-funds-hard-disabled",
+  "uiSource": {
+    "path": "deploy/public-member/preview-ripple/current-preview.mjs",
+    "sha256": "cefb025e0cea64e7bd9d5070f09cb60334b65c9510db3b4f8e20c1f9bc93567b"
+  },
+  "nodeVerified": "24.14.0",
+  "tests": {
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "usesRealProductionPG": false
+  },
+  "originalProjectSourceHashesUnchanged": true,
+  "originalAssetUniqueResolvedCount": 81,
+  "modifications": {
+    "deploy/public-member/preview-ripple/guest-recovery.mjs": "Replace two absolute developer imports with relative imports in copy only",
+    "deploy/public-member/original-room.mjs": "Narrow server-session market bridge, fixed Semi issuer and existing native human membership; preparation link",
+    "commonly/backend/package.json": "Minimal exact pg8.13.3/dotenv16.4.7 dependency closure",
+    "commonly/backend/dist/config/db-pg.js": "Always read-only shared reader connections; no global ALTER",
+    "semi-login/package.json": "Only jose6.2.17 import dependency; no login entry/scripts",
+    "semi-login/package-lock.json": "Prune original lockfile to jose only",
+    "deploy/public-member/preview-ripple/cloud-ui.mjs": "Load viewport reader material and nonwhite direct shell.",
+    "deploy/public-member/preview-ripple/cloud-staging.mjs": "Clear all inherited writer gates before opening tenant.",
+    "deploy/public-member/preview-ripple/staging-policy.mjs": "GET/HEAD-only, exact host, callback block, invalid target rejection",
+    "deploy/public-member/preview-ripple/quartz-atlas-main.js": "Remove overview text and camera controls; default 3D with native gestures; graph data invariant.",
+    "deploy/public-member/preview-ripple/room-navigation.js": "Retain original opening canvas until real section+CSS ready, and reuse it as moving reader background.",
+    "deploy/public-member/preview-ripple/room-view.js": "Reject complete-document fragment responses without navigating; wait for real CSS and section.",
+    "deploy/public-member/preview-ripple/room-page.mjs": "Parent-reviewed recent source rows for signed lazy board; guest unchanged",
+    "deploy/public-member/preview-ripple/cloud-production.mjs": "Opt-in exact nt preparation paths; existing task/auth unchanged",
+    "semi-login/provider.mjs": "Configurable exact HTTPS callback, not activated on this HTTP deployment.",
+    "deploy/public-member/preview-ripple/public-atlas-detail.json": "All 320 fictional profiles and 378 existing relationships enriched and independently audited.",
+    "deploy/public-member/tenant/store.mjs": "Only gate-authorized bounded native transaction writers",
+    "deploy/public-member/tenant/native-task-writes.mjs": "Explicit transactions for ordinary messages and native tasks",
+    "deploy/public-member/preview-ripple/production-policy.mjs": "Exact bounded preparation POSTs with existing Host/Origin gates; funds opt-in forbidden",
+    "deploy/public-member/nt": "Read-only pinned official NT preflight, private SQLite proposal drafts and server-rendered forms; no financial execution",
+    "deploy/public-member/workspace-ui.mjs": "Only task-create direct labels and target select receive bounded logical inline size; retain native appearance, option text and typography",
+    "deploy/public-member/nt/market.mjs": "Previously native-verified exact Semi CSP form-action origins, matches current nginx hotfix",
+    "test/nt-http.test.mjs": "Previously verified regression assertion for NT CSP destinations"
+  },
+  "files": [
+    {
+      "path": "STAGING.md",
+      "bytes": 4057,
+      "sha256": "8fd30cb15a6fecc486b29b130a58deb8f58cf22147a41eff8469ffd7fe8597d8",
+      "generated": true
+    },
+    {
+      "path": "commonly/backend/dist/config/db-pg.js",
+      "bytes": 10239,
+      "sha256": "21c19b74000c8d1242b6f4ca18593c4dd9251c003c31c8c224bc8472f46d7c0d",
+      "sourceSha256": "a925f50028149d83dec87c9be613b82b35d6fd04c3f548cb894b4704d36ffd61",
+      "modified": true
+    },
+    {
+      "path": "commonly/backend/dist/models/pg/Message.js",
+      "bytes": 35496,
+      "sha256": "b171447ffe1979a9de18b845b62a383a7d4b93b0b1516e2d71820fc1aa18e7e4",
+      "sourceSha256": "b171447ffe1979a9de18b845b62a383a7d4b93b0b1516e2d71820fc1aa18e7e4",
+      "modified": false
+    },
+    {
+      "path": "commonly/backend/dist/services/pgMessageId.js",
+      "bytes": 752,
+      "sha256": "ef224e757c52d880d906d1f34917d53816459ee66473ade105c277e3b9cdb978",
+      "sourceSha256": "ef224e757c52d880d906d1f34917d53816459ee66473ade105c277e3b9cdb978",
+      "modified": false
+    },
+    {
+      "path": "commonly/backend/package-lock.json",
+      "generated": true,
+      "sha256": "428b9a1720780a2752362dcb0e653cac4f647ad80d5b845c1aefa25a37795e13",
+      "bytes": 5700
+    },
+    {
+      "path": "commonly/backend/package.json",
+      "bytes": 153,
+      "sha256": "6205a2519cefa7c10aac897d91928256ca7691714a4b9c5277a843d3373623da",
+      "sourceSha256": "f98da452e945da0f521eb0fa8250a5a779fbc819a01f58f15b1348ce4626f662",
+      "modified": true
+    },
+    {
+      "path": "commonly/frontend/src/v2/assets/journey-mycelium-frost.webp",
+      "bytes": 4024,
+      "sha256": "44280f299907276bb1ceb20c87e30c9d1409966cd1046f4beaaebb80ed49a587",
+      "sourceSha256": "44280f299907276bb1ceb20c87e30c9d1409966cd1046f4beaaebb80ed49a587",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/agent-integration/seat.mjs",
+      "bytes": 636,
+      "sha256": "1b3cdd07b19b0f3fcbad9edf02cb76f475d72daf55b1df7bfba10dc4123c84f9",
+      "sourceSha256": "1b3cdd07b19b0f3fcbad9edf02cb76f475d72daf55b1df7bfba10dc4123c84f9",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/fiber-glass.webp",
+      "bytes": 55926,
+      "sha256": "271e9373cd2dd7672e86767ed9d9dceba850d290db1fb0a5c71e9073d92d28eb",
+      "sourceSha256": "271e9373cd2dd7672e86767ed9d9dceba850d290db1fb0a5c71e9073d92d28eb",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/filament-shaders.js",
+      "bytes": 4396,
+      "sha256": "d4c6a73a3e848ec638b7a251e3fcf06b2b4dab07df564761adfac30ea94761ee",
+      "sourceSha256": "d4c6a73a3e848ec638b7a251e3fcf06b2b4dab07df564761adfac30ea94761ee",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/glass-post.js",
+      "bytes": 6744,
+      "sha256": "a50ab6bfa064e42e94f80b583ed4a2dc991d4ad498ffafe0c4e9fbe8bcf668d0",
+      "sourceSha256": "a50ab6bfa064e42e94f80b583ed4a2dc991d4ad498ffafe0c4e9fbe8bcf668d0",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/main.js",
+      "bytes": 22171,
+      "sha256": "bf4e2dfbf1ac75834c1c9b4cc143e6a63b5e5cb9e94c0b03c0f34d6139bf1af1",
+      "sourceSha256": "bf4e2dfbf1ac75834c1c9b4cc143e6a63b5e5cb9e94c0b03c0f34d6139bf1af1",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/mycelium-core.js",
+      "bytes": 4875,
+      "sha256": "b66cb62d618478bdbeaf74341b0270c142ed87c51e72e504e475960e2e8798d1",
+      "sourceSha256": "b66cb62d618478bdbeaf74341b0270c142ed87c51e72e504e475960e2e8798d1",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/opening-worker.bundle.js",
+      "bytes": 79810,
+      "sha256": "de42c70d9c556a8bed75a6511097d357e089f660fc64224cb24597cd009e2311",
+      "sourceSha256": "de42c70d9c556a8bed75a6511097d357e089f660fc64224cb24597cd009e2311",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/opening.bundle.js",
+      "bytes": 81857,
+      "sha256": "ea3d09881dbaa63986c7a40c50858531ce4bbd7e16eb1c30a07544c1844fa78a",
+      "sourceSha256": "ea3d09881dbaa63986c7a40c50858531ce4bbd7e16eb1c30a07544c1844fa78a",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-tall-core.webp",
+      "bytes": 70912,
+      "sha256": "82f79f255d1c6f991eb9f925773c8e16f0af81128bf08ad55dcbe2fb4e1d011f",
+      "sourceSha256": "82f79f255d1c6f991eb9f925773c8e16f0af81128bf08ad55dcbe2fb4e1d011f",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-tall-graph.webp",
+      "bytes": 125504,
+      "sha256": "fac9fbb07e8d9f175848eeb621e827c797d33399acba219333e52c7b3b743c9c",
+      "sourceSha256": "fac9fbb07e8d9f175848eeb621e827c797d33399acba219333e52c7b3b743c9c",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-tall-wood.webp",
+      "bytes": 27232,
+      "sha256": "1c38076ae34ae1b07d13cf738509beb3d3f3f38809cc6799627fca60a8a80203",
+      "sourceSha256": "1c38076ae34ae1b07d13cf738509beb3d3f3f38809cc6799627fca60a8a80203",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-wide-core.webp",
+      "bytes": 179210,
+      "sha256": "4281f1cdecc36f6291b41799eba749d02117c1a24f3c5389e8a5827c4296cad1",
+      "sourceSha256": "4281f1cdecc36f6291b41799eba749d02117c1a24f3c5389e8a5827c4296cad1",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-wide-graph.webp",
+      "bytes": 218530,
+      "sha256": "71d52e2699d658ab6042130bd4db4746a6f46710967f520d7e8bd0990b35914d",
+      "sourceSha256": "71d52e2699d658ab6042130bd4db4746a6f46710967f520d7e8bd0990b35914d",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/bundle-public/yarn-wide-wood.webp",
+      "bytes": 73656,
+      "sha256": "6006892de04a0602a68c6d1e2437460121272422292a1b9649a7a5a04bc30127",
+      "sourceSha256": "6006892de04a0602a68c6d1e2437460121272422292a1b9649a7a5a04bc30127",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/case-media.mjs",
+      "generated": true,
+      "bytes": 3450,
+      "sha256": "7755aca239fd57df6ce2a8bbd592c9ff357098123a7d8f9ac8ea26c07f2ab556"
+    },
+    {
+      "path": "deploy/public-member/clear-paper.html",
+      "bytes": 39994,
+      "sha256": "e274c9e71032ef73064b2552f1bbf6e7d4759cf4ead1bb2e55b4f52613ae6cd0",
+      "sourceSha256": "e274c9e71032ef73064b2552f1bbf6e7d4759cf4ead1bb2e55b4f52613ae6cd0",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-assets.mjs",
+      "bytes": 751,
+      "sha256": "4c7cc1712e2455df1fd2a1788382e00432c14136ac5132eb1914d970d2b533a1",
+      "sourceSha256": "4c7cc1712e2455df1fd2a1788382e00432c14136ac5132eb1914d970d2b533a1",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/filaments.bin",
+      "bytes": 59856,
+      "sha256": "d8a39e2656ece036a07d64f842ea686b1ef265da360563e24ffc24327d23c218",
+      "sourceSha256": "d8a39e2656ece036a07d64f842ea686b1ef265da360563e24ffc24327d23c218",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/habitat.js",
+      "bytes": 935176,
+      "sha256": "b67b6a725d9a9838b96840c49e737974e50bb01ead1489d4aa82d75e897f4e4e",
+      "sourceSha256": "b67b6a725d9a9838b96840c49e737974e50bb01ead1489d4aa82d75e897f4e4e",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/index.html",
+      "bytes": 12341,
+      "sha256": "6639438b88766776e3814fa3d691896155a885bd8d79516e59853615712abb54",
+      "sourceSha256": "6639438b88766776e3814fa3d691896155a885bd8d79516e59853615712abb54",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/notices.txt",
+      "bytes": 13533,
+      "sha256": "eab42df814b070be2753248ea3d9ae2e04a2c2cbcb0b3bc7c49634a2543f7d7e",
+      "sourceSha256": "eab42df814b070be2753248ea3d9ae2e04a2c2cbcb0b3bc7c49634a2543f7d7e",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/paper-worker.js",
+      "bytes": 6155,
+      "sha256": "af821805ca3299cd1b4bdeec348ceabd92d871f3c49d8e68ec62cce702309a16",
+      "sourceSha256": "af821805ca3299cd1b4bdeec348ceabd92d871f3c49d8e68ec62cce702309a16",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/profile.css",
+      "bytes": 136,
+      "sha256": "f2017f57e67e08dcc0d4416f2a11f54c21236c9464ffe51a5c762704418cc28a",
+      "sourceSha256": "f2017f57e67e08dcc0d4416f2a11f54c21236c9464ffe51a5c762704418cc28a",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/profile.html",
+      "bytes": 781,
+      "sha256": "653c66f93aa5e23f0e0b22ac5e70016e83207e755c2f7e395fbd2f09b1855f5b",
+      "sourceSha256": "653c66f93aa5e23f0e0b22ac5e70016e83207e755c2f7e395fbd2f09b1855f5b",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/profile.js",
+      "bytes": 9950,
+      "sha256": "ad736ec06ae87449fe3b8ba71b6c184583f9544ec7764ffc0aa0f83558954e1b",
+      "sourceSha256": "ad736ec06ae87449fe3b8ba71b6c184583f9544ec7764ffc0aa0f83558954e1b",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/relation-demo.svg",
+      "bytes": 344,
+      "sha256": "448273c8fc28d1f62632ad1f37df85095c641c0060c95748de2a1f647d5279b3",
+      "sourceSha256": "448273c8fc28d1f62632ad1f37df85095c641c0060c95748de2a1f647d5279b3",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/scene.css",
+      "bytes": 5350,
+      "sha256": "c7ec2ba0bcc89ede45d1940058c258ef5d65e96e1c3e0eadb6500e7f39e0b758",
+      "sourceSha256": "c7ec2ba0bcc89ede45d1940058c258ef5d65e96e1c3e0eadb6500e7f39e0b758",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/scene.js",
+      "bytes": 19355,
+      "sha256": "4c1a1f5dda634361b759af2e7aa208238d6e3aac3cacbb2c0da0d7599789016f",
+      "sourceSha256": "4c1a1f5dda634361b759af2e7aa208238d6e3aac3cacbb2c0da0d7599789016f",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/journey-dist/woodland.webp",
+      "bytes": 84856,
+      "sha256": "5e91b1f7200b994de17bc7f47f3f4c5aca552f9022503f67d171271d598454e4",
+      "sourceSha256": "5e91b1f7200b994de17bc7f47f3f4c5aca552f9022503f67d171271d598454e4",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/nt/market.mjs",
+      "generated": true,
+      "sha256": "2ca33c14cce4a742d7bd8c44d46738882c0db1ba54d1d40463e30991b011e778",
+      "bytes": 12666
+    },
+    {
+      "path": "deploy/public-member/nt/preflight.mjs",
+      "generated": true,
+      "sha256": "a5fb03a0e4ce47adf4a4841fe2a22d9ecff81a9a492fc6b31b026cbb7c70278a",
+      "bytes": 5178
+    },
+    {
+      "path": "deploy/public-member/nt/store.mjs",
+      "generated": true,
+      "sha256": "28b6eccec7a8030ffc916a2c3d28cc993bd4bf00932d80a97015c6ca99b35b70",
+      "bytes": 6610
+    },
+    {
+      "path": "deploy/public-member/nt/test/fixture-store-worker.mjs",
+      "generated": true,
+      "sha256": "c43b2ce4a411223a6fc73852e6c66050379ac8e076dc5f29378f81852487fd75",
+      "bytes": 1374
+    },
+    {
+      "path": "deploy/public-member/nt/test/preflight.test.mjs",
+      "generated": true,
+      "sha256": "692cfdc2f55b6e878f9c8d45af224372d1b3a23cc9d643498b7a86caeb4be73a",
+      "bytes": 3117
+    },
+    {
+      "path": "deploy/public-member/nt/test/store-process.test.mjs",
+      "generated": true,
+      "sha256": "ff0ba576a34c76d05de58b7e030c4d64f0ee61c6a85fa5b768ca1df43dd4f212",
+      "bytes": 2843
+    },
+    {
+      "path": "deploy/public-member/nt/test/store.test.mjs",
+      "generated": true,
+      "sha256": "710d1a74b11f95566ca79f5b352f30c2bfad6983030acaea05354e87a3a5c3d0",
+      "bytes": 7063
+    },
+    {
+      "path": "deploy/public-member/nt/test/transport.test.mjs",
+      "generated": true,
+      "sha256": "12672c9693a4c9256aaa041b547c1a1b514f0b61f15802c4eb7398013799a3fb",
+      "bytes": 805
+    },
+    {
+      "path": "deploy/public-member/nt/transport.mjs",
+      "generated": true,
+      "sha256": "0d60a85bfe398b651f3229c8e21a776676829f0611a3428f9d3571c17149a9f1",
+      "bytes": 2791
+    },
+    {
+      "path": "deploy/public-member/original-allowlist.json",
+      "bytes": 2135,
+      "sha256": "da20fe34164b75f4a5507252e1e5b06814051e163430970ea9ef963a2b4f968a",
+      "sourceSha256": "da20fe34164b75f4a5507252e1e5b06814051e163430970ea9ef963a2b4f968a",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/original-assets.mjs",
+      "bytes": 2204,
+      "sha256": "65007b8f05a59e758cf81cd53cd097cf96351ac8b52755b696be315b1a831efd",
+      "sourceSha256": "65007b8f05a59e758cf81cd53cd097cf96351ac8b52755b696be315b1a831efd",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/original-room.mjs",
+      "bytes": 18099,
+      "sha256": "a0b8ec02cbb5ed076bdd4d071214a7956222e0369a05797106faa74cbe042022",
+      "sourceSha256": "79048cad2e07398679bc2b61fa9312dd135a3f75028ba42effceb012db2e8ae4",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/cloud-production.mjs",
+      "generated": true,
+      "sha256": "825579fcd4d69f091b472448defa89e33e1b7e626ae989bf649fe90ebebbb3ab",
+      "bytes": 4993,
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/cloud-staging.mjs",
+      "bytes": 3931,
+      "sha256": "635a48139fe6c37c0ccbcaf38696fdfff294296fc519e6f034a9afe06d00c250",
+      "generated": true,
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/cloud-ui.mjs",
+      "bytes": 6086,
+      "sha256": "4bf4fa1e6645415ad56f9c884609c34ce63c48a291b766f7ac8f1483479f1248",
+      "generated": true,
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/d3-force-3.0.0.js",
+      "bytes": 15692,
+      "sha256": "274910471df8b256e4b317495e1a401b008dc851a343087127359d739d186ba8",
+      "sourceSha256": "274910471df8b256e4b317495e1a401b008dc851a343087127359d739d186ba8",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/d3-force-NOTICES.txt",
+      "bytes": 2997,
+      "sha256": "9dbd660286eb1ca9e5bedacb904dead5665ea4f0782b107c882e9f70fe5d7fa0",
+      "sourceSha256": "9dbd660286eb1ca9e5bedacb904dead5665ea4f0782b107c882e9f70fe5d7fa0",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/direct-discussion.mjs",
+      "bytes": 2441,
+      "sha256": "a5d9601b6d5e5347c8979682164cdb93f929041e82b87a8762d32327cedfe15f",
+      "sourceSha256": "5888c4613ae948c0f39882e197048a4812ce9414d1031599507a2ca6ae3d9591",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/flat-network.js",
+      "bytes": 9006,
+      "sha256": "e84aa20a22961f5dcece2c467e4fcbd081b3434d1172cd4cbe16ae67c4c095d1",
+      "sourceSha256": "e84aa20a22961f5dcece2c467e4fcbd081b3434d1172cd4cbe16ae67c4c095d1",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/guest-mycelium.js",
+      "bytes": 15068,
+      "sha256": "59d0503256c355ac767d81fe8e35aa8eb3bc95493f670159d07fc300a6d04e76",
+      "sourceSha256": "59d0503256c355ac767d81fe8e35aa8eb3bc95493f670159d07fc300a6d04e76",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/guest-presets.js",
+      "bytes": 3286,
+      "sha256": "ed4ec4608e60ce6f40b0196bdadda74f20ffbd122188e47047a94a1975aa49df",
+      "sourceSha256": "ed4ec4608e60ce6f40b0196bdadda74f20ffbd122188e47047a94a1975aa49df",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/guest-recovery.mjs",
+      "bytes": 8399,
+      "sha256": "6af7e5660f874138831d6e3c30d947a217fc9c73a51e55ff2481db7430b85a95",
+      "sourceSha256": "b592be4fd2efdb568d63dfb9a4e082ae11f5bff912ae2f1fca381562e7b69a9d",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/opening.js",
+      "bytes": 7112,
+      "sha256": "f263496f72161a6b69e3d08a3a9b3d350a98389df3a4dda21dcb531cbc3127d6",
+      "sourceSha256": "f263496f72161a6b69e3d08a3a9b3d350a98389df3a4dda21dcb531cbc3127d6",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-plates/sage-stems.i16",
+      "bytes": 119712,
+      "sha256": "20677e944a36098bcc15b7041375aaf5db69918a9770af28f927427fd9760c53",
+      "sourceSha256": "20677e944a36098bcc15b7041375aaf5db69918a9770af28f927427fd9760c53",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-plates/sage-yarn-tall-core.webp",
+      "bytes": 25006,
+      "sha256": "5c81e249173b258e45d0fe8364642946abfb668c2288f138e70a868070828ef2",
+      "sourceSha256": "5c81e249173b258e45d0fe8364642946abfb668c2288f138e70a868070828ef2",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-plates/sage-yarn-tall-graph.webp",
+      "bytes": 114700,
+      "sha256": "01ef3631ead28524588fdaf2920b605e039d866a571656302293a37551a045b7",
+      "sourceSha256": "01ef3631ead28524588fdaf2920b605e039d866a571656302293a37551a045b7",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-plates/sage-yarn-wide-core.webp",
+      "bytes": 89210,
+      "sha256": "8b754f67306fac9fd98dda757ccada3e7b9d7de0e7d32e3f8a106f3f49c70db6",
+      "sourceSha256": "8b754f67306fac9fd98dda757ccada3e7b9d7de0e7d32e3f8a106f3f49c70db6",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-plates/sage-yarn-wide-graph.webp",
+      "bytes": 198754,
+      "sha256": "9bf506cb6afe021f9359218adfa012c5af99f91237a39cddcb2a4b085510b459",
+      "sourceSha256": "9bf506cb6afe021f9359218adfa012c5af99f91237a39cddcb2a4b085510b459",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/palette-trial.mjs",
+      "bytes": 8721,
+      "sha256": "f61bd14ca3c8b736c38710d3ae824866b56fdb07780e2f69b3352b12dd8f1e1f",
+      "sourceSha256": "f61bd14ca3c8b736c38710d3ae824866b56fdb07780e2f69b3352b12dd8f1e1f",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/paper2D.js",
+      "bytes": 1333,
+      "sha256": "d3eda719f4734831430250ab7087ca423c8e9a3971eb2529accc24e4943a4c25",
+      "sourceSha256": "d3eda719f4734831430250ab7087ca423c8e9a3971eb2529accc24e4943a4c25",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/preview-opening.mjs",
+      "bytes": 3090,
+      "sha256": "9d571d0b1d976f5ff59e95d8d09b17b04831daa5b32ec7f36095abfc63df1c96",
+      "sourceSha256": "9d571d0b1d976f5ff59e95d8d09b17b04831daa5b32ec7f36095abfc63df1c96",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/production-policy.mjs",
+      "generated": true,
+      "sha256": "3103af85689c1b6516d79ba22377a3861d2e8e47722d9008fc78dc3c899585ba",
+      "bytes": 2567,
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/public-atlas-detail.json",
+      "bytes": 1972058,
+      "sha256": "d9d382b00ee151a3fd65faed749f170d6b0d41637882f25125aeae78328d5e94",
+      "sourceSha256": "7b703cba605bef46278781a3211121ddd1272a7323eb4c690e2744cc0f6e7bcd",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/quartz-atlas-main.js",
+      "bytes": 47315,
+      "sha256": "8aa3f627fb9e40053015f92580403208442f688b55bc77e0f73a2ea45bbe397a",
+      "sourceSha256": "0b3e19f42e47c2d3ced28dc2fe7d79f57834e6af79bad80d521abc59b1988d83",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/reader-layout.css",
+      "bytes": 3608,
+      "sha256": "ca737645300fe1bd314ffe6980d344466edc5fb3aed5db0ff7f4f6118c9a699a",
+      "sourceSha256": "ca737645300fe1bd314ffe6980d344466edc5fb3aed5db0ff7f4f6118c9a699a",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/reader-layout.mjs",
+      "bytes": 1173,
+      "sha256": "10da734e1b48cab4fa1dfd928635dfbc7f48911b37bec5ad0d87c4d53e56679c",
+      "sourceSha256": "10da734e1b48cab4fa1dfd928635dfbc7f48911b37bec5ad0d87c4d53e56679c",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/room-material.css",
+      "generated": true,
+      "sha256": "108d2c3e205dacfa40168154810904238e1e5f34cc83d2d615aebd6ef50dc6cb",
+      "bytes": 3440
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/room-navigation.js",
+      "bytes": 3589,
+      "sha256": "cb5e145bea882b9f7414a682b8a9a793cef2807a0117fbe7f883dcf04fc9ba32",
+      "sourceSha256": "e2a03f378311e5d9f943b9089c5e4e0c335c74ce6a4ae656f8f5cf74314c07ff",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/room-page.mjs",
+      "bytes": 1607,
+      "sha256": "006e763fb0eebe6410415955c651e0207277da0d638bfc55ab4614c5a0c3358b",
+      "sourceSha256": "4d929a896c0a795444217b2b395d45771d633e800acc95058d66b6d970c206a9",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/room-view.js",
+      "bytes": 2131,
+      "sha256": "4b20e199b3f857a1f31fa10087182c35c5d9a9fd760560e7fdf23b64148a5a87",
+      "sourceSha256": "b828cf6f85a339f2083d32d22c5ad0236c122a544fda264df8e2a4aeb5d18005",
+      "modified": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/sage-stem-pass.js",
+      "bytes": 2019,
+      "sha256": "01065974a91bf3aae4cb1db3d7d08744343b6a16e72f9a6a59442d9650c5e4bf",
+      "sourceSha256": "01065974a91bf3aae4cb1db3d7d08744343b6a16e72f9a6a59442d9650c5e4bf",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/settled-paper.mjs",
+      "bytes": 3705,
+      "sha256": "0e293ace914ccb4137ee094e12bb657e58f560f2796311a21a8e011bf379a93d",
+      "sourceSha256": "0e293ace914ccb4137ee094e12bb657e58f560f2796311a21a8e011bf379a93d",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/staging-policy.mjs",
+      "bytes": 1462,
+      "sha256": "78c0c49c06320d9516fd5bb54706f6c867437f7e42bc71c167580a4cb8cfa047",
+      "generated": true
+    },
+    {
+      "path": "deploy/public-member/preview-ripple/surfaces.css",
+      "bytes": 737,
+      "sha256": "c1102c6b9aabb761dc62ec012c432d4052b6b84f414e263eb0d334d5ba0e9a66",
+      "sourceSha256": "c1102c6b9aabb761dc62ec012c432d4052b6b84f414e263eb0d334d5ba0e9a66",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/public-topic.mjs",
+      "bytes": 1407,
+      "sha256": "b3d71806ae08fd2db181de25432b582225b3ff96b1b04e49787c4cfdc227dc43",
+      "sourceSha256": "b3d71806ae08fd2db181de25432b582225b3ff96b1b04e49787c4cfdc227dc43",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/room-router.js",
+      "bytes": 1858,
+      "sha256": "3890830bc9d41921f61c1651524f0f454169a25bfffe5455887825b907338789",
+      "sourceSha256": "3890830bc9d41921f61c1651524f0f454169a25bfffe5455887825b907338789",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/service-assets/gamma-guava-api.png",
+      "generated": true,
+      "bytes": 1788456,
+      "sha256": "ae5aea230bdcce3d4d0d1ab6fa4ffecb1c7ca247add08c5fa8836eac3e5f6de4"
+    },
+    {
+      "path": "deploy/public-member/service-assets/gamma-guava-revision.png",
+      "generated": true,
+      "bytes": 1030726,
+      "sha256": "2b9b1ccf52ad5de4fc98889af4b5c193834b70aa4f68f611eb5946672a7b6628"
+    },
+    {
+      "path": "deploy/public-member/service-assets/hypit-guava-15s.mp4",
+      "generated": true,
+      "bytes": 2520196,
+      "sha256": "83a6729ea8c33e9c647daf30cac248d582e0c3cf28f361c631af5857eb36eb21"
+    },
+    {
+      "path": "deploy/public-member/service-assets/hypit-guava-poster.jpg",
+      "generated": true,
+      "bytes": 62730,
+      "sha256": "b06635d8a64e2bb77d1ee98b6e5f5fdea76fe8867b7a01f28f37349c094d164c"
+    },
+    {
+      "path": "deploy/public-member/service-assets/stanley-guava-copy.txt",
+      "generated": true,
+      "bytes": 361,
+      "sha256": "38dae54fe9a0c13e5b078e8d954b894b1b1a2a08186efade4db1d432259ed207"
+    },
+    {
+      "path": "deploy/public-member/service-cases.json",
+      "generated": true,
+      "bytes": 7891,
+      "sha256": "435f14f5ec00b065b4bc7f637ccb63bc7abf49c72b0bd84e0a57ab033c081427"
+    },
+    {
+      "path": "deploy/public-member/service-data.mjs",
+      "generated": true,
+      "bytes": 2001,
+      "sha256": "0c12501a8ddb7ba4b1bfe4bb5fa32c7d1bab0f0abce1f6a64befa7f5503d4983"
+    },
+    {
+      "path": "deploy/public-member/service-layout.mjs",
+      "generated": true,
+      "bytes": 12954,
+      "sha256": "4ef1436960b827b24d40be61ef6129fdd998ac563f8af0e5efe7ffc073e231fc"
+    },
+    {
+      "path": "deploy/public-member/single-document/public-verification.json",
+      "bytes": 2227,
+      "sha256": "809db64063a77c296b3af91b75b1b336d4d3f773ab64a64029a82ed0911a5e89",
+      "sourceSha256": "809db64063a77c296b3af91b75b1b336d4d3f773ab64a64029a82ed0911a5e89",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/tenant/import.mjs",
+      "bytes": 1680,
+      "sha256": "e7304377b38d06a50eb38c10400698d037ce89a50f7a85b51a9c7b936daf0edc",
+      "sourceSha256": "e7304377b38d06a50eb38c10400698d037ce89a50f7a85b51a9c7b936daf0edc",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/tenant/native-task-writes.mjs",
+      "generated": true,
+      "sha256": "f0a4aefe4fec35f36af80557d14cc61d51439adaab24b76c6e344fee4972d3bd",
+      "bytes": 1615
+    },
+    {
+      "path": "deploy/public-member/tenant/public-features.json",
+      "bytes": 1287,
+      "sha256": "e661012a470dae6d692cf87634dd4cce0465a7b7e989c976ca040b3f3b577dc7",
+      "sourceSha256": "b6ee2966012a810c0a749695040d2ac358ac56951f598560b395745a04672bca",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/tenant/store.mjs",
+      "bytes": 5287,
+      "sha256": "e28dafe04e86fc67aca645c9f5b67103e90553228c810ce1717470e08e9278cb",
+      "sourceSha256": "473e0cc360ee2b1fb8e6803eafc411b3d867fc4fe14ad51726541b6639c3b6c8",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/tenant/transcript.js",
+      "bytes": 1628535,
+      "sha256": "250dea3363d9f48d1831895d11227f6792498359e6c42ecb6f6075d2130ffd19",
+      "sourceSha256": "250dea3363d9f48d1831895d11227f6792498359e6c42ecb6f6075d2130ffd19",
+      "modified": false
+    },
+    {
+      "path": "deploy/public-member/workspace-service.mjs",
+      "generated": true,
+      "bytes": 773,
+      "sha256": "43666321a6f5ff8f7a6f947a6a379fcc56a94dee7daaf5e53dbcd2180f53f821"
+    },
+    {
+      "path": "deploy/public-member/workspace-ui.mjs",
+      "bytes": 285736,
+      "sha256": "e18eac7ee6f48210971b5970d36bd34afd2a8d6aa8a44ba0068a7cb48ecf1c9a",
+      "sourceSha256": "6f8a84a930d3b2fb5a5ce7411da09645547855407fc8a95ed3bec1db0318e430",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/butterflies.json",
+      "bytes": 19836,
+      "sha256": "55460c844464b09cb638b1a7c718d2dcc6164a07237f416cbf5503fb79ab22b9",
+      "sourceSha256": "55460c844464b09cb638b1a7c718d2dcc6164a07237f416cbf5503fb79ab22b9",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/entry-forest.webp",
+      "bytes": 1990,
+      "sha256": "ea356df0a6b88da60c542dd187910505fdee341fad2637fc378092a83ed7513a",
+      "sourceSha256": "ea356df0a6b88da60c542dd187910505fdee341fad2637fc378092a83ed7513a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/entry-view.mjs",
+      "bytes": 860,
+      "sha256": "2d9fe9650e896046030bbc123ba1d0da600e428438bc1fa2a9b3d0ed7b6b7987",
+      "sourceSha256": "2d9fe9650e896046030bbc123ba1d0da600e428438bc1fa2a9b3d0ed7b6b7987",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/entry.css",
+      "bytes": 3851,
+      "sha256": "6e32d6bf9e3c4df4b3ba82fa56ca5274c416e14de8def6de8defb6fcb0f6d33c",
+      "sourceSha256": "6e32d6bf9e3c4df4b3ba82fa56ca5274c416e14de8def6de8defb6fcb0f6d33c",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/entry.html",
+      "bytes": 262,
+      "sha256": "c90eef915383fcb51fe0c9808e44ec737b5b01185ecf2a90bed795e7b390f4b6",
+      "sourceSha256": "c90eef915383fcb51fe0c9808e44ec737b5b01185ecf2a90bed795e7b390f4b6",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest-home-portrait.jpg",
+      "bytes": 71800,
+      "sha256": "7074df625d3754f6a596c584f02788ca3e0281b0de8f1dafadf207c74d9fa7a4",
+      "sourceSha256": "7074df625d3754f6a596c584f02788ca3e0281b0de8f1dafadf207c74d9fa7a4",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest-home.jpg",
+      "bytes": 170302,
+      "sha256": "96af26f3dc11eb526ce45f43c5ad22e963cf4ca8e19a3a86419f2b6520a2d1ee",
+      "sourceSha256": "96af26f3dc11eb526ce45f43c5ad22e963cf4ca8e19a3a86419f2b6520a2d1ee",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/build-budget.js",
+      "bytes": 339,
+      "sha256": "b75f4ea8a7ddc1e2f3c4b3103713872b74130ecd840e4f641ecebd0ddaa5f061",
+      "sourceSha256": "b75f4ea8a7ddc1e2f3c4b3103713872b74130ecd840e4f641ecebd0ddaa5f061",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/color-grading.js",
+      "bytes": 1365,
+      "sha256": "f694bae1b527a744f88513312f3b7b12b29f9c11754d4eb62ae5838e6f2aeac3",
+      "sourceSha256": "f694bae1b527a744f88513312f3b7b12b29f9c11754d4eb62ae5838e6f2aeac3",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/fireflies.js",
+      "bytes": 7587,
+      "sha256": "5c38f00b1cbf3482f353e86f34a9475999d758b91f4ae9c91b6cd5bbef421b1e",
+      "sourceSha256": "5c38f00b1cbf3482f353e86f34a9475999d758b91f4ae9c91b6cd5bbef421b1e",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/firefly-flight.js",
+      "bytes": 3069,
+      "sha256": "25c49df9a89c38df69fa564a74a9ec2dfab9574bfa23d1d93d70562e7b6b2340",
+      "sourceSha256": "25c49df9a89c38df69fa564a74a9ec2dfab9574bfa23d1d93d70562e7b6b2340",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/floating-rocks.js",
+      "bytes": 4165,
+      "sha256": "a643c39ceae2ef0a7b87956c1832cbc4f9aab0b3e5bd3e81e0ce46e2bcfbc18a",
+      "sourceSha256": "a643c39ceae2ef0a7b87956c1832cbc4f9aab0b3e5bd3e81e0ce46e2bcfbc18a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/floor-moss.js",
+      "bytes": 7592,
+      "sha256": "118a4ba4e7a1c867127f151235fbd9618f5857bb7f3bd8ec2c329c760694d013",
+      "sourceSha256": "118a4ba4e7a1c867127f151235fbd9618f5857bb7f3bd8ec2c329c760694d013",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/focus-volume.js",
+      "bytes": 2127,
+      "sha256": "74304fd9b758dfae68352828c0b31b08cc9196fd53a4d4e9512a03b985c9f29e",
+      "sourceSha256": "74304fd9b758dfae68352828c0b31b08cc9196fd53a4d4e9512a03b985c9f29e",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/geology.js",
+      "bytes": 5281,
+      "sha256": "08cb2e2cbd5cb39dbc5e2926940658cc31bbcfafe14f7bf86d0eadd00a2ddc2e",
+      "sourceSha256": "08cb2e2cbd5cb39dbc5e2926940658cc31bbcfafe14f7bf86d0eadd00a2ddc2e",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/habitat.js",
+      "bytes": 3929,
+      "sha256": "8712d13e66958a5acb09c8f56c89e766767d51ac7d74108f9a30dd2830b22e20",
+      "sourceSha256": "8712d13e66958a5acb09c8f56c89e766767d51ac7d74108f9a30dd2830b22e20",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/lens.js",
+      "bytes": 298,
+      "sha256": "00f67e3e271bdfbd504e109ba58c1491e1cc9d00cc9a479fbe354293b6ca5903",
+      "sourceSha256": "00f67e3e271bdfbd504e109ba58c1491e1cc9d00cc9a479fbe354293b6ca5903",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/materials.js",
+      "bytes": 4403,
+      "sha256": "df3c05ae51e3a3a4895ff048d0749fe7f242253bb2d3e6aa8f7df862c7646b9a",
+      "sourceSha256": "df3c05ae51e3a3a4895ff048d0749fe7f242253bb2d3e6aa8f7df862c7646b9a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/outcrop-moss.js",
+      "bytes": 4263,
+      "sha256": "882086b6d808fbb9c66d40dcf23283c7f5f16cde2dcde55376086beddb868a00",
+      "sourceSha256": "882086b6d808fbb9c66d40dcf23283c7f5f16cde2dcde55376086beddb868a00",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/outcrops.js",
+      "bytes": 7234,
+      "sha256": "d3ec1625237eb96cdfcc2076bcbf5f0948909970b0d6d46aa709d578d5da0504",
+      "sourceSha256": "d3ec1625237eb96cdfcc2076bcbf5f0948909970b0d6d46aa709d578d5da0504",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/post-processing.js",
+      "bytes": 6576,
+      "sha256": "1b61e0b2a2ce34af897238699458fff6304122ce04a6598df64420ba21683f17",
+      "sourceSha256": "1b61e0b2a2ce34af897238699458fff6304122ce04a6598df64420ba21683f17",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/random.js",
+      "bytes": 1480,
+      "sha256": "fec175956a81a820c33c602b73d847b4520389d462ad49c5fbee0e8d3130a7f6",
+      "sourceSha256": "fec175956a81a820c33c602b73d847b4520389d462ad49c5fbee0e8d3130a7f6",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/settings.js",
+      "bytes": 3698,
+      "sha256": "df71a8069ea48da965d2e8dc14efbe18cbaf2242df147c45127a96a5bcc1df02",
+      "sourceSha256": "df71a8069ea48da965d2e8dc14efbe18cbaf2242df147c45127a96a5bcc1df02",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/soft-shadow.js",
+      "bytes": 792,
+      "sha256": "7e7c70b14e224a93ab21a6b857f3d20168aaed56f3bf19f6ec93560e55278b0b",
+      "sourceSha256": "7e7c70b14e224a93ab21a6b857f3d20168aaed56f3bf19f6ec93560e55278b0b",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/stone.js",
+      "bytes": 5228,
+      "sha256": "f9247f63b9c8d5a5d9ca4fc7a5a35eb1ff2646830553579bc4d6c380f6b8479e",
+      "sourceSha256": "f9247f63b9c8d5a5d9ca4fc7a5a35eb1ff2646830553579bc4d6c380f6b8479e",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/forest/woodland.js",
+      "bytes": 17354,
+      "sha256": "28ecb73e0cc729c163ab1cfe1f5ab37139f562829f8c427a2731db609b98d569",
+      "sourceSha256": "28ecb73e0cc729c163ab1cfe1f5ab37139f562829f8c427a2731db609b98d569",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/gather-target.js",
+      "bytes": 723,
+      "sha256": "72c81062a00be3358cc298be5a4f0b3229e411a45a7c820fe0522c6733a1c40b",
+      "sourceSha256": "72c81062a00be3358cc298be5a4f0b3229e411a45a7c820fe0522c6733a1c40b",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/gather-targets.json",
+      "bytes": 10656,
+      "sha256": "5247089d0bfbdb1773806bd59a932adb203e65658ea3c29fa8dec0e853caceb4",
+      "sourceSha256": "5247089d0bfbdb1773806bd59a932adb203e65658ea3c29fa8dec0e853caceb4",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/intro-framing.mjs",
+      "bytes": 214,
+      "sha256": "62fc5f64c14a3a641ab06fc9a056b06b479592854f7e0d87a518552839f11172",
+      "sourceSha256": "62fc5f64c14a3a641ab06fc9a056b06b479592854f7e0d87a518552839f11172",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/intro.js",
+      "bytes": 6704,
+      "sha256": "be550ae39499badb692a75ead71789e8fc30663656edcbf93e193231811afa79",
+      "sourceSha256": "be550ae39499badb692a75ead71789e8fc30663656edcbf93e193231811afa79",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/members.html",
+      "bytes": 3160,
+      "sha256": "3b29740a66acb0db177ad47331ca9c8ae8a0c31058399585a8aaad5e58c06136",
+      "sourceSha256": "3b29740a66acb0db177ad47331ca9c8ae8a0c31058399585a8aaad5e58c06136",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/moss-fireflies.js",
+      "bytes": 849,
+      "sha256": "bcf00d3d8e29de6fdcbc1b770e635d72dded874278f4631d7dcee450c56a827a",
+      "sourceSha256": "bcf00d3d8e29de6fdcbc1b770e635d72dded874278f4631d7dcee450c56a827a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/network-data.js",
+      "bytes": 765,
+      "sha256": "2deaa20bd41b852ff352df0934b6ac816b0c8dbe9c67662e23577572fd4dd4bc",
+      "sourceSha256": "2deaa20bd41b852ff352df0934b6ac816b0c8dbe9c67662e23577572fd4dd4bc",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/network.js",
+      "bytes": 4483,
+      "sha256": "8196f36adeb692a4506ef6efe5a306201b0d9878214a101d3b8a41144c4fada9",
+      "sourceSha256": "8196f36adeb692a4506ef6efe5a306201b0d9878214a101d3b8a41144c4fada9",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/opening-clock.mjs",
+      "bytes": 149,
+      "sha256": "78e2fca4436788f6c287f5203c568655b24f49192ee1dbd504a7c0b188a35d74",
+      "sourceSha256": "78e2fca4436788f6c287f5203c568655b24f49192ee1dbd504a7c0b188a35d74",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/person-data.mjs",
+      "bytes": 4396,
+      "sha256": "dd8743c89299360f68caf8d42d1e30626be66d4b5ac596edcac32ddd38c7ea70",
+      "sourceSha256": "dd8743c89299360f68caf8d42d1e30626be66d4b5ac596edcac32ddd38c7ea70",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/person-dialog.js",
+      "bytes": 6478,
+      "sha256": "40925686a9436a0fd2d5f6795099fb1d7bb67399db28fc5194ceed7df7a97537",
+      "sourceSha256": "40925686a9436a0fd2d5f6795099fb1d7bb67399db28fc5194ceed7df7a97537",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/person-labels.mjs",
+      "bytes": 1469,
+      "sha256": "9ae5da44d400419a2391230692af9f3cbf07ee206287707c7e2443000098af23",
+      "sourceSha256": "9ae5da44d400419a2391230692af9f3cbf07ee206287707c7e2443000098af23",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/person-state.mjs",
+      "bytes": 1889,
+      "sha256": "165e4a495789dfea3d5f3fb0823c9f3ccc2355595ae2fb59989ada61af22720a",
+      "sourceSha256": "165e4a495789dfea3d5f3fb0823c9f3ccc2355595ae2fb59989ada61af22720a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/person.css",
+      "bytes": 2658,
+      "sha256": "5f9596ba5264e034c889440a446d81311140112f1f6d672a007717f117701d59",
+      "sourceSha256": "5f9596ba5264e034c889440a446d81311140112f1f6d672a007717f117701d59",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/profile-page.mjs",
+      "bytes": 1815,
+      "sha256": "4b54d7f177e39059c76c98eaa36425eb824e279728a9f8eb5891cd6424273432",
+      "sourceSha256": "4b54d7f177e39059c76c98eaa36425eb824e279728a9f8eb5891cd6424273432",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/profile.html",
+      "bytes": 811,
+      "sha256": "c196195ffb4842f251616dd988d6a7990e276b02b05faccdf365c40e4b9c32ef",
+      "sourceSha256": "c196195ffb4842f251616dd988d6a7990e276b02b05faccdf365c40e4b9c32ef",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/public-profile.mjs",
+      "bytes": 765,
+      "sha256": "100e15b920bf11055fd4672384a29e7bae51d079028aa996eaf472713d4c7aad",
+      "sourceSha256": "100e15b920bf11055fd4672384a29e7bae51d079028aa996eaf472713d4c7aad",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/relation-demo.svg",
+      "bytes": 344,
+      "sha256": "448273c8fc28d1f62632ad1f37df85095c641c0060c95748de2a1f647d5279b3",
+      "sourceSha256": "448273c8fc28d1f62632ad1f37df85095c641c0060c95748de2a1f647d5279b3",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/scene-input.mjs",
+      "bytes": 1828,
+      "sha256": "bf6ed3834f6475f114ceb3b291a450e9be7d1c874c5234eed0028517379df1f5",
+      "sourceSha256": "bf6ed3834f6475f114ceb3b291a450e9be7d1c874c5234eed0028517379df1f5",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/shell-growth.js",
+      "bytes": 3384,
+      "sha256": "e22fecf86738508c0fae2ff391a37ce87d5b697ce48fb88a8507a4265836c64f",
+      "sourceSha256": "e22fecf86738508c0fae2ff391a37ce87d5b697ce48fb88a8507a4265836c64f",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/source-core.js",
+      "bytes": 8973,
+      "sha256": "be252b66743ed6bd4e4faf00c5211da1dc670fffa3540d1cec61884d4b7da456",
+      "sourceSha256": "be252b66743ed6bd4e4faf00c5211da1dc670fffa3540d1cec61884d4b7da456",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/stroke-gl.js",
+      "bytes": 3120,
+      "sha256": "883f86c1a1517eeee2af907a4ae1037231acfaeb4749b10ef477a67dedfaae90",
+      "sourceSha256": "883f86c1a1517eeee2af907a4ae1037231acfaeb4749b10ef477a67dedfaae90",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/compact/three.core.js",
+      "bytes": 415049,
+      "sha256": "b7a29811ab48dc566efeb7fe9a1a5550f1ee8d954cfaa5de097afae4493d69b5",
+      "sourceSha256": "b7a29811ab48dc566efeb7fe9a1a5550f1ee8d954cfaa5de097afae4493d69b5",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/compact/three.module.js",
+      "bytes": 378729,
+      "sha256": "82ae884f25998780705261256306531d2ebc45ade9be2541df95c27cb14f40e1",
+      "sourceSha256": "82ae884f25998780705261256306531d2ebc45ade9be2541df95c27cb14f40e1",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/compact/three.tsl.js",
+      "bytes": 351803,
+      "sha256": "7404f718950ef1c2bf5ece45a12bf79119ad8b73a8fbde7046d28d70eb5f4044",
+      "sourceSha256": "7404f718950ef1c2bf5ece45a12bf79119ad8b73a8fbde7046d28d70eb5f4044",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/compact/three.webgpu.js",
+      "bytes": 465710,
+      "sha256": "360e3ab18df4d133a8de8a2f6fbd0ece1327073a1c2b57be76b55f4794f7ead1",
+      "sourceSha256": "360e3ab18df4d133a8de8a2f6fbd0ece1327073a1c2b57be76b55f4794f7ead1",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/controls/OrbitControls.js",
+      "bytes": 40918,
+      "sha256": "e7fca2fe9e7670a828af9b28084669a5909445b7f36f1f26cee9bf8f2961c32c",
+      "sourceSha256": "e7fca2fe9e7670a828af9b28084669a5909445b7f36f1f26cee9bf8f2961c32c",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/libs/lil-gui.module.min.js",
+      "bytes": 29526,
+      "sha256": "5e31e7fc4d3a1268550b948463eabe06c7a6c03c158ccb99c78616d2c9682518",
+      "sourceSha256": "5e31e7fc4d3a1268550b948463eabe06c7a6c03c158ccb99c78616d2c9682518",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/lighting/ClusteredLighting.js",
+      "bytes": 4240,
+      "sha256": "28d00d4a745a8927d7e0f0d8664d94d23d98ffea120ff54183b40973be45bf17",
+      "sourceSha256": "28d00d4a745a8927d7e0f0d8664d94d23d98ffea120ff54183b40973be45bf17",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/objects/SkyMesh.js",
+      "bytes": 13456,
+      "sha256": "64804362f468a70d5d0283161241d85ef5c47fa1944ca916542a04217c3ebe64",
+      "sourceSha256": "64804362f468a70d5d0283161241d85ef5c47fa1944ca916542a04217c3ebe64",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/tsl/display/FXAANode.js",
+      "bytes": 9283,
+      "sha256": "fe11c77f90f9eac220a382a6796b7ee8a49d41603c6813d9271b29dbe39469d5",
+      "sourceSha256": "fe11c77f90f9eac220a382a6796b7ee8a49d41603c6813d9271b29dbe39469d5",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/tsl/display/GTAONode.js",
+      "bytes": 21926,
+      "sha256": "ea946e1d8281ccf14cd19b3cd8b3e5ad387ff20320427e7153fdd884ce8da081",
+      "sourceSha256": "ea946e1d8281ccf14cd19b3cd8b3e5ad387ff20320427e7153fdd884ce8da081",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/tsl/display/GaussianBlurNode.js",
+      "bytes": 11001,
+      "sha256": "7da1d6c70f4af9f601d6a7714fbcc43330fb1d03c8ce73d15554c1d4657c7c7a",
+      "sourceSha256": "7da1d6c70f4af9f601d6a7714fbcc43330fb1d03c8ce73d15554c1d4657c7c7a",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/tsl/lighting/ClusteredLightsNode.js",
+      "bytes": 30391,
+      "sha256": "b630754af89855a58daf082a3ca677007b1089912de61a3bdeb68c38c3da3c04",
+      "sourceSha256": "b630754af89855a58daf082a3ca677007b1089912de61a3bdeb68c38c3da3c04",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
+      "bytes": 39153,
+      "sha256": "7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7",
+      "sourceSha256": "7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/constants.js",
+      "bytes": 33389,
+      "sha256": "12ddef7a09bb9017953273371c5d3fa95268a7caae0baf90b9349f64a06a543d",
+      "sourceSha256": "12ddef7a09bb9017953273371c5d3fa95268a7caae0baf90b9349f64a06a543d",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/math/MathUtils.js",
+      "bytes": 22261,
+      "sha256": "dcb68bacb1d970686b1f19504fbebbe2388b36494380cf946e375705789c90f4",
+      "sourceSha256": "dcb68bacb1d970686b1f19504fbebbe2388b36494380cf946e375705789c90f4",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/math/Matrix4.js",
+      "bytes": 33863,
+      "sha256": "f37121b58e71b0b9fb05a69a2a8e5d76e7d1751fd24320d650bdf1a0c6f9ae83",
+      "sourceSha256": "f37121b58e71b0b9fb05a69a2a8e5d76e7d1751fd24320d650bdf1a0c6f9ae83",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/math/Quaternion.js",
+      "bytes": 20496,
+      "sha256": "6c18e09a14f2d2fa7813e23bb257b3a9df542c5f7ad605f79ab8a99fa3bd8497",
+      "sourceSha256": "6c18e09a14f2d2fa7813e23bb257b3a9df542c5f7ad605f79ab8a99fa3bd8497",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/math/Vector3.js",
+      "bytes": 28211,
+      "sha256": "ecb0f310d3ce795b802937552356fa421c2b8d0b01386d7a7f25b5f2da1bd2ce",
+      "sourceSha256": "ecb0f310d3ce795b802937552356fa421c2b8d0b01386d7a7f25b5f2da1bd2ce",
+      "modified": false
+    },
+    {
+      "path": "marble-butterflies-3d/journey/vendor/three/src/utils.js",
+      "bytes": 12516,
+      "sha256": "32d3c19b1f9cc1ec9395338e3dd2c518f7635a3b2f97946032f7465a2dfbae82",
+      "sourceSha256": "32d3c19b1f9cc1ec9395338e3dd2c518f7635a3b2f97946032f7465a2dfbae82",
+      "modified": false
+    },
+    {
+      "path": "reports/approved-parallel-files.json",
+      "generated": true,
+      "sha256": "32093559de3cada928666811412d508d7312ee1959d6343df7624e8fc91c16f8",
+      "bytes": 2813
+    },
+    {
+      "path": "semi-login/auth.mjs",
+      "bytes": 1629,
+      "sha256": "fed210aa6a02736eff8b6f3c09263c36ac54a9d7605f6c37bf5e6f9829627617",
+      "sourceSha256": "fed210aa6a02736eff8b6f3c09263c36ac54a9d7605f6c37bf5e6f9829627617",
+      "modified": false
+    },
+    {
+      "path": "semi-login/package-lock.json",
+      "bytes": 639,
+      "sha256": "1a42d8f9fe5ae7b38560a920e24acd0725a246ea8a6858739997ffe36972d8fb",
+      "sourceSha256": "de0acba8f84e16fcdf252c1905522e910c04003b5fa5f28cdfcbb94b288707ae",
+      "modified": true
+    },
+    {
+      "path": "semi-login/package.json",
+      "bytes": 159,
+      "sha256": "6e08d39c8b84743c49849349753ad5a69e7025c1f13929aed5666d5b7ebc4119",
+      "sourceSha256": "bbe47963cfc108d0bb173b565c434c9698a129250a0252d3075e6378dd9d6c25",
+      "modified": true
+    },
+    {
+      "path": "semi-login/provider.mjs",
+      "bytes": 4032,
+      "sha256": "e7ad554922065e576cbde4e249d918fe91429c940551a416cbb56d07cce00b90",
+      "sourceSha256": "c3198c2f540c48559fcdf6cb4fbb10a4ac161c44b71805648c91006c8a401536",
+      "modified": true
+    },
+    {
+      "path": "test/atlas-minimal-evidence/browser-qa.mjs",
+      "generated": true,
+      "sha256": "485921a2ea0b60bb08c50822404a074c86d3995d2ad35d8ab54e73c13025dece",
+      "bytes": 3765
+    },
+    {
+      "path": "test/atlas-minimal-evidence/server.mjs",
+      "generated": true,
+      "sha256": "ee3d0a28bde37ddcae85f04692a5e687e746bb8ab33e4be6e03a5d5d4a00a484",
+      "bytes": 1846
+    },
+    {
+      "path": "test/atlas-minimal-evidence/touch-qa.mjs",
+      "generated": true,
+      "sha256": "7ccf258e863dab91e63485a1f82cfab77031b905967804325675f52739c4bd55",
+      "bytes": 4175
+    },
+    {
+      "path": "test/atlas-minimal.test.mjs",
+      "generated": true,
+      "sha256": "18a13aa9e2509538b03ea4c4dda9e6e165a69c88a865e2e54128e80f0a2d5eb5",
+      "bytes": 3895
+    },
+    {
+      "path": "test/durable-session.test.mjs",
+      "generated": true,
+      "sha256": "abed619d71f8374985837d428e851fbdc572c5842b389d9aaeeb87f5e5c071a6",
+      "bytes": 4564
+    },
+    {
+      "path": "test/native-task-smoke.mjs",
+      "generated": true,
+      "sha256": "72aca9e6fa09d308f6f9e89696085099ca3dbe4e7b91b0dc925ae3abf8ecbc3c",
+      "bytes": 16035
+    },
+    {
+      "path": "test/native-task-writes.test.mjs",
+      "generated": true,
+      "sha256": "0eb2f224cc2275b42d1a4ce28e9234e7bf2c06f0b6448b0227eda040a3024b18",
+      "bytes": 2654
+    },
+    {
+      "path": "test/nt-gate.test.mjs",
+      "generated": true,
+      "sha256": "41c485e710f3a124ca5bd6dd18a008d5cb9743bdfcbd618efc480f0f9ff88714",
+      "bytes": 364
+    },
+    {
+      "path": "test/nt-http.test.mjs",
+      "generated": true,
+      "sha256": "9e5eebe9d7518d510ecb2b8bdfe0d5926cae12ad85e1eac7cb8b89e6cfdcd128",
+      "bytes": 6808
+    },
+    {
+      "path": "test/nt-market.test.mjs",
+      "generated": true,
+      "sha256": "8a4f838a178461305181437707e92dc6aefb740a313402a19e518cbefae54347",
+      "bytes": 1558
+    },
+    {
+      "path": "test/nt-private.test.mjs",
+      "generated": true,
+      "sha256": "3dab639f043a7450aa487102d6d01308ea987f43cfd5627e7fa67163df477eb7",
+      "bytes": 1136
+    },
+    {
+      "path": "test/production-auth.test.mjs",
+      "generated": true,
+      "sha256": "014d1f7a5583cebd006dd4c9398b78dd8e75619803bd7dc8388bb739f9451fc8",
+      "bytes": 1246
+    },
+    {
+      "path": "test/production-pg.test.mjs",
+      "generated": true,
+      "sha256": "820896b962c36964cc8f6154654879657b2a01f64345038d75175b29beff438f",
+      "bytes": 1433
+    },
+    {
+      "path": "test/production-policy.test.mjs",
+      "generated": true,
+      "sha256": "de4a97a54844e12057f279e6aaf8cfea29192569a89437d5d47a1af31036f7f0",
+      "bytes": 3768
+    },
+    {
+      "path": "test/production-room-host.test.mjs",
+      "generated": true,
+      "sha256": "6c69ede6221827ea65d070b93c41e0836157936e75a269165ebe4778f3c6642a",
+      "bytes": 1837
+    },
+    {
+      "path": "test/production-runtime.test.mjs",
+      "generated": true,
+      "sha256": "b4b3bfb78e0edfecef707bc713c27862f445d4e638da2b399ac520d3cfa71ad9",
+      "bytes": 10904,
+      "modified": true
+    },
+    {
+      "path": "test/public-atlas-profiles.test.mjs",
+      "generated": true,
+      "sha256": "bb77ae864f93d34821ed67c9bfd3c8773087ff9ead148fe7b0db5cf352239fff",
+      "bytes": 6461
+    },
+    {
+      "path": "test/room-page-board.test.mjs",
+      "generated": true,
+      "sha256": "9a07ab5331c21c80dfb6485c4e9a2716ee31417b2221c94cd16976baae4621a1",
+      "bytes": 1074
+    },
+    {
+      "path": "test/room-ux-browser.test.mjs",
+      "generated": true,
+      "sha256": "8c95107290252a48d12da271eac4fd16a9ce5fc105764855ccec00d650b0c20d",
+      "bytes": 2026
+    },
+    {
+      "path": "test/room-ux-transition.test.mjs",
+      "generated": true,
+      "sha256": "47d22f15b52af17c878d7ee01f41556d44ac92c48d35427479a084527167c99c",
+      "bytes": 3591
+    },
+    {
+      "path": "test/service-approved.test.mjs",
+      "generated": true,
+      "bytes": 2032,
+      "sha256": "dd0d515749cf5763931d19f07eb49e11399d4f316cabc4f6aa2f5689908a7786"
+    },
+    {
+      "path": "test/service-cases.test.mjs",
+      "generated": true,
+      "bytes": 2037,
+      "sha256": "99111bf94e188cf7c3650a9ef8db33f976b4809e23a107105d72d794cff7aba8"
+    },
+    {
+      "path": "test/service-entry.test.mjs",
+      "generated": true,
+      "bytes": 541,
+      "sha256": "541b506e45953cee06c9e9ea0dfd0cff54ee3e52b5f4403b9a7015dcee356136"
+    },
+    {
+      "path": "test/service-integration.test.mjs",
+      "generated": true,
+      "bytes": 1115,
+      "sha256": "9ddbe9c643f7863a3c4d35544b27a495b5799fb445d4d044f76c7f7ff11fd268"
+    },
+    {
+      "path": "test/service-layout.test.mjs",
+      "generated": true,
+      "bytes": 1460,
+      "sha256": "96b93657402923da5d5616acac06307c5032f3011656bf5c3563cdb15eae92c5"
+    },
+    {
+      "path": "test/service-media.test.mjs",
+      "generated": true,
+      "bytes": 2917,
+      "sha256": "12a4e878229989e1c537f58594ae3c53564f59054bdca9dea1503f7e32832d66"
+    },
+    {
+      "path": "test/service-preview-approval.test.mjs",
+      "generated": true,
+      "bytes": 789,
+      "sha256": "0483190e25565e22dec4a94e9bd3ad54be2f53a14dc2c9bc6f7b48ae33081e63"
+    },
+    {
+      "path": "test/service-truth.test.mjs",
+      "generated": true,
+      "sha256": "d418a8c2818f5d9573a4e9c52b39683226b4c869845ae489824d8e7e241eda33",
+      "bytes": 745
+    },
+    {
+      "path": "test/staging-force-readonly.test.mjs",
+      "generated": true,
+      "sha256": "dd9fbd4c7cf5acd061b4f3e0a678035310963d58175be8f577bc2c3bf05f3fc8",
+      "bytes": 1434
+    },
+    {
+      "path": "test/staging-pg.test.mjs",
+      "bytes": 1139,
+      "sha256": "2a3f72913356e00272477e2aea9ae9464136f7f90f13a6eee7cf4f7330c4bac3",
+      "generated": true
+    },
+    {
+      "path": "test/staging-policy.test.mjs",
+      "bytes": 3824,
+      "sha256": "2bbd04e5ae320afb70e7aaa821330306ff61957121858228d0703eea6ebc3400",
+      "generated": true
+    },
+    {
+      "path": "test/staging-ui.test.mjs",
+      "bytes": 3024,
+      "sha256": "14109e489621ba709a8ab363f1402bbeae8602360a6dd0d372930c58ef792de7",
+      "generated": true
+    },
+    {
+      "path": "tools/atlas-profiles/protected-files.before.json",
+      "generated": true,
+      "sha256": "9e05911fe290c1374d4c02e5886eef6dc6c6d59ef9602cc500f442495c61276e",
+      "bytes": 3640
+    },
+    {
+      "path": "tools/atlas-profiles/public-atlas-detail.before.json",
+      "generated": true,
+      "sha256": "7b703cba605bef46278781a3211121ddd1272a7323eb4c690e2744cc0f6e7bcd",
+      "bytes": 257633
+    },
+    {
+      "path": "tools/atlas-profiles/topics.json",
+      "generated": true,
+      "sha256": "5304c647c54c407f448023c953f5275f891248685df5cf9a6bd8b7af19d98124",
+      "bytes": 33145
+    }
+  ],
+  "release": "agent-service-hall-20261128-r6",
+  "verification": {
+    "unit": "combined root+nt/core: final execution saved in unit-local-r6 and unit-cloud-r6",
+    "financialReady": false,
+    "liveBusinessDataWrites": false,
+    "publicCaseCount": 3,
+    "publicMediaCount": 5,
+    "protectedSnapshotUnchanged": true
+  },
+  "approvedChanges": [
+    {
+      "path": "deploy/public-member/service-layout.mjs",
+      "before": "e99e53193e7a64587ba96afbf435b72c8c6e6b876fbf8167d9a07ef819ba4421",
+      "after": "4ef1436960b827b24d40be61ef6129fdd998ac563f8af0e5efe7ffc073e231fc",
+      "reason": "Reserve known poster geometry and correct stale Mac-worker capability metadata; regression tests"
+    },
+    {
+      "path": "deploy/public-member/tenant/public-features.json",
+      "before": "b6ee2966012a810c0a749695040d2ac358ac56951f598560b395745a04672bca",
+      "after": "e661012a470dae6d692cf87634dd4cce0465a7b7e989c976ca040b3f3b577dc7",
+      "reason": "Reserve known poster geometry and correct stale Mac-worker capability metadata; regression tests"
+    },
+    {
+      "path": "test/service-truth.test.mjs",
+      "before": null,
+      "after": "d418a8c2818f5d9573a4e9c52b39683226b4c869845ae489824d8e7e241eda33",
+      "reason": "Reserve known poster geometry and correct stale Mac-worker capability metadata; regression tests"
+    }
+  ],
+  "publicMedia": [
+    {
+      "path": "deploy/public-member/service-assets/stanley-guava-copy.txt",
+      "sha256": "38dae54fe9a0c13e5b078e8d954b894b1b1a2a08186efade4db1d432259ed207"
+    },
+    {
+      "path": "deploy/public-member/service-assets/gamma-guava-api.png",
+      "sha256": "ae5aea230bdcce3d4d0d1ab6fa4ffecb1c7ca247add08c5fa8836eac3e5f6de4"
+    },
+    {
+      "path": "deploy/public-member/service-assets/gamma-guava-revision.png",
+      "sha256": "2b9b1ccf52ad5de4fc98889af4b5c193834b70aa4f68f611eb5946672a7b6628"
+    },
+    {
+      "path": "deploy/public-member/service-assets/hypit-guava-15s.mp4",
+      "sha256": "83a6729ea8c33e9c647daf30cac248d582e0c3cf28f361c631af5857eb36eb21"
+    },
+    {
+      "path": "deploy/public-member/service-assets/hypit-guava-poster.jpg",
+      "sha256": "b06635d8a64e2bb77d1ee98b6e5f5fdea76fe8867b7a01f28f37349c094d164c"
+    }
+  ]
+}

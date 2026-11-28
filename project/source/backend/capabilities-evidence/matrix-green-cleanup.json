@@ -1,0 +1,14 @@
+{
+  "testExitCode": 0,
+  "databasePorts": [
+    62407,
+    62408
+  ],
+  "portsClosed": [
+    true,
+    true
+  ],
+  "allProcessesExited": true,
+  "temporaryDataRemoved": true,
+  "sharedServicesTouched": false
+}

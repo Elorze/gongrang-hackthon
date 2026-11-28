@@ -1,0 +1,409 @@
+import { Types } from 'mongoose';
+import { TASK_PRIORITY_ORDER } from '../utils/taskPriority';
+// eslint-disable-next-line global-require
+const Summary = require('../models/Summary');
+// eslint-disable-next-line global-require
+const Task = require('../models/Task');
+// eslint-disable-next-line global-require
+const User = require('../models/User');
+// eslint-disable-next-line global-require
+const Pod = require('../models/Pod');
+// eslint-disable-next-line global-require
+const ActivityService = require('./activityService');
+// eslint-disable-next-line global-require
+const { resolveAgentDisplayLabel } = require('./agentIdentityService');
+// eslint-disable-next-line global-require
+const { cleanTimeZone, localHour, localDate } = require('../utils/timeZone');
+
+/**
+ * The daily digest is "what your agents did while you were away" (stickiness
+ * Phase 2, TASK-257; Growth spec 2026-10-15). It is built from the activity
+ * recap, the same read the Activity page shows, never from chat summaries:
+ * what is waiting on the person, what each of their agents posted, and what
+ * moved on the board, in the person's own pods only.
+ *
+ * Every line states something that happened, so there is no LLM step: the
+ * previous version asked a model to narrate chat summaries, and it could only
+ * ever be as true as the narration.
+ */
+
+interface EmptyDigestResult {
+  title: string;
+  content: string;
+  analytics: Record<string, unknown>;
+}
+
+interface DigestResult {
+  userId: unknown;
+  success: boolean;
+  digest?: unknown;
+  error?: string;
+}
+
+interface RecapLike {
+  pods?: Array<{ id: string; name: string }>;
+  needsYou?: Array<{ title?: string; podId?: string; podName?: string }>;
+  agents?: Array<{
+    id?: string;
+    name?: string;
+    recap?: string;
+    messageCount?: number;
+    updates?: Array<{ podId?: string | null; podName?: string; content?: string }>;
+  }>;
+  board?: Array<{
+    taskId?: string; title?: string; status?: string; podId?: string; podName?: string; lastUpdate?: unknown;
+  }>;
+}
+
+/** Someone active this recently has seen it in the app; the email would repeat it. */
+const DIGEST_AWAY_MS = 20 * 60 * 60 * 1000;
+// Phase 2b (TASK-257): the scheduler runs every hour, and each run takes the
+// people for whom it is 08:00 now. A known zone (User.timezone) means 08:00
+// there; an unknown or unusable one means 06:00 UTC, the one send time before.
+const DIGEST_LOCAL_HOUR = 8;
+const DIGEST_DEFAULT_UTC_HOUR = 6;
+// A person stays due for three hours from their digest hour, so a run the
+// scheduler missed (its worker restarting across the hour) is made up on the
+// next one. Kept under four, so the last catch-up and the next day's first run
+// stay more than the 20-hour repeat guard apart.
+const DIGEST_DUE_HOURS = 3;
+// Anyone with a digest from the last 20 hours is skipped, so a zone captured
+// mid-day, or a run repeated after a restart, never sends twice in a day.
+const DIGEST_REPEAT_GUARD_MS = 20 * 60 * 60 * 1000;
+const MAX_NEEDS_YOU = 3;
+const MAX_AGENTS = 5;
+const MAX_BOARD = 5;
+const LINE_MAX = 200;
+
+/** What the digest knows about an agent from its User row, keyed by user id. */
+interface AgentIdentity {
+  label: string;
+  // Scout is the guide, not one of "your agents": its welcome would otherwise
+  // make every new account's first digest say an agent did something. Known
+  // by agentName, never by display name, so a person's own agent called
+  // "Scout..." still counts.
+  guide: boolean;
+}
+
+interface RecapContext {
+  publicPodIds?: Set<string>;
+  agentIdentities?: Map<string, AgentIdentity>;
+}
+
+const oneLine = (value: unknown): string => String(value || '').replace(/\s+/g, ' ').trim().slice(0, LINE_MAX);
+const isDuplicateDigest = (error: unknown): boolean => (error as { code?: number })?.code === 11000;
+
+export class DailyDigestService {
+  /**
+   * The digest's lines, most important first: what is waiting on the person,
+   * then each agent's latest work, then board changes. Empty means nothing
+   * happened that the person needs to hear about.
+   */
+  static recapLines(
+    recap: RecapLike | null | undefined,
+    { publicPodIds = new Set(), agentIdentities = new Map() }: RecapContext = {},
+  ): string[] {
+    if (!recap) return [];
+    const lines: string[] = [];
+    // recap.pods is the person's pods by Pod.members alone. An ask from a pod
+    // outside it (a creator who has since left, whose createdBy still names
+    // them) is a title from a pod they can no longer open, so it stays out.
+    const memberPodIds = new Set((recap.pods || []).map((pod) => String(pod.id)));
+    // A public pod (Commonly HQ, which every signup joins) is not "your
+    // agents": its agent posts and board moves are someone else's work. The
+    // dry run on 2026-10-16 found every outside recipient's only line was a
+    // support answer to another person in HQ. What waits on YOU stays, wherever.
+    // A line with no pod (a feed lookup that missed) has unknown provenance, so
+    // it stays out too: this guard withholds other people's content.
+    const inPrivatePod = (podId: unknown) => Boolean(podId) && !publicPodIds.has(String(podId));
+    const asks = (recap.needsYou || []).filter((item) => memberPodIds.has(String(item.podId)));
+    asks.slice(0, MAX_NEEDS_YOU).forEach((item) => {
+      const title = oneLine(item.title);
+      if (title) lines.push(`Waiting on you: ${title}${item.podName ? ` (${oneLine(item.podName)})` : ''}`);
+    });
+    (recap.agents || [])
+      .map((agent) => ({ agent, identity: agentIdentities.get(String(agent.id)) }))
+      .filter(({ identity }) => !identity?.guide)
+      .map(({ agent, identity }) => ({
+        agent,
+        identity,
+        updates: (agent.updates || []).filter((update) => inPrivatePod(update.podId)),
+      }))
+      .filter(({ updates }) => updates.length > 0)
+      .slice(0, MAX_AGENTS)
+      .forEach(({ agent, identity, updates }) => {
+        const name = oneLine(identity?.label || agent.name) || 'An agent';
+        const [latest] = updates;
+        // Counted from the updates kept, so a public pod's posts never inflate it.
+        const more = updates.length > 1 ? ` (+${updates.length - 1} more)` : '';
+        lines.push(`${name} in ${oneLine(latest.podName) || 'a pod'}: ${oneLine(latest.content)}${more}`);
+      });
+    // A board line says a task moved. A row created in the window and never
+    // touched (pending, no update note) has not: the dry run on 2026-10-16
+    // found the only email due was a stranger's seeded onboarding checklist,
+    // three "is pending" rows no agent had done anything to.
+    const moved = (task: { status?: string; lastUpdate?: unknown }) => (
+      String(task.status || '') !== 'pending' || Boolean(task.lastUpdate)
+    );
+    const boardRows = (recap.board || []).filter((task) => inPrivatePod(task.podId) && moved(task));
+    boardRows.slice(0, MAX_BOARD).forEach((task) => {
+      const title = oneLine(task.title);
+      if (!title) return;
+      const id = task.taskId ? `${task.taskId} ` : '';
+      const pod = task.podName ? ` (${oneLine(task.podName)})` : '';
+      lines.push(`${id}${title} is ${oneLine(task.status) || 'updated'}${pod}`);
+    });
+    return lines;
+  }
+
+  /** Each recap agent's display label and whether it is the guide, from its User row. */
+  static async agentIdentities(recap: RecapLike | null): Promise<Map<string, AgentIdentity>> {
+    const ids = (recap?.agents || []).map((agent) => String(agent.id || '')).filter((id) => /^[a-f0-9]{24}$/i.test(id));
+    if (ids.length === 0) return new Map();
+    const users = await User.find({ _id: { $in: ids } }).select('username botMetadata').lean() as Array<{
+      _id: unknown; username?: string; botMetadata?: { displayName?: string; instanceId?: string; agentName?: string };
+    }>;
+    return new Map(users.map((user) => [String(user._id), {
+      label: resolveAgentDisplayLabel(user, user.username),
+      guide: String(user.botMetadata?.agentName || '').toLowerCase() === 'scout',
+    }]));
+  }
+
+  /**
+   * One person's digest for the last 24 hours. The scheduled run passes
+   * requireAway, so someone active in the last DIGEST_AWAY_MS gets an empty
+   * digest (they have seen it in the app); an on-demand generation does not.
+   */
+  async generateUserDailyDigest(
+    userId: unknown,
+    { requireAway = false, digestKey }: { requireAway?: boolean; digestKey?: string } = {},
+  ): Promise<unknown> {
+    try {
+      const user = await User.findById(userId).lean() as Record<string, unknown> | null;
+      if (!user) {
+        throw new Error(`User ${userId} not found`);
+      }
+
+      const endTime = new Date();
+      const startTime = new Date(endTime.getTime() - 24 * 60 * 60 * 1000);
+      const lastActive = user.lastActive ? new Date(user.lastActive as string).getTime() : 0;
+      const away = !lastActive || endTime.getTime() - lastActive >= DIGEST_AWAY_MS;
+
+      // The recap reads current pod membership itself (Pod.members).
+      const recap: RecapLike | null = (requireAway && !away)
+        ? null
+        : await ActivityService.getRecap(userId, { window: 'today' });
+      const publicPods = recap
+        ? await Pod.find({ members: userId, publicRead: true }).select('_id').lean() as Array<{ _id: unknown }>
+        : [];
+      const memberPods = recap
+        ? await Pod.find({ $or: [{ members: userId }, { 'members.userId': userId }] }).select('_id name').lean() as Array<{ _id: unknown; name?: string }>
+        : [];
+      const followed = recap ? await Task.aggregate([
+        { $match: {
+          podId: { $in: memberPods.map((pod) => pod._id) },
+          watchers: new Types.ObjectId(String(userId)),
+          updatedAt: { $gte: startTime, $lte: endTime },
+        } },
+        ...TASK_PRIORITY_ORDER,
+        { $limit: MAX_BOARD },
+        { $project: { taskId: 1, title: 1, status: 1, podId: 1 } },
+      ]) as Array<Record<string, unknown>> : [];
+      const lines = DailyDigestService.recapLines(recap && {
+        ...recap,
+        board: (recap.board || []).filter((row) => !followed.some((task) => (
+          task.taskId === row.taskId && String(task.podId) === String(row.podId)
+        ))),
+      }, {
+        publicPodIds: new Set(publicPods.map((pod) => String(pod._id))),
+        agentIdentities: await DailyDigestService.agentIdentities(recap),
+      });
+      for (const task of followed) {
+        const podName = memberPods.find((pod) => String(pod._id) === String(task.podId))?.name;
+        // One current row per followed task coalesces edits in this window.
+        lines.push(`Following ${oneLine(task.taskId)}: ${oneLine(task.title)} (${oneLine(task.status)}) in ${oneLine(podName)}`);
+      }
+      const podCount = recap?.pods?.length || 0;
+
+      if (lines.length === 0) {
+        const emptyData = DailyDigestService.createEmptyDigest(
+          user as { username: string },
+          startTime,
+          endTime,
+        );
+        return Summary.create({
+          type: 'daily-digest',
+          title: emptyData.title,
+          content: emptyData.content,
+          timeRange: { start: startTime, end: endTime },
+          metadata: {
+            totalItems: 0,
+            topTags: [],
+            topUsers: [],
+            subscribedPods: podCount,
+            userId: String(userId),
+            ...(digestKey ? { digestKey } : {}),
+          },
+          analytics: emptyData.analytics,
+        });
+      }
+
+      return Summary.create({
+        type: 'daily-digest',
+        title: requireAway ? 'What your agents did while you were away' : 'What your agents did today',
+        content: lines.map((line) => `- ${line}`).join('\n'),
+        timeRange: { start: startTime, end: endTime },
+        metadata: {
+          totalItems: lines.length,
+          topTags: [],
+          topUsers: [],
+          subscribedPods: podCount,
+          userId: String(userId),
+          ...(digestKey ? { digestKey } : {}),
+        },
+        analytics: DailyDigestService.createEmptyDigest(user as { username: string }, startTime, endTime).analytics,
+      });
+    } catch (error) {
+      if (!isDuplicateDigest(error)) console.error(`Error generating daily digest for user ${userId}:`, error);
+      throw error;
+    }
+  }
+
+  static createEmptyDigest(user: { username: string }, startTime: Date, endTime: Date): EmptyDigestResult {
+    return {
+      title: `Daily Digest for ${user.username} - ${endTime.toDateString()}`,
+      content: `# Daily Digest - ${endTime.toDateString()}
+
+Good ${DailyDigestService.getTimeOfDayGreeting()}, ${user.username}!
+
+It looks like it was a quiet day in your communities. Sometimes the best conversations happen during the calm moments.
+
+## Community Pulse
+- **Activity Level**: Low
+- **Atmosphere**: Peaceful
+- **Engagement**: Steady
+
+## Looking Ahead
+This might be a great time to start a new conversation or share something interesting with your communities!
+
+---
+*Your personalized daily digest • Generated with love by Commonly AI*`,
+      analytics: {
+        timeline: [],
+        quotes: [],
+        insights: [],
+        atmosphere: {
+          overall_sentiment: 'neutral',
+          energy_level: 'low',
+          engagement_quality: 'superficial',
+          community_cohesion: 0.5,
+          topics_diversity: 0.2,
+          dominant_emotions: ['calm'],
+        },
+      },
+    };
+  }
+
+  /** Whether `at` falls in this person's digest hour or the DIGEST_DUE_HOURS after it starts. */
+  static dueAt(user: { timezone?: unknown }, at: Date): boolean {
+    const zone = cleanTimeZone(user.timezone);
+    const hour = zone ? localHour(zone, at) : at.getUTCHours();
+    const first = zone ? DIGEST_LOCAL_HOUR : DIGEST_DEFAULT_UTC_HOUR;
+    return hour >= first && hour < first + DIGEST_DUE_HOURS;
+  }
+
+  /** The person and their local day: two scheduled runs for one day race on it, and one wins. */
+  static digestKey(user: { _id: unknown; timezone?: unknown }, at: Date): string {
+    return `${String(user._id)}:${localDate(cleanTimeZone(user.timezone) || 'UTC', at)}`;
+  }
+
+  async generateAllDailyDigests({ at = new Date() }: { at?: Date } = {}): Promise<DigestResult[]> {
+    try {
+      console.log('Starting daily digest generation for all users...');
+      // The digestKey index must exist before any keyed write, or two
+      // overlapping runs could both write, and the duplicate pair would then
+      // fail the index build. This builds that one index (a no-op once it
+      // exists); each run tries again. Not init(), which caches a rejected
+      // promise until restart, and not ensureIndexes(), which would let any
+      // other Summary index failing to build stop every digest. If the build
+      // fails, the run still sends, unkeyed: a missed digest is worse than a
+      // rare duplicate (review-checklist rule 19), and an unkeyed row can never
+      // block the index's next build.
+      let keyed = true;
+      try {
+        await Summary.ensureDigestKeyIndex();
+      } catch (error) {
+        keyed = false;
+        console.error('[daily-digest] digestKey index unavailable, sending unkeyed this run:', (error as Error).message);
+      }
+
+      const startTime = new Date(at.getTime() - 24 * 60 * 60 * 1000);
+      const [recentPodIds, recentWatcherIds] = await Promise.all([
+        Summary.distinct('podId', {
+          type: { $in: ['posts', 'chats'] },
+          podId: { $exists: true },
+          createdAt: { $gte: startTime },
+        }),
+        Task.distinct('watchers', { updatedAt: { $gte: startTime } }),
+      ]);
+      // Public-read pods include every signup; their activity is not a reason
+      // to wake every stale account.
+      const recentMemberIds = await Pod.distinct('members', {
+        _id: { $in: recentPodIds },
+        publicRead: { $ne: true },
+      });
+
+      const candidates = await User.find({
+        isBot: { $ne: true },
+        $or: [
+          { lastActive: { $gte: new Date(at.getTime() - 7 * 24 * 60 * 60 * 1000) } },
+          { _id: { $in: [...recentMemberIds.map((member: any) => member?.userId || member?._id || member), ...recentWatcherIds] } },
+        ],
+      }).lean() as Array<{ _id: unknown; username?: string; timezone?: string }>;
+      const alreadyHave = new Set((await Summary.distinct('metadata.userId', {
+        type: 'daily-digest',
+        createdAt: { $gte: new Date(at.getTime() - DIGEST_REPEAT_GUARD_MS) },
+      })).map(String));
+      const activeUsers = candidates.filter((user) => DailyDigestService.dueAt(user, at)
+        && !alreadyHave.has(String(user._id)));
+
+      console.log(`Found ${activeUsers.length} of ${candidates.length} active users due for a digest this hour`);
+
+      const results = await Promise.allSettled(
+        activeUsers.map(async (user) => {
+          try {
+            const digest = await this.generateUserDailyDigest(user._id, {
+              requireAway: true, digestKey: keyed ? DailyDigestService.digestKey(user, at) : undefined,
+            });
+            return { userId: user._id, success: true, digest };
+          } catch (error) {
+            // Another run of this hour wrote it first, and that run sends the email.
+            if (isDuplicateDigest(error)) return { userId: user._id, success: false, error: 'already-sent' };
+            console.error(`Failed to generate digest for user ${user._id}:`, error);
+            return { userId: user._id, success: false, error: (error as Error).message };
+          }
+        }),
+      ).then((settled) => settled.map((result) => (result.status === 'fulfilled' ? result.value : result.reason as DigestResult)));
+
+      const successful = results.filter((r) => (r as DigestResult).success).length;
+      console.log(`Generated daily digests: ${successful}/${activeUsers.length} successful`);
+
+      return results;
+    } catch (error) {
+      console.error('Error generating daily digests:', error);
+      throw error;
+    }
+  }
+
+  static getTimeOfDayGreeting(): string {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'morning';
+    if (hour < 17) return 'afternoon';
+    return 'evening';
+  }
+}
+
+export default new DailyDigestService();
+// CJS compat: let require() return the default export directly
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+module.exports = exports["default"]; Object.assign(module.exports, exports);

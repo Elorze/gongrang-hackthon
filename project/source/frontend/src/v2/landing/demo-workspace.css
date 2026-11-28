@@ -1,0 +1,327 @@
+/* Landing hero demo (TASK-147). Spec: docs/design/landing-demo/Demo.dc.html.
+ *
+ * The workspace itself draws from the app's own sheets: DemoWorkspace renders
+ * the real classes, and imports chat-*.css and primitives.css. This file holds
+ * only what a hero needs and a full-window shell does not: the stage, the
+ * columns as they fold down, and the app rules that assume a whole viewport.
+ * It is a marketing surface showing the product, so a stray look here reads as
+ * the product being something it is not. Add to it last.
+ *
+ * The stage is the spec's 1312 x 720 canvas on the app's own grid: 56 / 260 /
+ * fluid / 272 with 14px gaps (`.v2-shell`). The disclosure line ("replies are
+ * scripted") stays visible in every layout: it is the demo's one honesty
+ * requirement, so it is never the item that scrolls away.
+ */
+
+.v2-demo {
+  width: 100%;
+  max-width: 1312px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--v2-page-bg);
+}
+
+.v2-demo__stage {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 56px 260px minmax(0, 1fr) 272px;
+  gap: 14px;
+  height: 720px;
+  padding: 14px;
+  background: var(--v2-page-bg);
+  color: var(--v2-text-primary);
+  font-family: var(--v2-font);
+  font-size: var(--v2-fs-body);
+  line-height: var(--v2-lh-body);
+}
+
+.v2-demo__stage > * { min-width: 0; min-height: 0; }
+
+/* ---------- Faces ---------- */
+
+/* A customer has no account, so no kit face: V2Avatar's flat initial tile. */
+.v2-demo__face--initial {
+  display: grid;
+  place-items: center;
+  background: var(--v2-surface-tint);
+  color: var(--v2-text-secondary);
+  font: 500 13px/1 var(--v2-font-mono);
+}
+
+/* Nothing opens from a face here, so it doesn't invite the click. */
+.v2-demo .v2-msg__avatar-btn {
+  cursor: default;
+  background: none;
+}
+
+.v2-demo__rail { margin: -14px 0; }
+.v2-demo__rail .v2-rail { padding-top: 20px; padding-bottom: 20px; box-sizing: border-box; }
+
+/* ---------- Pod column ---------- */
+
+.v2-demo__pods { min-height: 0; }
+
+.v2-demo__search-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--v2-text-placeholder);
+  font: 400 13px/18px var(--v2-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-demo__sample {
+  flex: none;
+  padding: 10px 8px 2px;
+  border-top: 1px solid var(--v2-border-soft);
+  color: var(--v2-text-muted);
+  font: 500 11px/14px var(--v2-font-mono);
+}
+
+/* ---------- Thread ---------- */
+
+.v2-demo__thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--v2-surface);
+  border: 1px solid var(--v2-border);
+  border-radius: var(--v2-content-radius);
+}
+
+/* The app's h1 rule, on the heading a landing section can hold. */
+.v2-demo .v2-thread__title h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--v2-text-primary);
+  font: 700 18px/24px var(--v2-font-display);
+  letter-spacing: -0.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-root:lang(zh) .v2-demo .v2-thread__title h3 { letter-spacing: 0; }
+
+.v2-demo__invite { display: inline-flex; flex: none; }
+
+/* column-reverse keeps the newest exchange at the bottom without reversing
+   the DOM order (one child, so the browser's scroll origin is the bottom). */
+.v2-demo__log {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column-reverse;
+}
+
+.v2-demo__log-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* The presence chip's slot in the app is under the scroller; here it sits in
+   the transcript, so a reply doesn't shove the thread up and back. */
+.v2-demo .v2-chat__typing { margin: 2px 0 6px 48px; }
+
+.v2-demo__sub {
+  margin-top: 4px;
+  color: var(--v2-text-muted);
+  font: 500 11.5px/16px var(--v2-font-mono);
+}
+
+.v2-demo__chips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  padding: 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.v2-demo__chips::-webkit-scrollbar { display: none; }
+
+.v2-demo__try {
+  flex: none;
+  color: var(--v2-text-muted);
+  font: 500 11.5px/1 var(--v2-font-mono);
+}
+
+.v2-root button.v2-demo__chip {
+  flex: none;
+  border: 0;
+  background: var(--v2-surface);
+  color: var(--v2-text-secondary);
+  transition: color 80ms ease, box-shadow 80ms ease;
+}
+
+.v2-root button.v2-demo__chip:hover {
+  box-shadow: inset 0 0 0 1px var(--v2-accent);
+  color: var(--v2-accent-text);
+}
+
+.v2-root button.v2-demo__chip:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--v2-accent), var(--v2-focus-ring);
+}
+
+/* Visually hidden, in the shape the two other copies in the frontend already use
+   (.v2-landing__install-status, .v2-board__focus-live). The census in
+   src/v2/__tests__/srOnlyPattern.test.ts fails any copy that drops a declaration. */
+.v2-demo__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Inspector ---------- */
+
+.v2-demo__inspector { min-height: 0; }
+
+/* The app's panel runs edge to edge in its pane; the head's gutter stays, the
+   page's shell ground comes through. */
+.v2-demo .v2-workspace-inspector { background: transparent; }
+.v2-demo .v2-workspace-inspector__head { padding-top: 0; }
+.v2-demo__head-keys { display: inline-flex; gap: 2px; }
+
+.v2-root button.v2-demo__agent { cursor: default; }
+.v2-root button.v2-demo__agent:hover { background: transparent; }
+
+/* One row or the empty line, so ruling doesn't move what sits under the card. */
+.v2-demo__needs-rows { min-height: 32px; }
+
+.v2-demo__board-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 4px;
+  font: 400 13px/18px var(--v2-font);
+}
+
+.v2-demo__board-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-demo__board-state {
+  flex: 0 0 auto;
+  color: var(--v2-text-muted);
+  font: 500 11px/18px var(--v2-font-mono);
+}
+
+.v2-demo__board-state--accent { color: var(--v2-accent-text); }
+
+.v2-demo__channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0 0;
+  font: 400 13px/18px var(--v2-font);
+}
+
+.v2-demo__channel--none { color: var(--v2-accent-text); }
+
+.v2-demo__channel-count {
+  margin-left: auto;
+  color: var(--v2-text-muted);
+  font: 500 11px/14px var(--v2-font-mono);
+}
+
+/* ---------- Narrower than the canvas ----------
+   The columns give way one at a time, least needed first: the rail is chrome,
+   and the inspector repeats what the card and the thread already say. */
+@media (max-width: 1180px) and (min-width: 761px) {
+  .v2-demo__stage { grid-template-columns: 220px minmax(0, 1fr) 240px; }
+  .v2-demo__rail { display: none; }
+}
+
+@media (max-width: 960px) and (min-width: 761px) {
+  .v2-demo__stage { grid-template-columns: 200px minmax(0, 1fr); }
+  .v2-demo__inspector { display: none; }
+}
+
+/* ---------- Phone (<= 760px) ----------
+   The app's phone is three full screens with a tab bar; a hero has one scroll
+   and no tab bar. So the pod rows sit two by two above the thread, at a fixed
+   height, so a reply lands inside it and the page below never moves while the
+   demo streams. The inspector starts closed, as the app's phone sheet does. */
+@media (max-width: 760px) {
+  .v2-demo__stage {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .v2-demo__rail,
+  .v2-demo .v2-pods__tools,
+  .v2-demo .v2-pods__view { display: none; }
+
+  .v2-demo .v2-pods { height: auto; padding: 8px; }
+
+  .v2-demo .v2-pods__list { flex: none; overflow: visible; }
+
+  .v2-demo .v2-pods__rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px 6px;
+  }
+
+  .v2-demo__sample {
+    flex: 1 1 100%;
+    margin-top: 6px;
+    padding-top: 8px;
+  }
+
+  .v2-demo__thread { height: 640px; flex: none; }
+
+  /* The app hides this on a phone for a compact copy in its own top bar. */
+  .v2-demo .v2-pod-header__meta { display: flex; }
+
+  .v2-demo .v2-thread__header-row,
+  .v2-demo .v2-pod-header .v2-thread__header-row { min-height: 50px; }
+
+  .v2-demo__log { min-height: 300px; }
+
+  .v2-demo .v2-chat__typing { margin-left: 40px; }
+
+  .v2-demo__chips { padding: 0 10px; }
+
+  /* The app's margin clears its tab bar, which the hero doesn't have. */
+  .v2-demo .v2-composer { margin: 4px 10px 10px; }
+
+  .v2-demo__inspector { display: none; }
+}
+
+/* ---------- Below the inspector's column (<= 960px) ----------
+   The board chip still has to open something, so the inspector comes up as a
+   sheet over the thread, the way the app's phone sheet does. A later rule, so
+   it wins over both `display: none` rules above. */
+@media (max-width: 960px) {
+  .v2-demo__stage { position: relative; }
+
+  .v2-demo__stage--board-open .v2-demo__inspector {
+    display: block;
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 5;
+    max-height: 420px;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: var(--v2-bg-subtle);
+    box-shadow: var(--v2-shadow-pop);
+  }
+}

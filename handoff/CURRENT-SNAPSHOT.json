@@ -1,0 +1,18 @@
+{
+  "snapshot_date": "2026-11-28",
+  "source_sha256": "e5cec71a58a845082b26f538d310d3bf0ed023c259b37b4e73bfb7daf009f930",
+  "published_frontend_sha256": "9190305dad24a096af2d51cad841bfdb0dd4f17098e982cfd28129e82b37c9c8",
+  "public_index_sha256": "556545980894f2f59728eb0f9db2068d953af9f4c03ee39a2000220b49bc726e",
+  "nginx_sha256": "719fd70058701344dbea140651693f4bf038f13d1c32564ce952490621a9938d",
+  "root_entry": "/journey/",
+  "community_entry": "/v2",
+  "semi_entry": "/api/auth/semi/start",
+  "financial_execution_enabled": false,
+  "contains_private_runtime_data": false,
+  "scope": "Current complete adopted community and entrance sources, published frontend, current deployment source/config snapshot; not unrelated historical QA copies or unadopted experimental branches",
+  "limits": [
+    "Owner Semi callback completion and all post-login workflows not yet fully accepted",
+    "NT real purchasing, budget locking, settlement/refunds and paid delivery not implemented",
+    "Some service units not enabled for boot; durable startup remains outstanding"
+  ]
+}

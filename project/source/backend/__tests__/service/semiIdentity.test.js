@@ -1,0 +1,34 @@
+const User = require('../../models/User');
+const Pod = require('../../models/Pod');
+const { setupMongoDb, closeMongoDb } = require('../utils/testUtils');
+let pod;
+beforeAll(async()=>{ await setupMongoDb(); await User.init(); const owner=await User.create({username:'test-owner',email:'owner@example.invalid',password:'fixture-password'}); pod=await Pod.create({name:'Semi → Commonly 隔离测试空间',description:'semi-bridge-isolated-test-v1',type:'chat',createdBy:owner._id,members:[owner._id],joinPolicy:'invite-only'}); process.env.JWT_SECRET='test-only-secret'; });
+afterAll(closeMongoDb);
+test('concurrent logins map one fresh external user, only ordinary member; never merge with owner', async()=>{
+ const { resolveSemiIdentity }=require('../../services/semiIdentityService');
+ const key='b'.repeat(64);
+ const results=await Promise.all(Array.from({length:3},()=>resolveSemiIdentity(key,String(pod._id))));
+ expect(new Set(results.map(r=>r.user.id)).size).toBe(1);
+ expect(await User.countDocuments({semiIdentityKey:key})).toBe(1);
+ const user=await User.findById(results[0].user.id).select('+semiIdentityKey');
+ expect(String(user._id)).not.toBe(String(pod.createdBy));
+ expect(user.email).toBeUndefined(); expect(user.password).toBeUndefined();
+ expect(user.role).toBe('user'); expect(user.verified).toBe(false);
+ expect(user.entitlements.cloudAgents).toBe(false); expect(user.entitlements.pro).toBe(false);
+ const read=await Pod.findById(pod._id);
+ expect(read.members.filter(id=>String(id)===String(user._id))).toHaveLength(1);
+ expect(String(read.createdBy)).toBe(String(pod.createdBy));
+ expect(results[0].next).toBe(`/v2/pods/${pod._id}`);
+ const reloaded = await User.findById(user._id);
+ reloaded.lastActive = new Date();
+ await expect(reloaded.save()).resolves.toBeDefined();
+ await User.updateOne({_id:user._id},{$set:{banned:true}});
+ await expect(resolveSemiIdentity(key,String(pod._id))).rejects.toThrow();
+});
+test('non-test pods and invalid identity are refused',async()=>{
+ const { resolveSemiIdentity }=require('../../services/semiIdentityService');
+ await expect(resolveSemiIdentity('forged',String(pod._id))).rejects.toThrow();
+ const other=await Pod.create({name:'private',createdBy:pod.createdBy});
+ await expect(resolveSemiIdentity('c'.repeat(64),String(other._id))).rejects.toThrow();
+ expect(await User.countDocuments({semiIdentityKey:'c'.repeat(64)})).toBe(0);
+});

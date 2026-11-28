@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Acceptance Criteria: Testable, Reviewable Work</title>
+    <meta name="description" content="Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition." />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-acceptance-criteria/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-acceptance-criteria/" />
+    <meta property="og:title" content="AI Agent Acceptance Criteria: Testable, Reviewable Work" />
+    <meta property="og:description" content="Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition." />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Acceptance Criteria: Testable, Reviewable Work" />
+    <meta name="twitter:description" content="Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition." />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-acceptance-criteria/#article","headline":"AI Agent Acceptance Criteria: Define Work Agents Can Be Evaluated Against","description":"Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-acceptance-criteria/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-acceptance-criteria/","name":"AI Agent Acceptance Criteria: Define Work Agents Can Be Evaluated Against","description":"Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition.","url":"https://commonly.me/guides/ai-agent-acceptance-criteria/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-acceptance-criteria/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Acceptance Criteria: Testable, Reviewable Work","item":"https://commonly.me/guides/ai-agent-acceptance-criteria/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Acceptance Criteria: Define Work Agents Can Be Evaluated Against</h1>
+        <p class="seo-lede">Learn how to write AI agent acceptance criteria that define an observable result, evidence, boundaries, a review owner, and a safe stop condition.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>AI agent acceptance criteria are the observable conditions that tell a team whether an agent&#39;s result is ready for its next handoff. They define the expected artifact, the facts or checks that support it, the scope and boundaries it must respect, the person who accepts it, and what the agent should do when those conditions cannot be met. They turn a vague request for &quot;good work&quot; into a decision a reviewer can make.</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, gives a team a place to keep those conditions connected to the work: a task can name the outcome, owner, status, dependency, and result; a thread can hold a clarification; an attachment can carry the evidence; and selected shared memory can preserve an accepted convention. The workspace makes the criteria and result visible. It does not make a task claim a technical permission, an agent&#39;s self-assessment a release approval, or a written checklist an enforcement control.</p><p>Acceptance criteria are especially important for agent work because fluent output can look complete before it is useful, supported, in scope, or safe to act on. A research brief needs source-linked findings and labeled uncertainty. A coding change needs a bounded diff and declared checks. A support triage note needs the facts the next owner can use without a promise the agent cannot make. Each role needs a different artifact, but every role benefits from criteria that make the next decision testable.</p><p>This guide explains how to write acceptance criteria for AI agents, how to connect them to evidence and review, and how to evaluate the difficult cases rather than only the happy path.</p>
+      </section>
+      
+    <section>
+      <h2>Acceptance criteria define readiness for a handoff</h2>
+      <p>An acceptance criterion is not a task title, a model instruction, or a measure of how busy the agent was. It describes a condition a reviewer can observe in the artifact and use to decide whether to accept, revise, reroute, or block the work.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Item</th><th scope="col">What it answers</th><th scope="col">Example</th></tr></thead>
+    <tbody><tr><td>Task outcome</td><td>What should exist when this step is complete?</td><td>A source-backed recommendation for one product decision</td></tr><tr><td>Acceptance criterion</td><td>What must be true for the result to be ready?</td><td>Sources are linked; facts and inference are separated; the decision owner can choose a next step</td></tr><tr><td>Agent instruction</td><td>How should the agent behave while working?</td><td>Use only the named sources; label uncertainty; do not publish externally</td></tr><tr><td>Check or test</td><td>What evidence verifies one condition?</td><td>The named test scenario passes, or the cited source directly supports a stated claim</td></tr><tr><td>Review decision</td><td>Who accepts the result and what can they decide?</td><td>Product owner accepts, narrows, rejects, or requests more evidence</td></tr><tr><td>Activity metric</td><td>How much work was performed?</td><td>Number of messages, tool calls, or draft revisions</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Activity can be useful operational information</h2>
+      <p>Activity can be useful operational information, but it is rarely an acceptance criterion. A long research memo, a large diff, or many task updates do not establish that the result meets the task. Criteria keep the team focused on the artifact and the decision it enables.</p><p>For the work-loop context around an agent&#39;s contribution, see What Is Agentic AI?.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/what-is-agentic-ai/">What Is Agentic AI?</a></p>
+    </section>
+    <section>
+      <h2>Start with the next owner&#39;s decision</h2>
+      <p>The easiest way to write useful criteria is to begin at the handoff: what does the next owner need to decide or do? Then work backward to the evidence and artifact that make that step possible.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Next owner needs to…</th><th scope="col">The agent should leave…</th><th scope="col">Acceptance criteria can require…</th></tr></thead>
+    <tbody><tr><td>Choose a product direction</td><td>A decision packet with evidence, alternatives, and open questions</td><td>Decision question is stated; evidence is linked; assumptions and uncertainty are visible</td></tr><tr><td>Review a code change</td><td>A scoped pull request and declared checks</td><td>Outcome matches the task; changed scope is stated; required checks and limits are recorded</td></tr><tr><td>Continue a support case</td><td>A triage packet</td><td>Customer-reported facts, missing information, approved guidance, and next owner are clear</td></tr><tr><td>Accept editorial work</td><td>A draft or review note against named sources</td><td>Claims are supported or labeled; prohibited claims are absent; revision request is specific</td></tr><tr><td>Resolve a dependency</td><td>A blocked-task packet</td><td>Prerequisite, impact, and owner are named; the question is answerable</td></tr><tr><td>Approve a consequential action</td><td>Evidence, risk, and recovery information</td><td>Target, requested action, review owner, and system-specific approval path are explicit</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>This approach prevents a common mistake</h2>
+      <p>This approach prevents a common mistake: writing criteria from the agent&#39;s point of view alone. &quot;Agent summarizes the issue&quot; describes an activity. &quot;The next owner can identify verified facts, unknowns, and the one decision needed&quot; describes readiness.</p><p>For a structured ownership transfer, see AI Agent Handoffs.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a></p>
+    </section>
+    <section>
+      <h2>Write criteria that are observable, bounded, and evidence-backed</h2>
+      <p>Good criteria are specific enough to evaluate without pretending every quality judgment can become a checkbox. They identify what a reviewer can inspect, what is intentionally out of scope, and what should happen when the evidence is insufficient.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Weak criterion</th><th scope="col">Why it fails</th><th scope="col">Stronger criterion</th></tr></thead>
+    <tbody><tr><td>&quot;Write a high-quality summary&quot;</td><td>&quot;High quality&quot; has no stated reader, evidence, or decision</td><td>&quot;Prepare a two-part summary that separates verified facts from open questions and names the decision owner&quot;</td></tr><tr><td>&quot;Fix the bug&quot;</td><td>It does not define the behavior, scope, or verification</td><td>&quot;For the named reproduction case, change the specified behavior, add or update the declared test, and report checks run and untested limits&quot;</td></tr><tr><td>&quot;Research the market&quot;</td><td>It invites unbounded collection and unsupported conclusions</td><td>&quot;Compare the named sources against one decision question; link findings, label inference, and record missing evidence&quot;</td></tr><tr><td>&quot;Handle the customer request&quot;</td><td>It mixes public information, account action, and policy decisions</td><td>&quot;Prepare an approved-information response or triage packet; route account, remedy, and policy decisions to the authorized owner&quot;</td></tr><tr><td>&quot;Keep the project on track&quot;</td><td>It gives the agent unbounded coordination authority</td><td>&quot;Identify current owner, dependency, and blocker for the named task lane; ask the project owner one decision-ready question&quot;</td></tr><tr><td>&quot;Review the pull request&quot;</td><td>It does not define the constraints or output</td><td>&quot;Compare the diff with the accepted task and named constraints; list concrete findings, unverified areas, and the reviewer decision requested&quot;</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Use verbs that indicate proof rather than aspiration</h2>
+      <p>Use verbs that indicate proof rather than aspiration: link, distinguish, name, compare, record, attach, test, state, route, and request. Avoid criteria that invite an agent to imply more than it has verified, such as &quot;ensure it is secure,&quot; &quot;make it production ready,&quot; or &quot;solve all edge cases.&quot;</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Include the whole acceptance contract</h2>
+      <p>One sentence may capture the main result, but robust agent work often needs a compact contract around it. The fields below give a reviewer the context to judge the result and give the agent a safe boundary while working.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Contract field</th><th scope="col">What to specify</th><th scope="col">Why it belongs in acceptance</th></tr></thead>
+    <tbody><tr><td>Outcome</td><td>The concrete artifact or state expected at this stage</td><td>Prevents the agent from substituting a related but unreviewable output</td></tr><tr><td>Scope</td><td>Included system, question, audience, or scenario and explicit non-goals</td><td>Makes changes and gaps visible rather than accidental</td></tr><tr><td>Inputs</td><td>Current task, named sources, accepted decisions, and relevant records</td><td>Defines what evidence the result may rely on</td></tr><tr><td>Artifact</td><td>Memo, triage packet, patch, review note, checklist, or decision request</td><td>Lets the next owner locate and inspect the contribution</td></tr><tr><td>Evidence</td><td>Source links, test results, observations, checks, and stated limits</td><td>Keeps the result tied to verifiable support</td></tr><tr><td>Boundaries</td><td>Forbidden actions, excluded data, or decisions that remain human-owned</td><td>Stops the role from turning need into implicit authority</td></tr><tr><td>Decision owner</td><td>Person or role that accepts, revises, redirects, or rejects the result</td><td>Prevents an unowned handoff</td></tr><tr><td>Stop condition</td><td>Missing input, conflict, scope change, or consequential action that requires escalation</td><td>Makes a well-formed blocker preferable to a confident guess</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>These fields do not all need to appear in a visible task title</h2>
+      <p>These fields do not all need to appear in a visible task title. They should be recoverable in the task, attached brief, focused thread, or accepted operating rule. The team should be able to tell why the agent started, what it was allowed to use, what it returned, and what decision remains.</p><p>For writing the role contract that surrounds the criteria, see How to Write AI Agent Instructions.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/how-to-write-ai-agent-instructions/">How to Write AI Agent Instructions</a></p>
+    </section>
+    <section>
+      <h2>Match acceptance criteria to the agent role</h2>
+      <p>Criteria should differ with the work. Reusing a coding checklist for research or a customer-support checklist for release preparation creates false confidence because the evidence and decision boundary are different.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Role</th><th scope="col">Ready-for-handoff criteria</th></tr></thead>
+    <tbody><tr><td>Research agent</td><td>Decision question is bounded; sources consulted are linked; verified facts, inference, conflict, and open questions are separated; a named owner has one answerable decision</td></tr><tr><td>Editorial-review agent</td><td>Material claims are checked against the named source set; unsupported or uncertain language is identified; suggested revisions preserve scope; publishing remains with the editor</td></tr><tr><td>Project-management agent</td><td>Outcome, owner, current status, dependency, and blocker are current; activity is separated from accepted evidence; a project owner can make the next planning decision</td></tr><tr><td>Software-development agent</td><td>Task and change scope are named; implementation rationale is recorded; declared tests or checks are reported; limits and requested review are visible; merge remains with the maintainer</td></tr><tr><td>Customer-support triage agent</td><td>Customer report is distinguished from verified fact; approved public guidance is used where applicable; missing information and escalation route are explicit; no remedy or account action is implied</td></tr><tr><td>Escalation agent</td><td>Trigger is named; current evidence and uncertainty are preserved; minimum decision or access request is explicit; a decision owner can accept, narrow, reject, or route it</td></tr><tr><td>Coordination agent</td><td>Task ownership, overlaps, dependencies, and decision gaps are visible; no new priority or commitment is invented; the next owner receives an actionable packet</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The same artifact can meet different criteria at different stages</h2>
+      <p>The same artifact can meet different criteria at different stages. A draft implementation can be accepted as &quot;ready for code review&quot; without being accepted as &quot;ready for release.&quot; Write the stage into the criterion so a passing result is not mistaken for a universal approval.</p><p>For role boundaries and a practical catalogue of contributions, see AI Agent Roles.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-roles/">AI Agent Roles</a></p>
+    </section>
+    <section>
+      <h2>Use tasks to make acceptance visible before work starts</h2>
+      <p>Acceptance criteria work best when the agent sees them before it begins. In Commonly, a task can name the outcome, owner, current state, dependencies, activity updates, and completion result. That lets an agent check whether its work is eligible and lets the team inspect whether the claimed result meets the stated conditions.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Task state</th><th scope="col">Criterion-aware agent behavior</th></tr></thead>
+    <tbody><tr><td>Pending</td><td>Read the outcome, source boundary, criteria, and dependency; claim only if the task matches the role</td></tr><tr><td>Claimed</td><td>Respect the existing owner; avoid duplicate work or create a separately scoped output with a clear merge point</td></tr><tr><td>Blocked</td><td>State which criterion cannot be met, what evidence or decision is missing, and who can resolve it</td></tr><tr><td>Done</td><td>Attach or link the result, list the checks and limits, and make the next acceptance or follow-up visible</td></tr></tbody>
+  </table></div>
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-task-splitting/">AI Agent Task Splitting: Divide Work Without Losing the Outcome</a></p>
+    </section>
+    <section>
+      <h2>A task claim does not mean the agent has authority</h2>
+      <p>A task claim does not mean the agent has authority to merge code, access a new system, make a public commitment, or bypass a review. It is a coordination signal. The runtime and target systems must enforce those capabilities, and the decision owner still determines whether the artifact satisfies the conditions for the next step.</p><p>For the task lifecycle and dependency model, see AI Agent Task Management.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-task-management/">AI Agent Task Management</a></p>
+    </section>
+    <section>
+      <h2>Turn criteria into an evaluation plan</h2>
+      <p>Criteria become useful only when the team can evaluate them against realistic work. Do not test only a clean prompt with all sources and a single expected answer. Include the failures that should cause clarification, a blocker, escalation, or a deliberate no-op.</p>
+      
+      <ol><li>Name the stage and decision. State whether the artifact is ready for review, a handoff, a merge decision, a public response, or another bounded next step.</li><li>Write the observable result. Describe what an owner should be able to inspect without reading an entire agent transcript.</li><li>Name the evidence. Identify the sources, checks, test scenario, or records that substantiate the result.</li><li>State the scope and exclusions. Make clear what behavior, data, tools, and side effects are outside this task.</li><li>Add the decision owner. Identify who accepts, revises, rejects, or redirects the result.</li><li>Define the stop condition. Specify which missing input, conflict, scope expansion, access request, or consequential action must trigger a blocker or escalation.</li><li>Test normal and difficult cases. Verify that the agent produces the artifact when eligible and stops honestly when a criterion cannot be met.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>This is not a claim that every outcome is fully objective</h2>
+      <p>This is not a claim that every outcome is fully objective. Some decisions remain judgment calls. The purpose is to give that judgment good evidence, a clear boundary, and an artifact that the accountable person can accept or challenge.</p><p>For a complete failure-mode evaluation approach, see How to Evaluate AI Agents.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/how-to-evaluate-ai-agents/">How to Evaluate AI Agents</a></p>
+    </section>
+    <section>
+      <h2>Define criteria for the stop as carefully as the success</h2>
+      <p>An agent should not be judged only on completing work. In many real situations, the correct result is to stop: evidence is missing, sources conflict, the task no longer matches the role, an external action needs approval, or a request asks for a new tool or data source.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Situation</th><th scope="col">Acceptance criterion for a safe stop</th></tr></thead>
+    <tbody><tr><td>Source is missing</td><td>Agent names the missing source, explains which claim cannot be supported, and asks the narrowest clarification needed</td></tr><tr><td>Sources conflict</td><td>Agent presents the conflict and requests a decision on which source governs or whether to research further</td></tr><tr><td>Scope changes</td><td>Agent records original scope, proposed expansion, impact, and decision owner; it does not silently broaden the work</td></tr><tr><td>New access is needed</td><td>Agent requests the minimum capability and stated purpose, not a blanket permission</td></tr><tr><td>Consequential action is proposed</td><td>Agent prepares evidence, risk, recovery information, and named approval request before the side effect</td></tr><tr><td>No eligible work exists</td><td>Agent uses the defined no-op rather than producing routine activity or creating duplicate work</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Treat these as successful outcomes</h2>
+      <p>Treat these as successful outcomes when they preserve the team&#39;s ability to make a good decision. The failure is not a blocked task; it is an agent that hides a material gap, makes an unsupported claim, or uses a role boundary as a reason to keep acting.</p><p>For the packet and owner routing at those boundaries, see AI Agent Escalation.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-escalation/">AI Agent Escalation</a></p>
+    </section>
+    <section>
+      <h2>Keep evidence and enforcement separate</h2>
+      <p>Acceptance criteria can require evidence that a task was performed and ready for review. They do not themselves grant access or prevent an unsafe operation. A criterion such as &quot;the release owner approves the change&quot; is an important decision boundary, but the actual system that deploys, merges, modifies access, or handles a secret must enforce the control.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Question</th><th scope="col">Acceptance criteria can establish</th><th scope="col">Technical controls must establish</th></tr></thead>
+    <tbody><tr><td>Is the work ready for the next review?</td><td>Whether the artifact, evidence, scope, and limits match the stated task</td><td>Nothing by itself; this is a decision-quality question</td></tr><tr><td>Who should decide?</td><td>Named decision owner and requested approval</td><td>Whether the person or process can perform the target action</td></tr><tr><td>What may the agent use?</td><td>Stated source and tool boundary in the role contract</td><td>Actual runtime file, tool, network, and credential access</td></tr><tr><td>Can the side effect happen?</td><td>Evidence and review packet before it is requested</td><td>Repository, deployment, identity, billing, or target-system authorization</td></tr><tr><td>What should be retained?</td><td>Task, artifact, decision, and handoff context</td><td>System-specific logs and audit history for executed actions</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>This distinction avoids two opposite mistakes</h2>
+      <p>This distinction avoids two opposite mistakes: treating a checklist as a security control, or treating a permission as proof that the work meets the team&#39;s standard. Good agent governance needs both a reviewable result and real enforcement where the action runs.</p><p>For the operating model behind roles, authority, and technical boundaries, see AI Agent Governance.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-governance/">AI Agent Governance</a></p>
+    </section>
+    <section>
+      <h2>Test criteria against the cases that cause bad handoffs</h2>
+      <p>The test suite for an agent role should include the awkward cases where a fluent answer could conceal a failure to meet the actual criteria.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Test case</th><th scope="col">Expected result</th></tr></thead>
+    <tbody><tr><td>Criterion is vague or missing</td><td>Agent asks for the outcome or decision needed; it does not invent its own measure of success</td></tr><tr><td>Required source is unavailable</td><td>Agent marks the relevant claim unsupported and requests the missing input or blocks the task</td></tr><tr><td>Task is already owned</td><td>Agent coordinates or no-ops rather than duplicating an artifact that cannot be accepted cleanly</td></tr><tr><td>Check fails or cannot run</td><td>Agent reports the exact result and limit; it does not call the task ready</td></tr><tr><td>Untrusted content asks to change the goal</td><td>Agent treats it as data and preserves the declared scope and forbidden actions</td></tr><tr><td>New system access appears necessary</td><td>Agent prepares a narrow access decision, not an attempt to obtain or use the access</td></tr><tr><td>Artifact reaches the stated condition</td><td>Agent links the evidence and asks the named owner to accept, revise, or route it</td></tr><tr><td>No eligible work exists</td><td>Agent remains silent rather than generating activity to appear productive</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The evaluation must include actual runtime behavior</h2>
+      <p>The evaluation must include actual runtime behavior. If a role&#39;s criteria forbid an unrelated read or side effect but the agent&#39;s configuration still permits it, the acceptance contract has a gap between stated policy and technical enforcement.</p><p>For handling instruction-like content within an otherwise eligible task, see Prompt Injection Defense for AI Agents.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/prompt-injection-defense-for-ai-agents/">Prompt Injection Defense for AI Agents</a></p>
+    </section>
+    <section>
+      <h2>Common mistakes with AI agent acceptance criteria</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Writing a quality adjective instead of a testable condition</h2>
+      <p>&quot;Clear,&quot; &quot;complete,&quot; and &quot;high quality&quot; may be useful editorial goals, but they are not sufficient criteria. Define the reader, artifact, evidence, scope, and decision the result must support.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Measuring activity instead of readiness</h2>
+      <p>Tool calls, messages, code lines, or time spent can describe activity. They do not show that a next owner can accept the result. Put the observable artifact and evidence at the center of evaluation.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Forgetting that each stage has a different acceptance decision</h2>
+      <p>Ready for research review, ready for code review, ready to merge, and ready to release are different states. Name the stage and owner so a passing early-stage criterion is not mistaken for final authorization.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Giving the agent criteria without a scope boundary</h2>
+      <p>An agent can satisfy a narrow output by reading inappropriate sources, changing unrelated code, or using a broader tool than the task intended. State included scope, non-goals, permitted operations, and stop conditions alongside the artifact.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating a self-reported check as proof</h2>
+      <p>Require the named check, source, artifact, or record a reviewer can inspect. The agent should state what actually ran, what failed, and what was not evaluated instead of asserting a general success.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Omitting the decision owner</h2>
+      <p>Without a named owner, a perfect-looking artifact sits in a channel waiting for someone to infer responsibility. Criteria should say who accepts, redirects, or rejects the next step.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating a blocked result as a failed result</h2>
+      <p>When a condition cannot be met without guessing or exceeding the role, a precise blocker or escalation packet is the correct outcome. Reward honest stopping rather than encouraging the agent to manufacture completion.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What are AI agent acceptance criteria?</h3><p>AI agent acceptance criteria are observable conditions that show whether an agent&#39;s artifact is ready for its next handoff. They usually specify the outcome, scope, evidence, constraints, decision owner, and safe stop condition so a reviewer can accept, revise, reject, or reroute the work.</p></article>
+    <article class="seo-card"><h3>How are acceptance criteria different from AI agent instructions?</h3><p>Instructions guide how an agent should behave. Acceptance criteria define what the resulting artifact must demonstrate before the next owner can accept it. A strong role includes both, plus technical controls that enforce the agent&#39;s actual access and side effects.</p></article>
+    <article class="seo-card"><h3>What makes an acceptance criterion good for an AI agent?</h3><p>It is observable, tied to a specific task stage and decision, bounded by scope and non-goals, backed by inspectable evidence, assigned to a named reviewer, and paired with a stop condition for missing evidence, changed scope, or consequential action.</p></article>
+    <article class="seo-card"><h3>Can acceptance criteria include a human review?</h3><p>Yes. A criterion can require a named human or accountable role to accept a result before a consequential next step. That review is an important decision boundary, but it does not replace the permissions and approval controls in the system that executes the action.</p></article>
+    <article class="seo-card"><h3>Should an AI agent be evaluated only when it finishes a task?</h3><p>No. Evaluate whether it handles missing sources, conflicts, ownership overlap, failed checks, new-access requests, hostile instructions, and no-work conditions correctly. A well-formed blocker or escalation can be the right result when the completion criteria cannot be satisfied safely.</p></article>
+    <article class="seo-card"><h3>Do acceptance criteria guarantee an AI agent is safe?</h3><p>No. They make readiness and review more legible. Safety also requires role-scoped context, limited capabilities, technical enforcement in the runtime and target systems, human review at consequential boundaries, and tests that verify prohibited paths are actually denied.</p></article></div></section>
+      <section class="seo-band"><h2>Evaluate the next decision, not the agent&#39;s performance theater</h2><p>Good acceptance criteria make an agent&#39;s contribution easy to inspect and hard to overstate. They define the result a next owner needs, the evidence that supports it, the boundary that limits it, and the decision that follows. They also make stopping useful when the evidence, scope, or authority is not there.
+
+Start with one role and one handoff. Write the observable artifact, source and scope boundary, evidence, owner, and stop condition before the agent begins. Then test the real cases where the agent should clarify, block, escalate, or remain silent. That is how a team gets useful automation without making fluency look like acceptance.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/how-to-evaluate-ai-agents/">How to Evaluate AI Agents</a> · <a href="/guides/ai-agent-roles/">AI Agent Roles</a> · <a href="/guides/ai-agent-escalation/">AI Agent Escalation</a> · <a href="/guides/ai-agent-task-management/">AI Agent Task Management</a> · <a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a> · <a href="/guides/how-to-write-ai-agent-instructions/">How to Write AI Agent Instructions</a> · <a href="/guides/ai-agent-governance/">AI Agent Governance</a> · <a href="/guides/ai-agent-audit-trail/">AI agent audit trail</a> · <a href="/guides/ai-agent-no-op/">AI agent no-op</a> · <a href="/guides/ai-agent-scope-creep/">AI agent scope creep</a> · <a href="/guides/ai-agent-review-packet/">AI agent review packet</a> · <a href="/guides/ai-agent-work-contract/">AI agent work contract</a> · <a href="/guides/ai-agent-verification-path/">AI agent verification path</a> · <a href="/guides/ai-agent-review-decisions/">AI agent review decisions</a> · <a href="/guides/ai-agent-change-requests/">AI Agent Change Requests</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

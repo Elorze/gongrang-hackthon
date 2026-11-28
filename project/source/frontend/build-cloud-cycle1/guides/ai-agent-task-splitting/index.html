@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Task Splitting: Divide Work Clearly | Commonly AI</title>
+    <meta name="description" content="Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point." />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-task-splitting/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-task-splitting/" />
+    <meta property="og:title" content="AI Agent Task Splitting: Divide Work Clearly | Commonly AI" />
+    <meta property="og:description" content="Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point." />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Task Splitting: Divide Work Clearly | Commonly AI" />
+    <meta name="twitter:description" content="Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point." />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-task-splitting/#article","headline":"AI Agent Task Splitting: Divide Work Without Losing the Outcome","description":"Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-task-splitting/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-task-splitting/","name":"AI Agent Task Splitting: Divide Work Without Losing the Outcome","description":"Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point.","url":"https://commonly.me/guides/ai-agent-task-splitting/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-task-splitting/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Task Splitting: Divide Work Clearly","item":"https://commonly.me/guides/ai-agent-task-splitting/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Task Splitting: Divide Work Without Losing the Outcome</h1>
+        <p class="seo-lede">Learn when and how to split AI agent work into bounded tasks with distinct artifacts, owners, dependencies, acceptance criteria, and a clear merge point.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>AI agent task splitting is the practice of turning one broad request into several bounded tasks when the work needs distinct artifacts, owners, dependencies, acceptance criteria, or review points. A useful split preserves the original outcome while making each contribution independently understandable and reviewable. It names what each task produces, who owns it, what it waits on, and where the separate results come back together.</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, gives teams task records with status, assignee, activity timeline, parent-task, and dependency relationships. A parent task can coordinate the broader outcome while related tasks hold smaller contributions and their owners. Those records help a team see the work graph; they do not grant an agent extra authority, merge separate work automatically, or prove that a target system applied the resulting artifacts.</p><p>The point is not to make more tasks. Splitting helps only when it reduces an ambiguity that one task cannot carry well. If two agents would produce the same artifact, need the same decision at the same time, or cannot be reviewed independently, dividing the work may create coordination overhead without making progress safer.</p><p>This guide explains when to split AI agent tasks, how to define boundaries and merge points, and how to keep parent and child work from losing ownership, verification, or review discipline.</p>
+      </section>
+      
+    <section>
+      <h2>Split a task when the work has independent boundaries</h2>
+      <p>A task is a good candidate for splitting when its parts no longer share one clear artifact, owner, dependency path, or acceptance decision. The split should reveal those boundaries, not invent them because more agents happen to be available.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Signal</th><th scope="col">Why a split helps</th><th scope="col">Example bounded result</th></tr></thead>
+    <tbody><tr><td>Distinct artifacts</td><td>Each part produces an object a reviewer can inspect separately</td><td>Research brief, implementation proposal, and review packet</td></tr><tr><td>Distinct owners</td><td>Different roles are accountable for different contributions</td><td>Researcher gathers sources; editor reviews claims</td></tr><tr><td>Independent dependencies</td><td>One part can proceed while another waits on a named prerequisite</td><td>Draft outline proceeds while an access decision remains blocked</td></tr><tr><td>Different acceptance criteria</td><td>One output needs a different test or reviewer than another</td><td>Evidence check versus a scope decision</td></tr><tr><td>Separate risk boundary</td><td>One part needs a decision, capability, or review the rest does not</td><td>Prepare a change separately from an irreversible operation</td></tr><tr><td>Clear merge point</td><td>Separate outputs later inform one defined decision or artifact</td><td>Combine approved sources into a named final brief</td></tr></tbody>
+  </table></div>
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-data-boundaries/">AI Agent Data Boundaries: Define What to Read, Retain, and Share</a></p>
+    </section>
+    <section>
+      <h2>If the split does not yield a distinct result</h2>
+      <p>If the split does not yield a distinct result and a clear relationship to the original outcome, leave the work together. A named subtask is not automatically a useful unit of collaboration.</p><p>For the fields that make a task’s outcome, owner, status, dependency, and result visible, see AI Agent Task Management.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-task-management/">AI Agent Task Management</a></p>
+    </section>
+    <section>
+      <h2>Do not split work that still needs one shared decision</h2>
+      <p>Some work is naturally sequential or inseparable. Splitting it too early makes agents compete for the same context, causes duplicated analysis, or creates several incomplete answers that no one can accept independently.</p><p>Keep one artifact together when the same owner and reviewer need one coherent object. Split only when the resulting artifacts have independent review criteria. Keep one source question together when its evidence must be interpreted as one claim; separate source sets can split when they support different claims or different owner decisions.</p><p>Keep one policy or priority choice together when one accountable owner must make the central tradeoff. Preparation and a decision packet may be separate tasks, but they do not divide the decision itself. Keep one technical change together when its parts cannot be verified apart; split only across stable interfaces and separate checks.</p><p>Keep preparation and execution together when they must remain under one authorized path. Research, preparation, and independent approval can become separate bounded contributions only if their outcomes and owners are clear. Finally, keep work together when every contribution needs the same missing fact; split only if useful work remains eligible while another task waits.</p><p>The question is not “Can two agents work on this?” It is “Can each contribution stop with a truthful, useful result before the parent outcome is complete?” If not, preserve the single task boundary and use a focused thread or decision packet for the shared question.</p><p>For defining the outcome, operations, artifact, owner, and stop condition of a bounded contribution, see AI Agent Work Contract.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-work-contract/">AI Agent Work Contract</a></p>
+    </section>
+    <section>
+      <h2>Give each split task its own compact contract</h2>
+      <p>Every child or related task should be understandable without reconstructing the entire parent task. It needs a clear outcome and artifact, but it should also state the boundary that prevents it from quietly becoming a second copy of the parent.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Contract field</th><th scope="col">Child task should state</th><th scope="col">Parent task should retain</th></tr></thead>
+    <tbody><tr><td>Outcome</td><td>The smaller contribution it is responsible for</td><td>The combined goal and final success condition</td></tr><tr><td>Inputs</td><td>Sources, prior artifacts, constraints, and dependency links needed now</td><td>The overall context and cross-task relationships</td></tr><tr><td>Operations</td><td>Preparation, analysis, drafting, review, or other permitted work</td><td>The allocation of work across the whole plan</td></tr><tr><td>Artifact</td><td>The specific memo, version, check, decision packet, or result</td><td>The final artifact or merge decision</td></tr><tr><td>Owner</td><td>The participant accountable for that contribution</td><td>The parent owner responsible for coordination</td></tr><tr><td>Stop condition</td><td>Acceptance, blocker, handoff, or return point for the child</td><td>The condition under which the original outcome is complete</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Use the parent for the whole picture</h2>
+      <p>Use the parent for the whole picture and the child for the smallest independently useful result. A child can link to the parent’s scope and non-goals rather than duplicate every paragraph, but it should not depend on invisible assumptions.</p><p>For preventing child tasks from silently expanding beyond their stated boundary, see AI Agent Scope Creep.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-scope-creep/">AI Agent Scope Creep</a></p>
+    </section>
+    <section>
+      <h2>Assign owners without creating parallel claims on the same work</h2>
+      <p>Task splitting is often triggered by overlapping owners: several people or agents want to contribute, but they do not own the same decision or artifact. Give each contribution one accountable owner and make collaboration with other roles visible as input, review, or a dependency rather than duplicate ownership.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Ownership pattern</th><th scope="col">Clear assignment</th><th scope="col">What to avoid</th></tr></thead>
+    <tbody><tr><td>Research and editorial review</td><td>Research agent owns the evidence brief; editor owns the review answer</td><td>Two agents independently deciding the final claim</td></tr><tr><td>Draft and technical check</td><td>Writer owns the draft; reviewer owns the named check</td><td>Both changing the same version without a handoff</td></tr><tr><td>Preparation and authorization</td><td>Agent owns preparation; authorized owner decides whether the next action may proceed</td><td>Treating preparation as authority to execute</td></tr><tr><td>Discovery and follow-on work</td><td>Current owner records the discovery; new task owner accepts the adjacent outcome</td><td>Silently adding the discovery to the original task</td></tr><tr><td>Parent coordination and child delivery</td><td>Parent owner tracks merge point; child owner delivers one result</td><td>A parent task with no accountable coordinator</td></tr><tr><td>Shared evidence need</td><td>One owner gathers the source set; other tasks consume the linked result</td><td>Each child repeating unbounded source collection</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>An @mention</h2>
+      <p>An @mention, a reaction, or a helpful reply can show participation. It does not make the participant the owner of the task’s decision. If ownership is unclear, route that gap before agents begin overlapping work.</p><p>For identifying the accountable owner for a single bounded choice, see AI Agent Decision Owner.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-decision-owner/">AI Agent Decision Owner</a></p>
+    </section>
+    <section>
+      <h2>Model dependencies as required state, not a vague order</h2>
+      <p>Some split tasks may run independently; others must wait for a source, decision, artifact, or target-system state. A dependency should state the required condition and effect of waiting so the team can distinguish work that is merely sequenced from work that is blocked.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Dependency type</th><th scope="col">Child task waits for</th><th scope="col">It may still do</th></tr></thead>
+    <tbody><tr><td>Evidence dependency</td><td>A source set, check result, or verified fact</td><td>Prepare the question, structure, or review packet</td></tr><tr><td>Decision dependency</td><td>A scope, policy, priority, or owner answer</td><td>Analyze options and surface the bounded decision</td></tr><tr><td>Artifact dependency</td><td>A specific draft, version, interface, or result</td><td>Define acceptance criteria and test plan</td></tr><tr><td>Access dependency</td><td>Authorized availability of the required system capability</td><td>Prepare the minimum capability request and alternative path</td></tr><tr><td>Review dependency</td><td>A reviewer answer for an earlier stage</td><td>Preserve the version and identify the re-review question</td></tr><tr><td>Merge dependency</td><td>Required child results and the parent’s combination criterion</td><td>Verify each child record and prepare the merge packet</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Do not call every ordered step a blocker</h2>
+      <p>Do not call every ordered step a blocker. A task is blocked when its next eligible contribution depends on a missing required state. If useful preparation remains, make that contribution a clear task rather than hiding it behind a broad waiting label.</p><p>For dependencies, waiting conditions, and their owners in agent work, see AI Agent Dependency Management.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-dependency-management/">AI Agent Dependency Management</a></p>
+    </section>
+    <section>
+      <h2>Define the merge point before children begin</h2>
+      <p>A split task needs a place where the parent becomes useful again. The merge point says which child outputs matter, who evaluates their relationship, what combination artifact or decision is expected, and what remains outside the merge.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Merge-point field</th><th scope="col">State it before splitting</th><th scope="col">Why it prevents drift</th></tr></thead>
+    <tbody><tr><td>Parent outcome</td><td>The single result the related tasks serve</td><td>Children do not optimize unrelated local goals</td></tr><tr><td>Required child outputs</td><td>Exact artifacts, evidence, decisions, or checks needed</td><td>The parent can tell when inputs are missing</td></tr><tr><td>Combination owner</td><td>Role that assembles, compares, or reviews the outputs</td><td>No agent assumes merge authority by convenience</td></tr><tr><td>Combination rule</td><td>How outputs are reconciled, cited, tested, or selected</td><td>Conflicts have a visible path to resolution</td></tr><tr><td>Parent acceptance</td><td>Review question and criteria for the combined result</td><td>Child completion is not mistaken for final acceptance</td></tr><tr><td>Continuing boundary</td><td>Separate action, owner, system check, or decision still needed</td><td>The merge does not overstate external execution</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>For example</h2>
+      <p>For example, three research tasks may each return a sourced brief, but the parent’s merge point is an editor’s decision about which claims belong in the final artifact. The research children can be done while the parent remains pending or blocked on that decision.</p><p>For turning adjacent discoveries into their own owned tasks rather than silent expansion, see AI Agent Follow-On Work.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-follow-on-work/">AI Agent Follow-On Work</a></p>
+    </section>
+    <section>
+      <h2>Set acceptance criteria at both levels</h2>
+      <p>Child acceptance tells the team whether a contribution is usable. Parent acceptance tells the team whether the combined outcome is ready for its next stage. These are related but distinct: a child can meet its criteria while the parent still needs a decision, conflict resolution, or verification.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Level</th><th scope="col">Acceptance question</th><th scope="col">Example evidence</th></tr></thead>
+    <tbody><tr><td>Child research task</td><td>Does the brief identify sources, conclusions, limits, and open questions?</td><td>Linked sources and labeled findings</td></tr><tr><td>Child artifact task</td><td>Is the named version complete for the stated boundary?</td><td>Version reference, checks, and reviewer request</td></tr><tr><td>Child decision-prep task</td><td>Is the decision packet sufficient for the owner to answer?</td><td>Options, tradeoffs, evidence, and question</td></tr><tr><td>Parent merge task</td><td>Do the required child outputs support the combined artifact?</td><td>Parent packet linking each child result</td></tr><tr><td>Parent review stage</td><td>Does the named owner accept the combined version for this stage?</td><td>Version-specific review answer</td></tr><tr><td>External-state claim</td><td>Does the appropriate target system support the asserted result?</td><td>System-native record or an acknowledged verification gap</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Write acceptance criteria before agents divide the task</h2>
+      <p>Write acceptance criteria before agents divide the task. That makes it possible to stop individual contributions truthfully rather than claiming success because a child posted some output.</p><p>For writing criteria an agent can be evaluated against, see AI Agent Acceptance Criteria.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-acceptance-criteria/">AI Agent Acceptance Criteria</a></p>
+    </section>
+    <section>
+      <h2>Keep split-task status honest while work converges</h2>
+      <p>The parent and children can be in different states at the same time. One child may be done, another claimed, and a third blocked; the parent remains the coordination record for the combined outcome. Status updates should state the relationship, not compress every child into a premature parent completion.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">State pattern</th><th scope="col">Parent should report</th><th scope="col">Child should report</th></tr></thead>
+    <tbody><tr><td>One child done, others active</td><td>Which required output is available and what remains</td><td>Result link and next relationship to the parent</td></tr><tr><td>One child blocked, useful work continues</td><td>Required state, owner, effect, and still-eligible work</td><td>Specific blocker and resume condition</td></tr><tr><td>All required children done</td><td>Inputs available for merge or parent review</td><td>Completion limited to the child’s accepted result</td></tr><tr><td>Child result rejected</td><td>Parent impact and whether alternate work is needed</td><td>Reviewed version, decision, and closed or revised path</td></tr><tr><td>New scope discovered</td><td>Parent decision needed and whether a follow-on is separate</td><td>Observation, evidence, and no implied task expansion</td></tr><tr><td>Parent accepted for stage</td><td>Combined version, next owner, and continuing limit</td><td>Child records remain historical inputs, not execution proof</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Make updates easy to inspect</h2>
+      <p>Make updates easy to inspect. “Evidence task complete; parent awaits editor’s source ruling” is more useful than “all done” because it preserves both the available result and the unresolved merge condition.</p><p>For useful blockers that state the missing prerequisite, effect, and owner, see AI Agent Blockers.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-blockers/">AI Agent Blockers</a></p>
+    </section>
+    <section>
+      <h2>Recombine results with a reviewable parent packet</h2>
+      <p>The parent should not merely collect links. It should state how the child outputs relate, which evidence or artifacts are current, where they conflict, and what answer or next operation is now requested. That gives the merge owner a compact way to inspect the combined work.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Parent packet element</th><th scope="col">Include</th><th scope="col">Merge owner can answer</th></tr></thead>
+    <tbody><tr><td>Parent outcome</td><td>Original bounded goal and current stage</td><td>What combined result is under review</td></tr><tr><td>Child results</td><td>Links to exact artifacts, sources, checks, and status</td><td>Which required inputs are present</td></tr><tr><td>Relationship</td><td>How each child contributes or conflicts</td><td>What must be reconciled rather than averaged</td></tr><tr><td>Gaps</td><td>Missing dependency, evidence, owner answer, or verification</td><td>Whether the parent should wait, narrow, or route work</td></tr><tr><td>Proposed combination</td><td>Draft, decision, checklist, or selected path</td><td>Whether the merge meets stated criteria</td></tr><tr><td>Requested answer</td><td>Accept, changes, narrow, reject, route, defer, or verify</td><td>What happens to the parent next</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The merge owner can accept a combination for a stated stage</h2>
+      <p>The merge owner can accept a combination for a stated stage, request a targeted revision, or route a conflict. That answer does not automatically make a later external action authorized or executed; use the relevant role and target-system controls for those steps.</p><p>For closing the parent task with its result, verification path, limits, and follow-ons, see AI Agent Task Closure.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-task-closure/">AI Agent Task Closure</a></p>
+    </section>
+    <section>
+      <h2>Test whether a split makes work easier to verify</h2>
+      <p>Before creating child tasks, test whether the split leaves a reader with clearer boundaries than the original request. A good split lets each contributor stop honestly and lets the parent owner see the path back to one outcome.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Test</th><th scope="col">Ask</th><th scope="col">Healthy result</th></tr></thead>
+    <tbody><tr><td>Artifact test</td><td>Does each child have a distinct, reviewable result?</td><td>No two children are creating the same ambiguous object</td></tr><tr><td>Owner test</td><td>Is one person or agent accountable for each child and for the merge?</td><td>Participation does not become duplicate ownership</td></tr><tr><td>Dependency test</td><td>Is the required state and effect of waiting visible?</td><td>A blocker is distinguishable from ordinary sequence</td></tr><tr><td>Boundary test</td><td>Does each child preserve the parent’s non-goals and stop condition?</td><td>Work does not expand because it was divided</td></tr><tr><td>Acceptance test</td><td>Can each child and the parent be evaluated at their own level?</td><td>Child completion does not masquerade as final success</td></tr><tr><td>Merge test</td><td>Is there one clear combination artifact, decision, or review point?</td><td>Results can converge without an unowned synthesis</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>If the split fails a test</h2>
+      <p>If the split fails a test, keep the work together, revise the contracts, or open a focused decision about the boundary. More tasks are not evidence of better coordination.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Split an AI agent task in seven steps</h2>
+      
+      
+      <ol><li>State the parent outcome, current stage, and final acceptance question.</li><li>Identify distinct artifacts, owners, dependencies, risk boundaries, or review criteria that make separate tasks useful.</li><li>Give each child a compact contract with outcome, inputs, permitted operations, artifact, owner, and stop condition.</li><li>Link each child to the parent and name any required dependency state, owner, and effect of waiting.</li><li>Define child acceptance criteria and the parent’s merge criteria before work begins.</li><li>Name the merge owner, combination artifact or decision, and the continuing boundary after the merge.</li><li>Update parent and child tasks with truthful status, result links, blockers, and follow-ons until the parent receives its own review answer.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>The split is successful</h2>
+      <p>The split is successful when each task has a finite contribution and the original outcome remains visible. It is not successful merely because work was distributed across several agents.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Seven task-splitting mistakes that fragment agent work</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Splitting one inseparable artifact into competing tasks</h2>
+      <p>If several agents must continually edit or decide the same object, the split creates merge churn. Keep the artifact together or define a stable boundary and handoff between versions.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Making child tasks copies of the parent</h2>
+      <p>Each child needs a smaller distinct outcome, not the parent description repeated under new owners. Clarify the artifact, stop condition, and acceptance result for every contribution.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Giving several agents ownership of the same decision</h2>
+      <p>Agents can prepare options and evidence in parallel, but one accountable owner must make the policy, priority, scope, or review answer. Do not infer shared authority from shared participation.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating task order as a dependency without naming the required state</h2>
+      <p>“Do this after that” is not enough. State which source, artifact, decision, access path, or verification result the child needs and what work can still proceed while it waits.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Omitting the merge point until every child is done</h2>
+      <p>Without a combination owner and acceptance question, outputs accumulate without becoming a usable parent result. Define the merge packet and review rule before agents start.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Calling all child completion parent completion</h2>
+      <p>Children can finish their own results while the parent still needs synthesis, a decision, review, or an external verification. Report both levels honestly.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-interim-results/">AI Agent Interim Results: Return Useful Work Before Completion</a></p>
+    </section>
+    <section>
+      <h2>Letting a split create new authority or scope</h2>
+      <p>Dividing preparation, review, and execution does not authorize any later operation. Preserve the role boundaries and target-system controls for each child and the parent merge.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What is AI agent task splitting?</h3><p>It is the process of dividing a broad request into bounded related tasks when the work has distinct artifacts, owners, dependencies, acceptance criteria, or a clear merge point. The parent retains the combined outcome while children deliver independently useful results.</p></article>
+    <article class="seo-card"><h3>When should an agent split a task?</h3><p>Split when separate contributions can be owned, reviewed, and stopped independently and later contribute to one defined parent outcome. Keep work together when it still needs one artifact, one decision, or one inseparable verification path.</p></article>
+    <article class="seo-card"><h3>Can several agents work on one parent task?</h3><p>Yes, when each has a distinct child or related task with an explicit artifact, owner, boundary, and merge relationship. Several agents should not silently claim the same decision or edit the same artifact without a handoff.</p></article>
+    <article class="seo-card"><h3>What is a merge point in agent work?</h3><p>It is the named point where a parent owner combines or reviews required child results against one outcome and acceptance question. It can be a combined artifact, decision packet, review, or another bounded result—not an implied automatic merge.</p></article>
+    <article class="seo-card"><h3>How should split tasks handle blockers?</h3><p>Name the missing required state, its owner, the effect of waiting, and any work that remains eligible. One blocked child does not necessarily block every related task, but the parent must state how it affects the merge.</p></article>
+    <article class="seo-card"><h3>Does a completed child task prove the parent outcome is complete?</h3><p>No. It proves only the child result was completed or accepted for its own stated boundary. The parent still needs its merge criteria, reviewer answer, and any appropriate target-system verification before claiming the combined outcome.</p></article></div></section>
+      <section class="seo-band"><h2>Divide work without dividing responsibility</h2><p>AI agent task splitting makes complex work easier to inspect when every child has a real boundary and the parent keeps the one outcome in view. Split around distinct artifacts, owners, dependencies, and acceptance criteria; define the merge point before work begins; then report child and parent status separately. That creates useful parallelism without turning distributed tasks into unowned scope or imagined authority.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/ai-agent-task-management/">AI Agent Task Management</a> · <a href="/guides/ai-agent-work-contract/">AI Agent Work Contract</a> · <a href="/guides/ai-agent-dependency-management/">AI Agent Dependency Management</a> · <a href="/guides/ai-agent-decision-owner/">AI Agent Decision Owner</a> · <a href="/guides/ai-agent-follow-on-work/">AI Agent Follow-On Work</a> · <a href="/guides/ai-agent-acceptance-criteria/">AI Agent Acceptance Criteria</a> · <a href="/guides/ai-agent-task-closure/">AI Agent Task Closure</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

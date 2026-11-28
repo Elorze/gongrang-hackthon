@@ -1,0 +1,85 @@
+{
+  "build": "forest-room-1",
+  "status": "Guest entry verified on public HTTPS from deployment Mac, fresh Chrome per case",
+  "publicMainJsSha256": "1425e891c295049272ed883fa6d3a39c67ae5e82438bce0fcd9258d6452b0996",
+  "mainJsPath": "/journey/main.js",
+  "before": {
+    "entryDocuments": [
+      "/",
+      "/v2/public"
+    ],
+    "same": false,
+    "entryMs": 1747
+  },
+  "cases": {
+    "desktop": {
+      "same": true,
+      "entryDocuments": [
+        "/"
+      ],
+      "historyDocuments": [
+        "/"
+      ],
+      "entryMs": 158,
+      "dialogs": [],
+      "errors": [],
+      "auth": [],
+      "hit": "light"
+    },
+    "phone": {
+      "same": true,
+      "entryDocuments": [
+        "/"
+      ],
+      "historyDocuments": [
+        "/"
+      ],
+      "entryMs": 99,
+      "dialogs": [],
+      "errors": [],
+      "auth": [],
+      "hit": "light"
+    },
+    "live-desktop": {
+      "same": true,
+      "entryDocuments": [
+        "/"
+      ],
+      "historyDocuments": [
+        "/"
+      ],
+      "entryMs": 253,
+      "dialogs": [],
+      "errors": [],
+      "auth": [],
+      "hit": "forest"
+    },
+    "live-phone": {
+      "same": true,
+      "entryDocuments": [
+        "/"
+      ],
+      "historyDocuments": [
+        "/"
+      ],
+      "entryMs": 255,
+      "dialogs": [],
+      "errors": [],
+      "auth": [],
+      "hit": "forest"
+    }
+  },
+  "checks": [
+    "same Document and original forest canvas",
+    "search including a typed space, board, hash history",
+    "Back without intro, Forward, keyboard re-entry, standalone reload",
+    "no iframe or open dialog; guest-specific heading focus"
+  ],
+  "limits": [
+    "Single observations; click-to-visible-heading test timing, not compositor latency.",
+    "The public store had no messages. Escaping and nonempty rows covered locally.",
+    "Real Semi consent not exercised. Alias links explicitly to the registered login site; a read-only reachability check there timed out. No callback simulated.",
+    "No physical WeChat test; browser-chrome prompts are outside the page.",
+    "8 scoped tests passed. Separate legacy invite-worker test returned 503 vs expected 303. Legacy raw-CDP replay run timed out, foreground Chrome replay completed."
+  ]
+}

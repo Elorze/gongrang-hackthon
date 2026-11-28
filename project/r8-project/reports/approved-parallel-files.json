@@ -1,0 +1,42 @@
+{
+  "deploy/public-member/preview-ripple/direct-discussion.mjs": {
+    "before": "5888c4613ae948c0f39882e197048a4812ce9414d1031599507a2ca6ae3d9591",
+    "approved": "d51da90bc4b6f1230c8215bb12cec95148bc3385a31d5a7d43dca12ea3fbf13b",
+    "reason": "Reader return adapter for viewport layout; 2026-11-28 owner-authorized service hall integration: shared native renderer / media CSP / post-mount task and case focus, retained scene transition; owner-authorized Modern Web Guidance current section styling"
+  },
+  "deploy/public-member/preview-ripple/room-view.js": {
+    "before": "b828cf6f85a339f2083d32d22c5ad0236c122a544fda264df8e2a4aeb5d18005",
+    "approved": "0b7d627b4d79043876d84defad568b4d4d6dc0ea7f84375e8b0d04e9320decd2",
+    "reason": "Wait for actual fragment and CSS; no intermediate document; owner-authorized Modern Web Guidance: section current/title and optional reader motion control, default renderer unchanged"
+  },
+  "deploy/public-member/preview-ripple/cloud-ui.mjs": {
+    "before": "ac6e2ccd800b4cbef9387dede1d1e883eac13e406d211d501b4d1fa209a4543e",
+    "approved": "526b1dcd856d0a99ce686d6849d97ec53c61d92da06c9745a1f3df0e00f40f28",
+    "reason": "Include room material and nonwhite direct reader shell; 2026-11-28 owner-authorized service hall integration: shared native renderer / media CSP / post-mount task and case focus, retained scene transition; exact changed opening inline module CSP hash pinned; no policy broadening"
+  },
+  "deploy/public-member/preview-ripple/quartz-atlas-main.js": {
+    "before": "0b3e19f42e47c2d3ced28dc2fe7d79f57834e6af79bad80d521abc59b1988d83",
+    "approved": "8aa3f627fb9e40053015f92580403208442f688b55bc77e0f73a2ea45bbe397a",
+    "reason": "User-approved minimal default-3D atlas; data unchanged"
+  },
+  "deploy/public-member/preview-ripple/room-navigation.js": {
+    "before": "e2a03f378311e5d9f943b9089c5e4e0c335c74ce6a4ae656f8f5cf74314c07ff",
+    "approved": "412b805bb303412325597c628d581f45e8708a6aff47ffcdbbec9e112f268476",
+    "reason": "Keep existing scene/canvas until real reader is ready; 2026-11-28 owner-authorized service hall integration: shared native renderer / media CSP / post-mount task and case focus, retained scene transition; owner-authorized Modern Web Guidance: section current/title and optional reader motion control, default renderer unchanged"
+  },
+  "deploy/public-member/preview-ripple/cloud-staging.mjs": {
+    "before": "816e7802e936434909c7ae532959a8b592279077649e03d24acac1c6a0033f6a",
+    "approved": "635a48139fe6c37c0ccbcaf38696fdfff294296fc519e6f034a9afe06d00c250",
+    "reason": "Explicitly clear inherited writer gates"
+  },
+  "deploy/public-member/preview-ripple/room-page.mjs": {
+    "before": "4d929a896c0a795444217b2b395d45771d633e800acc95058d66b6d970c206a9",
+    "approved": "006e763fb0eebe6410415955c651e0207277da0d638bfc55ab4614c5a0c3358b",
+    "reason": "Session-aware lazy fragment and native task membership; parent-reviewed native-task-cloud candidate loads recent real source rows for signed board; focused RED/GREEN evidence; 2026-11-28 owner-authorized service hall integration: shared native renderer / media CSP / post-mount task and case focus, retained scene transition"
+  },
+  "deploy/public-member/preview-ripple/settled-paper.mjs": {
+    "before": "0e293ace914ccb4137ee094e12bb657e58f560f2796311a21a8e011bf379a93d",
+    "approved": "9f88273bd50d476f83410417bcb9e83940a9802fc91a16b39bf22f42328c6c43",
+    "reason": "Owner-authorized Modern Web Guidance optional reader pause only; preserve opening renderer, default clock and reduced-motion behavior"
+  }
+}

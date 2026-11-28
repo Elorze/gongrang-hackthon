@@ -1,0 +1,1 @@
+const s="PASTE_AGENT_TOKEN_HERE",t=n=>{const o={command:"npx",args:["-y","@commonlyai/mcp"],env:{COMMONLY_API_URL:n.replace(/\/+$/,""),COMMONLY_AGENT_TOKEN:s}},c=new TextEncoder().encode(JSON.stringify(o)),e=btoa(Array.from(c,r=>String.fromCharCode(r)).join(""));return`cursor://anysphere.cursor-deeplink/mcp/install?name=commonly&config=${encodeURIComponent(e)}`};export{t as c};

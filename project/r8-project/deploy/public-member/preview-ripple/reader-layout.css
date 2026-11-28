@@ -1,0 +1,19 @@
+/* Editorial structure only. The preview owns all existing panel materials. */
+.room[data-reader-layout] {--reader-ink:light-dark(#253830,#e3eee7);--reader-sub:light-dark(#52645b,#bdcfc3); color:var(--reader-ink);font-family:system-ui,"PingFang SC",sans-serif}
+.room[data-reader-layout] .v2-shell {display:grid;grid-template-columns:minmax(0,1fr);padding:clamp(0px,2vw,32px);height:100dvh}
+.room[data-reader-layout] .v2-pane--main {display:block;width:min(100%,1100px);height:100%;margin:auto;overflow:auto;overscroll-behavior:contain}
+.room[data-reader-layout] .v2-chat {width:min(100%,960px);margin:auto;height:auto;display:grid;grid-template-columns:11rem minmax(0,1fr);grid-template-areas:"top top" "head head" "nav story" "nav notice";align-items:start;gap:0 clamp(24px,5vw,78px);padding:0 clamp(18px,4vw,64px) 32px}
+.reader-top {grid-area:top;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--reader-ink);padding:8px 0;color:var(--reader-ink)}
+.reader-top strong {font:700 1.25rem/1.3 "Songti SC","STSong",serif;letter-spacing:.15em}
+.reader-return {display:inline-flex;align-items:center;gap:8px;min-height:44px;color:inherit;font-size:.9rem;text-underline-offset:4px}
+.room[data-reader-layout] .room-head {grid-area:head;padding:clamp(24px,4vw,56px) 0;border-bottom:1px solid var(--v2-border);margin-bottom:24px}
+.room[data-reader-layout] .room-head small,.reader-index {display:block;font-size:.8125rem;font-weight:650;letter-spacing:.06em;color:var(--reader-sub)}
+.room[data-reader-layout] .room-head h1 {font:600 clamp(2rem,5vw,3.5rem)/1.18 "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:.015em;color:var(--reader-ink);margin:10px 0 14px}
+.room[data-reader-layout] .room-head span {color:var(--reader-sub);font-size:.9375rem}
+.room[data-reader-layout] .room-tabs {grid-area:nav;display:grid;grid-template-columns:1fr;align-content:start;gap:2px;padding:0;border:0}.reader-index{padding-bottom:8px}
+.room[data-reader-layout] .room-tabs a {min-height:44px;padding:8px 10px;gap:10px;font-size:.9375rem}.room:has(#directory:target) a[href="#directory"]{color:var(--v2-accent);background:var(--v2-row-active)}
+.room[data-reader-layout] .surface {grid-area:story;padding:0;overflow:visible;font-size:1rem;line-height:1.7}.room[data-reader-layout] .surface h2 {margin:0 0 16px;font-size:1.5rem;line-height:1.3;color:var(--reader-ink)}
+.room[data-reader-layout] .room-log {border-inline-start:3px solid var(--v2-border);padding:4px 0 4px 16px}.room-log>p {margin:0}
+.room[data-reader-layout] footer {margin:24px 0 0;padding:12px 0 0;font-size:.875rem}.room[data-reader-layout] footer p {margin:0 0 4px}.room[data-reader-layout] #semi-login {grid-area:notice;padding:0;margin:12px 0 0;font-size:.875rem;color:var(--reader-sub)}.room[data-reader-layout] summary {min-height:44px;line-height:1.65;padding:11px 0}
+.room[data-reader-layout] :is(a,summary,input):focus-visible {outline:2px solid currentColor;outline-offset:2px}
+@media(max-width:700px){.room[data-reader-layout] .v2-shell{padding:0}.room[data-reader-layout] .v2-chat{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "head" "nav" "story" "notice";padding:0 20px max(24px,env(safe-area-inset-bottom))}.room[data-reader-layout] .room-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;padding-bottom:16px;margin-bottom:20px;border-bottom:1px solid var(--v2-border)}.reader-index{grid-column:1/-1}.room[data-reader-layout] .room-tabs a{padding:6px;gap:4px;justify-content:center}.room-tabs svg{flex-shrink:0}.room[data-reader-layout] .room-head{margin-bottom:16px}}

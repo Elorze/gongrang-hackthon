@@ -1,0 +1,593 @@
+name: Deploy Dev
+
+# ADR-009 Phase 3: GitHub Actions → GKE commonly-dev via Workload Identity Federation.
+# No long-lived service account JSON in repo secrets; a fresh OIDC token is minted
+# per run and exchanged for a short-lived GCP access token.
+#
+# Trigger is intentionally workflow_dispatch only for the first rollout — once one
+# successful run lands, a follow-up PR flips to `push: branches: [main]` for
+# auto-deploy-on-merge. Phase 4 layers on post-deploy smoke probes + rollback.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag override (defaults to the short SHA of the deployed commit)'
+        required: false
+        default: ''
+      ref:
+        description: 'Full 40-character commit SHA to deploy (defaults to main HEAD). It needs a green staging-smoke.'
+        required: false
+        default: ''
+      allow_without_staging_smoke:
+        description: 'EMERGENCY: deploy prod even without a green staging-smoke on this SHA'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  id-token: write     # required to mint the OIDC token for google-github-actions/auth
+  contents: read
+  statuses: read      # read the staging-smoke commit status for the prod-promote gate
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  # PROJECT_ID read from DEV_GCP_PROJECT_ID secret (not committed per sensitive-data policy).
+  # Exported per-job via a setup step below.
+  REGION: us-central1
+  AR_REPO: docker
+  CLUSTER: commonly-dev
+  NAMESPACE: commonly-dev
+
+jobs:
+  # Prod-promote gate (Sam, 2026-10-23): no prod deploy without a green `staging-smoke`
+  # commit status on this exact SHA. Deploy Staging runs the Tier-1 UI smoke and posts that
+  # status; this job reads it and blocks the deploy if it is not success. The
+  # allow_without_staging_smoke input is the explicit emergency override.
+  #
+  # The run is always dispatched on main, which the deploy identity trusts. `inputs.ref` picks
+  # which commit it builds: a commit that is not main HEAD, e.g. a release commit holding main's
+  # reviewed changes up to a point plus a cherry-picked fix. Only a full SHA is accepted, and the
+  # deploy job checks out the SHA this job resolved, never a branch name.
+  require_staging_smoke:
+    name: Require green staging-smoke on this SHA
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve the commit to deploy
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          HEAD_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REF" ]; then
+            echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+            echo "Deploying main HEAD $HEAD_SHA"
+            exit 0
+          fi
+          if ! printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error title=ref::ref must be a full 40-character lowercase commit SHA (got: $REF)"
+            exit 1
+          fi
+          FOUND=$(gh api "repos/$REPO/commits/$REF" --jq .sha 2>/dev/null || echo "")
+          if [ "$FOUND" != "$REF" ]; then
+            echo "::error title=ref::commit $REF is not in $REPO"
+            exit 1
+          fi
+          echo "sha=$REF" >> "$GITHUB_OUTPUT"
+          echo "::notice title=ref::Deploying $REF instead of main HEAD $HEAD_SHA"
+
+      - name: Gate on the staging-smoke commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+          REPO: ${{ github.repository }}
+          ALLOW: ${{ inputs.allow_without_staging_smoke }}
+        run: |
+          set -uo pipefail
+          if [ "$ALLOW" = "true" ]; then
+            echo "::warning title=staging-smoke gate::bypassed via allow_without_staging_smoke=true"
+            exit 0
+          fi
+          # Latest staging-smoke by created_at, tiebreak id; if a failure and a success share the
+          # newest created_at (same-second race) prefer failure, so the gate fails closed.
+          STATE=$(gh api "repos/$REPO/commits/$SHA/statuses" \
+            --jq '[.[]|select(.context=="staging-smoke")] | if length==0 then "" else ((max_by(.created_at).created_at) as $m | [.[]|select(.created_at==$m)] | (if any(.[]; .state=="failure") then "failure" else (sort_by(.id)|last|.state) end)) end' 2>/dev/null || echo "")
+          echo "staging-smoke on $SHA = ${STATE:-<none>}"
+          if [ "$STATE" != "success" ]; then
+            echo "::error title=staging-smoke gate::no green staging-smoke on $SHA (got: ${STATE:-none}). Deploy Staging on this SHA first (it runs the Tier-1 smoke and posts the status), or re-dispatch with allow_without_staging_smoke=true for an emergency."
+            exit 1
+          fi
+
+  deploy:
+    name: Build + push + helm upgrade
+    needs: require_staging_smoke
+    runs-on: ubuntu-latest
+    environment: dev
+    # 45, not 30: a bad image makes `kubectl rollout status` wait its full 8m per
+    # stuck workload before the rollout step fails, and the rollback step then needs
+    # its own window. 30m could see GitHub cancel the job mid-rollback (cancellation
+    # does not satisfy failure(), so the rollback would not re-run). 45m reserves room.
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.require_staging_smoke.outputs.sha }}
+
+      - name: Compute image tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then
+            echo "tag=${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Export PROJECT_ID from secret
+        env:
+          DEV_GCP_PROJECT_ID: ${{ secrets.DEV_GCP_PROJECT_ID }}
+        run: echo "PROJECT_ID=${DEV_GCP_PROJECT_ID}" >> "$GITHUB_ENV"
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+
+      - name: Materialize private values overlay (runner-only)
+        # DEV_HELM_VALUES_PRIVATE holds real GCP project ID / PG host / AR repos
+        # / ESO SA email. Kept out of the OSS repo per sensitive-data policy.
+        # Written to $RUNNER_TEMP, auto-cleaned when the runner teardowns.
+        run: |
+          printf '%s\n' "${DEV_HELM_VALUES_PRIVATE}" > "$RUNNER_TEMP/values-private.yaml"
+          echo "Wrote $(wc -l < "$RUNNER_TEMP/values-private.yaml") lines to $RUNNER_TEMP/values-private.yaml"
+        env:
+          DEV_HELM_VALUES_PRIVATE: ${{ secrets.DEV_HELM_VALUES_PRIVATE }}
+
+      - name: Materialize hosted-MCP allowlist overlay (runner-only)
+        # Per-instance hostedMcp.hiddenEntryUserAllowlist, kept out of the repo
+        # like the overlay above. Unset, it writes an empty overlay and the
+        # chart default ({}) applies.
+        run: |
+          printf '%s\n' "${DEV_HELM_HIDDENMCP_ALLOWLIST}" > "$RUNNER_TEMP/allowlist.yaml"
+        env:
+          DEV_HELM_HIDDENMCP_ALLOWLIST: ${{ secrets.DEV_HELM_HIDDENMCP_ALLOWLIST }}
+
+      - name: Materialize agent-computer overlay (runner-only)
+        # Per-instance agentComputer.users and agentComputer.steel.gate.imageTag
+        # (docs/runbooks/agent-computer-steel.md), kept out of the repo like the
+        # overlays above. Unset, it writes an empty overlay: users stays [] and
+        # no browser renders.
+        run: |
+          printf '%s\n' "${DEV_HELM_AGENT_COMPUTER}" > "$RUNNER_TEMP/agent-computer.yaml"
+        env:
+          DEV_HELM_AGENT_COMPUTER: ${{ secrets.DEV_HELM_AGENT_COMPUTER }}
+
+      - name: Materialize usage-internal overlay (runner-only)
+        # Per-instance backend.env.usageInternalUsernames (docs/development/usage-events.md):
+        # our own accounts, whose usage events are flagged internal. Kept out of
+        # the repo like the overlays above. Unset, it writes an empty overlay and
+        # the chart leaves USAGE_INTERNAL_USERNAMES unset.
+        run: |
+          printf '%s\n' "${DEV_HELM_USAGE_INTERNAL}" > "$RUNNER_TEMP/usage-internal.yaml"
+        env:
+          DEV_HELM_USAGE_INTERNAL: ${{ secrets.DEV_HELM_USAGE_INTERNAL }}
+
+      - name: Build + push backend image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          REPO=${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/commonly-backend
+          docker build backend -t "$REPO:$TAG"
+          docker push "$REPO:$TAG"
+
+      - name: Build + push frontend image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          REACT_APP_SENTRY_DSN: ${{ secrets.DEV_SENTRY_FRONTEND_DSN }}
+        run: |
+          REPO=${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/commonly-frontend
+          docker build frontend \
+            --build-arg REACT_APP_API_URL=https://api.commonly.me \
+            --build-arg REACT_APP_SHOWCASE_POD_ID=6a507c9b792f1ed2cbfec648 \
+            --build-arg REACT_APP_COMMUNITY_POD_ID=6a5fe677306155f677c26abf \
+            --build-arg REACT_APP_COMMUNITY_INVITE_TOKEN=7b91255f18ae3c0ae3721707a6613731 \
+            --build-arg REACT_APP_TELEGRAM_BOT_HANDLE=Commonly240Bot \
+            --build-arg "REACT_APP_VERSION=$TAG" \
+            --build-arg "REACT_APP_SENTRY_DSN=$REACT_APP_SENTRY_DSN" \
+            -t "$REPO:$TAG"
+          docker push "$REPO:$TAG"
+
+      - name: Build + push commonly-bot image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          REPO=${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/commonly-bot
+          docker build external/commonly-agent-services -t "$REPO:$TAG"
+          docker push "$REPO:$TAG"
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.REGION }}
+
+      # Record the revision Helm currently has as `deployed` — the last known-good
+      # release — BEFORE the upgrade, so the rollback step can return to exactly this
+      # revision instead of inferring one by arithmetic after a failed upgrade (a
+      # failed retry can leave a bad image at CUR-1). 0 == no prior deploy (first
+      # install): nothing to roll back to.
+      - name: Record the current good revision (for rollback)
+        id: prerev
+        run: |
+          set -uo pipefail
+          HIST=$(helm history commonly-dev -n "$NAMESPACE" -o json 2>/dev/null || echo '[]')
+          PRE=$(printf '%s' "$HIST" | jq -r '[.[] | select(.status=="deployed")] | (sort_by(.revision) | last | .revision) // 0')
+          echo "prerev=$PRE" >> "$GITHUB_OUTPUT"
+          echo "Pre-upgrade good (deployed) revision: $PRE"
+
+      # `--wait` is deliberately NOT used here. It waits for EVERY resource in
+      # the release, so any long-unhealthy auxiliary workload fails a deploy
+      # that actually succeeded. On 2026-08-04 that produced five consecutive
+      # false failures: `litellm` (CrashLoopBackOff, 561 restarts over 2d10h)
+      # and `cloud-codex-cody` (Init:CrashLoopBackOff) never become ready, so
+      # `--wait` burned the full 10m timeout and exited non-zero while
+      # backend/frontend/commonly-bot had all rolled out
+      # correctly minutes earlier.
+      #
+      # The error it surfaces — `client rate limiter Wait returned an error:
+      # context deadline exceeded` — reads like throttling and is not: the
+      # release already runs --burst-limit 200 --qps 100 (#245). It is the
+      # context deadline expiring while waiting on pods that will never be
+      # ready. Raising the limiter cannot fix it.
+      #
+      # The cost of the false failure was not the red check. It was that helm
+      # records a failed upgrade, so the newest revision helm considers
+      # `deployed` went stale by days — and a bare `helm rollback` during an
+      # incident silently reverts every deploy since, which by then included
+      # two auth fixes. Rollback safety depends on this job telling the truth.
+      - name: Helm upgrade commonly-dev
+        id: helm
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          helm upgrade commonly-dev k8s/helm/commonly -n "$NAMESPACE" \
+            -f k8s/helm/commonly/values.yaml \
+            -f k8s/helm/commonly/values-dev.yaml \
+            -f "$RUNNER_TEMP/values-private.yaml" \
+            -f "$RUNNER_TEMP/allowlist.yaml" \
+            -f "$RUNNER_TEMP/agent-computer.yaml" \
+            -f "$RUNNER_TEMP/usage-internal.yaml" \
+            --set backend.image.tag="$TAG" \
+            --set frontend.image.tag="$TAG" \
+            --set agents.commonlyBot.image.tag="$TAG" \
+            --timeout 10m \
+            --burst-limit 200 \
+            --qps 100
+
+      # Verify exactly what this job deploys: the workloads whose image
+      # tags it sets above. Scoping the check to them is the point — an
+      # unrelated unhealthy workload is a real problem, but it is not THIS
+      # job's failure, and conflating the two is what made the signal
+      # worthless. Anything outside this list is deliberately not gated here;
+      # it needs its own alerting rather than a deploy that cries wolf.
+      #
+      # `kubectl rollout status` is the honest instrument: it returns non-zero
+      # on a genuine stuck rollout, so a real regression still fails the job.
+      #
+      # The list is DERIVED from the cluster, never hardcoded. The hardcoded
+      # version waited 8 minutes for a workload #1051 had parked
+      # (enabled: false removes the Deployment entirely), which made every
+      # deploy go red while succeeding — alarm fatigue over the exact signal
+      # this step exists to give. Deriving also means a future workload joins
+      # the gate the moment its chart ships it, and a parked one leaves it the
+      # moment it is disabled — the gate follows the release, not a memory of
+      # it. A deployment scaled to zero passes instantly (0 of 0 updated),
+      # which is correct: parked is not stuck.
+      # The deployment LOOKUP is its own step, deliberately BEFORE the rollout check and
+      # NOT referenced by the rollback gate. A transient `kubectl get deploy` failure
+      # after a good helm upgrade must not be read as a stuck rollout: if it were in the
+      # rollout step, the empty result would fail that step and the gate would demote a
+      # healthy release over an API blip. Here a lookup error (or a confirmed-empty
+      # managed set) fails the JOB for a human, while the rollout step stays skipped
+      # (outcome != 'failure'), so no rollback fires. Retry rides out a blip.
+      - name: List the workloads to verify (lookup, not a rollout check)
+        id: deploylist
+        run: |
+          set -uo pipefail
+          MANAGED=" backend backend-worker frontend commonly-bot "
+          ALL=""
+          for attempt in 1 2 3; do
+            if ALL=$(kubectl get deploy -n "$NAMESPACE" -o name) && [ -n "$ALL" ]; then break; fi
+            echo "deploy lookup attempt $attempt returned nothing/failed; retrying in 5s"; ALL=""; sleep 5
+          done
+          if [ -z "$ALL" ]; then
+            echo "::error title=Deploy lookup failed::could not list deployments in $NAMESPACE after retries — cluster/API unreachable. NOT a rollout failure; the running release is left in place (no rollback)."
+            exit 1
+          fi
+          # Intersect the cluster's deployments with the workloads this job image-tags —
+          # backend (+ worker), frontend, commonly-bot. A parked workload
+          # (enabled:false removes the Deployment) drops out;
+          # an unrelated unhealthy workload (litellm, redis, cloud-codex, ops-runner,
+          # cloudflared) is never this job's failure. A scaled-to-zero managed workload
+          # passes rollout instantly (0 of 0 updated) — parked is not stuck.
+          TARGETS=""
+          for d in $ALL; do
+            n=${d##*/}
+            case "$MANAGED" in *" $n "*) TARGETS="$TARGETS $d" ;; esac
+          done
+          if [ -z "$TARGETS" ]; then
+            echo "::error title=No managed workloads::none of backend/frontend/commonly-bot present in $NAMESPACE (cluster reachable). A human should look; not auto-rolling back."
+            exit 1
+          fi
+          echo "targets=$TARGETS" >> "$GITHUB_OUTPUT"
+          echo "will verify:$TARGETS"
+
+      - name: Verify rollout of the deployed workloads
+        id: rollout
+        env:
+          TARGETS: ${{ steps.deploylist.outputs.targets }}
+        run: |
+          set -uo pipefail
+          # Short-circuit on the FIRST stuck workload. Each kubectl rollout status waits up
+          # to 8m; a bad image tag fails ALL managed workloads, so continuing would burn
+          # ~8m x N (~40m for 5) and could hit the 45m job cap before the rollback step
+          # runs. One failure already means the deploy is bad — stop and let failure()
+          # rollback fire. Only THIS step's failure is eligible for rollback.
+          for d in $TARGETS; do
+            echo "::group::rollout status $d"
+            if kubectl rollout status "$d" -n "$NAMESPACE" --timeout=8m; then
+              echo "$d: rolled out"; echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error title=Rollout failed::$d did not become ready within 8m — stopping verification; the deploy is failing and the rollback step will run"
+              exit 1
+            fi
+          done
+          echo "Deployed workloads live:$TARGETS"
+
+      # A pod can be Ready and still unable to serve chat. The backend decides
+      # once at boot whether Postgres is available, and /ready answers 200 in
+      # that degraded state. On 2026-09-25 a transient connect timeout at boot
+      # left /api/pg/messages unmounted on the only replica, chat history 404
+      # for minutes, and this job green. Until readiness itself asserts it
+      # (TASK-168), ask the newest backend pod from the inside. Unauthenticated,
+      # a mounted /api/pg/messages answers 401 and an unmounted one 404.
+      - name: Verify the new backend serves chat
+        id: chat
+        # Deliberately not `always()` / `!cancelled()`: if an earlier step failed
+        # (image push, helm upgrade, GKE credentials) the cluster is unreachable
+        # or unchanged, and this step would then report "Chat unavailable on the
+        # new backend" for a reason that has nothing to do with chat. The case
+        # that needs it is the one below — the rollout gate failing on its own.
+        #
+        # 2026-09-27: a stuck rollout (readiness refusing a pod that was in fact
+        # serving 401s) exited 1 inside the rollout step, so this step was
+        # skipped and the operator got "backend did not become ready within 8m"
+        # with no 401-vs-404 discriminator attached. That discriminator is what
+        # separates "readiness is lying about a working pod" from "the pod is
+        # broken", and it was absent exactly when it was needed.
+        if: ${{ success() || steps.rollout.outcome == 'failure' }}
+        run: |
+          set -uo pipefail
+          POD=$(kubectl get pod -n "$NAMESPACE" -l app=backend \
+            -o jsonpath='{range .items[*]}{.status.startTime}{" "}{.metadata.name}{" "}{.metadata.deletionTimestamp}{"\n"}{end}' \
+            | awk 'NF == 2' | sort | tail -1 | awk '{print $2}')
+          if [ -z "$POD" ]; then
+            echo "::error title=Chat check failed::no running backend pod found"
+            exit 1
+          fi
+          echo "Checking $POD"
+          for attempt in 1 2 3 4 5 6; do
+            STATUS=$(kubectl exec -n "$NAMESPACE" "$POD" -c backend -- curl -s http://localhost:5000/api/pg/status || true)
+            ROUTE=$(kubectl exec -n "$NAMESPACE" "$POD" -c backend -- curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/pg/messages/000000000000000000000000 || true)
+            echo "attempt $attempt: pg/status=$STATUS pg/messages=$ROUTE"
+            if [[ "$STATUS" == *'"available":true'* ]] && [ "$ROUTE" = "401" ]; then
+              echo "$POD serves chat."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Chat unavailable on the new backend::$POD has pg/status=$STATUS and pg/messages=$ROUTE (401 means mounted, 404 unmounted). Chat history fails until the pod restarts: kubectl rollout restart deploy/backend -n $NAMESPACE"
+          exit 1
+
+      # A real hosted-agent turn through the live injection guard, for an agent named after a
+      # guard keyword — the class that 400'd a design partner every turn until #3285. Exit 3 =
+      # the guard blocked the turn, so fail the job and let the rollback step below fire; exit 2
+      # = inconclusive and exit 1 = kubectl/node failed, both warn only and never roll back.
+      # ~30s and 4 model turns, sharing the hosted cap with any hand run, so the
+      # concurrency:deploy-dev group (no cancel-in-progress) keeps deploys serial — a hand run
+      # during a deploy is the case to avoid. The script comes from the dispatched checkout, so
+      # it matches this release even while ops-runner is still rolling to the new image. The
+      # deploy service account needs pods/exec on litellm and ops-runner (it already execs the
+      # backend pod above). See docs/runbooks/guard-name-canary.md.
+      - name: Guard-name canary
+        id: canary
+        run: |
+          set -uo pipefail
+          KW=$(kubectl exec -i -n "$NAMESPACE" deploy/litellm -c litellm -- \
+                 /app/.venv/bin/python3 -I - < scripts/guard-keywords-dump.py) || KW=''
+          # Actions runs this under `bash -e`; `|| CODE=$?` keeps a non-zero
+          # exit from ending the step before it is read.
+          CODE=0
+          kubectl exec -i -n "$NAMESPACE" deploy/ops-runner -c ops-runner -- \
+            env NODE_PATH=/app/node_modules CANARY_RUN=1 CANARY_GUARD_KEYWORDS="$KW" \
+            node - < scripts/guard-name-canary.js || CODE=$?
+          if [ "$CODE" = 3 ]; then
+            echo "::error title=Guard-name canary blocked::the injection guard stopped a turn for an agent named after a guard keyword; see the check lines above"
+            exit 1
+          fi
+          if [ "$CODE" != 0 ]; then
+            echo "::warning title=Guard-name canary inconclusive::exit $CODE; read the check lines above"
+          fi
+
+      # Record THIS release as rollout-verified (and, for dev, chat-verified), so the rollback
+      # step below returns to a revision that actually passed verification — never merely "last
+      # deployed". With auto-deploy, a deploy cancelled mid-verify by a newer push leaves an
+      # unverified image at helm status=deployed, and prerev (last deployed) would pick it as the
+      # rollback target. Written ONLY after the rollout AND chat gates passed (if: success() =>
+      # no earlier step failed), so it always names a revision whose managed workloads became
+      # ready and whose backend served chat.
+      - name: Record this release as rollout-verified (rollback target)
+        if: success()
+        run: |
+          set -uo pipefail
+          CURREV=$(helm history commonly-dev -n "$NAMESPACE" -o json 2>/dev/null | jq -r '.[-1].revision // 0')
+          if [ "${CURREV:-0}" = "0" ]; then
+            echo "::warning title=No revision to record::helm reports no current revision for commonly-dev; leaving the verified pointer unchanged."
+            exit 0
+          fi
+          if kubectl create configmap deploy-verified-revision -n "$NAMESPACE" \
+               --from-literal=revision="$CURREV" \
+               --dry-run=client -o yaml | kubectl apply -f -; then
+            echo "Recorded rollout-verified revision $CURREV for commonly-dev rollback."
+          else
+            echo "::warning title=Record failed::could not write the verified-revision ConfigMap ($CURREV) for commonly-dev; the next rollback will fall back to last-deployed. Check the deploy service account's configmap RBAC."
+          fi
+
+      # The heavy test matrix is leaving the merge
+      # path, so a bad image can reach prod and this post-deploy verify is the net. If any
+      # deploy/verify step above failed, undo this release in-cluster by rolling back to the
+      # previous helm revision, so prod self-heals without waiting for a human. The job still
+      # ends red, which makes the auto-deploy dispatcher write auto-deploy.hold and stop
+      # re-dispatching (Mac-side). Rolls back to the revision recorded as good before this
+      # upgrade (steps.prerev); a no-op at first install, if the cluster is unreachable, or
+      # if the upgrade created no new revision (live release unchanged). Gated on the helm
+      # upgrade or a verify step failing (not bare failure()), so a pre-deploy failure (checkout,
+      # auth, build/push) never demotes a healthy release.
+      - name: Roll back on a failed deploy
+        if: ${{ failure() && (steps.helm.outcome == 'failure' || steps.rollout.outcome == 'failure' || steps.chat.outcome == 'failure' || steps.canary.outcome == 'failure') }}
+        env:
+          PRE: ${{ steps.prerev.outputs.prerev }}
+        run: |
+          set -uo pipefail
+          HIST=$(helm history commonly-dev -n "$NAMESPACE" -o json 2>/dev/null || echo '[]')
+          CUR=$(printf '%s' "$HIST" | jq -r '.[-1].revision // 0')
+          # Roll back to the revision THIS workflow last recorded as rollout-verified (the
+          # deploy-verified-revision ConfigMap), never to "last deployed": a deploy cancelled
+          # mid-verify by a newer push leaves an unverified image at helm status=deployed, which
+          # prerev would wrongly pick. Distinguish a genuinely-absent ConfigMap (first failed
+          # deploy after this change) from a read ERROR: absent -> fall back to prerev; any other
+          # kubectl/API error -> FAIL CLOSED, do NOT roll back to a possibly-unverified revision.
+          # Two further no-ops, each a release we must NOT demote: no target at all (first
+          # install) -> nothing to roll back to; CUR == TARGET -> the upgrade failed before Helm
+          # created a revision (chart load / values parse) or the live release already is the
+          # verified one, so leave it.
+          if CMOUT=$(kubectl get configmap deploy-verified-revision -n "$NAMESPACE" -o jsonpath='{.data.revision}' 2>&1); then
+            GOOD="$CMOUT"
+          elif printf '%s' "$CMOUT" | grep -q 'NotFound'; then
+            GOOD=""
+            echo "no verified-revision ConfigMap yet (first failed deploy after this change); falling back to last-deployed."
+          else
+            echo "::error title=Rollback aborted::could not read commonly-dev's verified-revision ConfigMap (not a NotFound): $CMOUT — NOT rolling back to a possibly-unverified revision. Investigate and roll back by hand."
+            exit 1
+          fi
+          TARGET="$GOOD"
+          if [ -z "$TARGET" ] || [ "$TARGET" = "0" ]; then
+            echo "::warning title=No verified revision::no rollout-verified revision recorded for commonly-dev; falling back to last-deployed $PRE (may not have passed verification)."
+            TARGET="$PRE"
+          fi
+          if [ "${CUR:-0}" = "0" ] || [ "${TARGET:-0}" = "0" ] || [ -z "${TARGET:-}" ]; then
+            echo "::warning title=No rollback target::commonly-dev has no good revision to roll back to (CUR=${CUR:-0} TARGET=${TARGET:-0})."
+            exit 0
+          fi
+          if [ "$CUR" = "$TARGET" ]; then
+            echo "::warning title=No rollback needed::the live release already is the verified revision (CUR==TARGET==$TARGET); the release is unchanged."
+            exit 0
+          fi
+          echo "Rolling commonly-dev back: revision $CUR -> $TARGET (last rollout-verified)"
+          # No `--wait`: like the upgrade above, a release-wide wait can be blocked by an
+          # unrelated unhealthy workload and would then record the rollback itself as
+          # failed, leaving the bad revision marked deployed. Apply, then verify only the
+          # workloads this job manages. Check the exit explicitly: a swallowed failure (e.g.
+          # $TARGET aged out of helm history after a streak of failed deploys) would otherwise
+          # print the "rolled back" line below while the bad release stays live.
+          if ! helm rollback commonly-dev "$TARGET" -n "$NAMESPACE" --timeout 8m; then
+            echo "::error title=Rollback FAILED::helm could not roll back commonly-dev to $TARGET (aged out of history?); the bad release is STILL LIVE — manual intervention required."
+            exit 1
+          fi
+          MANAGED=" backend backend-worker frontend commonly-bot "
+          for d in $(kubectl get deploy -n "$NAMESPACE" -o name); do
+            n=${d##*/}
+            case "$MANAGED" in *" $n "*) : ;; *) continue ;; esac
+            kubectl rollout status "$d" -n "$NAMESPACE" --timeout=8m \
+              || echo "::warning title=Rollback not yet ready::$d did not report ready within 8m after rollback to $TARGET; check the cluster."
+          done
+          echo "::error title=Deploy rolled back::commonly-dev rolled back to revision $TARGET after a failed deploy. Investigate the bad image before the next deploy."
+
+      # The stranger journey walks signup -> Scout's welcome -> a real question
+      # -> the connect card against the release just deployed
+      # (docs/runbooks/alerting.md#stranger-journey). It runs as a Job from the
+      # same CronJob as the daily run, so its result lands in Cloud Logging and
+      # pages the same way. This step waits so the deploy log carries the
+      # verdict, but never fails the deploy on it: the release is already
+      # serving, and the alert is the response path.
+      - name: Run the stranger journey against this release
+        if: success()
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -uo pipefail
+          if ! kubectl get cronjob stranger-journey -n "$NAMESPACE" >/dev/null 2>&1; then
+            echo "No stranger-journey CronJob in this release; skipping."
+            exit 0
+          fi
+          JOB="stranger-journey-deploy-${TAG}-${GITHUB_RUN_ATTEMPT}"
+          kubectl create job --from=cronjob/stranger-journey "$JOB" -n "$NAMESPACE"
+          for _ in $(seq 1 60); do
+            DONE=$(kubectl get job "$JOB" -n "$NAMESPACE" -o jsonpath='{.status.succeeded}{.status.failed}')
+            [ -n "$DONE" ] && break
+            sleep 10
+          done
+          kubectl logs "job/$JOB" -n "$NAMESPACE" --tail=12 || true
+          if [ "$(kubectl get job "$JOB" -n "$NAMESPACE" -o jsonpath='{.status.succeeded}')" = "1" ]; then
+            echo "::notice title=Stranger journey::passed on $TAG"
+          else
+            echo "::warning title=Stranger journey did not pass on $TAG::read the job log above; the journey alert pages on a failed step"
+          fi
+
+      # Unhealthy workloads outside the deployed set are surfaced, never
+      # failed on. Silence here is how litellm accumulated 561 restarts
+      # without anyone noticing; failing on it is how five good deploys got
+      # marked bad. A notice is the correct middle.
+      - name: Note any unhealthy workloads outside the deployed set
+        if: always()
+        run: |
+          set -uo pipefail
+          UNHEALTHY=$(kubectl get deploy -n "$NAMESPACE" \
+            -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name}{" "}{.status.readyReplicas}{"\n"}{end}' \
+            | awk '$2 == "" || $2 == 0 { printf "%s ", $1 }')
+          if [ -n "$UNHEALTHY" ]; then
+            echo "::notice title=Unhealthy workloads (not deployed by this job)::$UNHEALTHY"
+          else
+            echo "No unhealthy workloads in $NAMESPACE."
+          fi
+
+      - name: Report deploy outcome
+        if: always()
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          STATUS: ${{ job.status }}
+        run: |
+          HELM_REV=$(helm history commonly-dev -n "$NAMESPACE" -o json 2>/dev/null | jq -r '.[-1].revision // "unknown"')
+          echo "::notice title=Dev deploy::status=$STATUS tag=$TAG helm_revision=$HELM_REV"

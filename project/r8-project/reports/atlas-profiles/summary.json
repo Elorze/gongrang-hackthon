@@ -1,0 +1,81 @@
+{
+  "before": {
+    "profiles": 320,
+    "relationships": 378,
+    "bio_ge_35_han": 0,
+    "long_bio_ge_160_han": 0,
+    "three_experiences": 24,
+    "two_resources": 200,
+    "exactly_one_experience_and_resource": 120,
+    "experiences_total": 544,
+    "resources_total": 520,
+    "experience_text_ge_45_han": 0,
+    "resource_text_ge_40_han": 0,
+    "four_part_case": 0,
+    "explicit_fiction_notice": 296,
+    "empty_relationship_notes": 258,
+    "relationship_notes_ge_70_han": 0,
+    "unique_bios_without_member_numbers": 202,
+    "unique_long_bios_without_member_numbers": 320,
+    "unique_experience_texts_without_member_numbers": 251,
+    "unique_resource_texts_without_member_numbers": 51,
+    "unique_relationship_notes": 121
+  },
+  "after": {
+    "profiles": 320,
+    "relationships": 378,
+    "bio_ge_35_han": 320,
+    "long_bio_ge_160_han": 320,
+    "three_experiences": 320,
+    "two_resources": 320,
+    "exactly_one_experience_and_resource": 0,
+    "experiences_total": 960,
+    "resources_total": 640,
+    "experience_text_ge_45_han": 960,
+    "resource_text_ge_40_han": 640,
+    "four_part_case": 320,
+    "explicit_fiction_notice": 320,
+    "empty_relationship_notes": 0,
+    "relationship_notes_ge_70_han": 378,
+    "unique_bios_without_member_numbers": 320,
+    "unique_long_bios_without_member_numbers": 320,
+    "unique_experience_texts_without_member_numbers": 960,
+    "unique_resource_texts_without_member_numbers": 640,
+    "unique_relationship_notes": 378
+  },
+  "han_length_distribution": {
+    "bio_han": {
+      "min": 55,
+      "median": 67.0,
+      "max": 80
+    },
+    "long_bio_han": {
+      "min": 339,
+      "median": 464.0,
+      "max": 517
+    },
+    "experience_han": {
+      "min": 85,
+      "median": 136.5,
+      "max": 204
+    },
+    "resource_han": {
+      "min": 119,
+      "median": 130.0,
+      "max": 139
+    },
+    "relationship_note_han": {
+      "min": 199,
+      "median": 229.0,
+      "max": 261
+    }
+  },
+  "profile_pass_count": 320,
+  "relationship_pass_count": 378,
+  "protected_preview_file_count": 28,
+  "protected_preview_file_pass_count": 27,
+  "protected_preview_drift": [
+    "deploy/public-member/preview-ripple/quartz-atlas-main.js"
+  ],
+  "data_sha256": "d9d382b00ee151a3fd65faed749f170d6b0d41637882f25125aeae78328d5e94"
+}

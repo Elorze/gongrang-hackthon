@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {serviceCSS} from '../deploy/public-member/service-layout.mjs';
+test('approved 4:5 poster geometry is reserved before image download, preventing link movement',()=>{assert.match(serviceCSS,/\.service-case img\{aspect-ratio:4 \/ 5;height:auto/);});
+test('public capability metadata does not advertise a missing old Mac worker or vendor API',()=>{const d=JSON.parse(readFileSync(new URL('../deploy/public-member/tenant/public-features.json',import.meta.url)));assert.equal(d.automaticVendorInvocation,false);assert.equal(d.financialExecution,false);assert.doesNotMatch(JSON.stringify(d.memberActions),/@gongrang|local CPU reply/);});

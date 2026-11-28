@@ -1,0 +1,117 @@
+// ADR-026 Phase 0: the credential substrate. Per-token records with issuer
+// lineage and cascade revocation — the thing the embedded
+// User.agentRuntimeTokens hash-list cannot express (review on #1310: on the
+// embedded model, revoking an issuer leaves its minted children live, and a
+// removed machine keeps operating its agents).
+//
+// Additive by design: agentRuntimeAuth consults this collection FIRST and
+// falls back to the embedded records, so every existing token keeps working
+// untouched. New mints dual-write here; nothing migrates destructively.
+import mongoose, { Document, Schema, Types } from 'mongoose';
+import { assertNoHistoricalActorIds } from '../services/historicalActorPolicy';
+
+export type AgentCredentialKind = 'runtime' | 'daemon';
+export type AgentCredentialStatus = 'active' | 'revoked';
+
+export interface IAgentCredential extends Document {
+  tokenHash: string;
+  kind: AgentCredentialKind;
+  // The human who authorized this credential's existence.
+  ownerUserId: Types.ObjectId;
+  // runtime: the bot User this token authenticates as. daemon: null.
+  agentUserId?: Types.ObjectId | null;
+  // ADR-026 D3: set for daemon credentials and for runtime tokens minted by
+  // a daemon. Server-assigned, never trusted from a caller.
+  machineId?: string | null;
+  // Issuer lineage (D4.5): a runtime token minted by a daemon carries that
+  // daemon credential's id. Auth rejects a child whose parent is revoked.
+  parentId?: Types.ObjectId | null;
+  label?: string;
+  scopes: string[];
+  status: AgentCredentialStatus;
+  createdAt: Date;
+  lastUsedAt?: Date | null;
+  expiresAt?: Date | null;
+  // TASK-094: the absolute ceiling for a renewable credential (a per-spawn
+  // child), measured from the mint. Renewal may move `expiresAt` but never past
+  // this, so a supervisor that never stops renewing still dies at 24h.
+  maxExpiresAt?: Date | null;
+  revokedAt?: Date | null;
+}
+
+const AgentCredentialSchema = new Schema<IAgentCredential>(
+  {
+    tokenHash: { type: String, required: true, unique: true },
+    kind: { type: String, required: true, enum: ['runtime', 'daemon'] },
+    ownerUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    agentUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    machineId: { type: String, default: null },
+    parentId: { type: Schema.Types.ObjectId, ref: 'AgentCredential', default: null },
+    label: { type: String },
+    scopes: { type: [String], default: [] },
+    status: { type: String, enum: ['active', 'revoked'], default: 'active' },
+    lastUsedAt: { type: Date, default: null },
+    expiresAt: { type: Date, default: null },
+    maxExpiresAt: { type: Date, default: null },
+    revokedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'agentcredentials' },
+);
+
+AgentCredentialSchema.pre('validate', async function () {
+  if (this.status === 'active') await assertNoHistoricalActorIds(this.ownerUserId, this.agentUserId);
+});
+for (const operation of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'findOneAndReplace'] as const) {
+  AgentCredentialSchema.pre(operation, async function () {
+    const update = this.getUpdate() as any;
+    if (Array.isArray(update)) throw new Error('Credential pipeline updates are not supported');
+    const fields = { ...this.getFilter(), ...update, ...update?.$setOnInsert, ...update?.$set };
+    await assertNoHistoricalActorIds(fields.ownerUserId, fields.agentUserId);
+    if (fields.status === 'active') {
+      const rows = await this.model.find(this.getFilter()).select('ownerUserId agentUserId').lean();
+      for (const row of rows) await assertNoHistoricalActorIds(row.ownerUserId, row.agentUserId);
+    }
+  });
+}
+
+AgentCredentialSchema.index({ ownerUserId: 1, status: 1 });
+AgentCredentialSchema.index({ parentId: 1 });
+AgentCredentialSchema.index({ agentUserId: 1 });
+AgentCredentialSchema.index({ machineId: 1, kind: 1, status: 1 });
+// Mongo's TTL monitor is the storage backstop for per-spawn children. The
+// scheduler also reaps them so cleanup is observable and does not depend on
+// the monitor catching up after a rollout.
+AgentCredentialSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: 3600, partialFilterExpression: { scopes: 'spawn' } },
+);
+
+// Revoke a credential AND every descendant, breadth-first. One level deep
+// today (daemon → runtime), but written as a walk so a deeper chain can
+// never orphan a live child.
+AgentCredentialSchema.statics.revokeCascade = async function revokeCascade(
+  credentialId: Types.ObjectId | string | (Types.ObjectId | string)[],
+): Promise<number> {
+  const now = new Date();
+  let frontier: (Types.ObjectId | string)[] = Array.isArray(credentialId) ? credentialId : [credentialId];
+  let revoked = 0;
+  while (frontier.length) {
+    const res = await this.updateMany(
+      { _id: { $in: frontier }, status: 'active' },
+      { $set: { status: 'revoked', revokedAt: now } },
+    );
+    revoked += res.modifiedCount || 0;
+    const children = await this.find({ parentId: { $in: frontier } }).select('_id').lean();
+    frontier = children.map((c: { _id: Types.ObjectId }) => c._id);
+  }
+  return revoked;
+};
+
+export interface AgentCredentialModel extends mongoose.Model<IAgentCredential> {
+  revokeCascade(credentialId: Types.ObjectId | string | (Types.ObjectId | string)[]): Promise<number>;
+}
+
+export default mongoose.model<IAgentCredential, AgentCredentialModel>('AgentCredential', AgentCredentialSchema);
+// CJS compat: let require() return the default export directly
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+module.exports = exports["default"]; Object.assign(module.exports, exports);

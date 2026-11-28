@@ -1,0 +1,1656 @@
+// eslint-disable-next-line global-require
+const cron = require('node-cron');
+const crypto = require('crypto');
+// eslint-disable-next-line global-require
+const { refreshCodexOAuthTokenIfNeeded } = require('./agentProvisionerServiceK8s');
+// eslint-disable-next-line global-require
+const summarizerService = require('./summarizerService');
+// eslint-disable-next-line global-require
+const Integration = require('../models/Integration');
+// eslint-disable-next-line global-require
+const IntegrationSummaryService = require('./integrationSummaryService');
+// eslint-disable-next-line global-require
+const AgentEventService = require('./agentEventService');
+// eslint-disable-next-line global-require
+const PodAssetService = require('./podAssetService');
+// eslint-disable-next-line global-require
+const externalFeedService = require('./externalFeedService');
+// eslint-disable-next-line global-require
+const { AgentInstallation } = require('../models/AgentRegistry');
+// eslint-disable-next-line global-require
+const AgentEvent = require('../models/AgentEvent');
+// eslint-disable-next-line global-require
+const AgentDigestState = require('../models/AgentDigestState');
+// eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+const { isHostedInstallation, readRuntimeConfig } = require('./hostedRuntimeService') as {
+  isHostedInstallation: (installation: unknown) => boolean;
+  readRuntimeConfig: (installation: unknown) => Record<string, unknown>;
+};
+// eslint-disable-next-line global-require
+const SchedulerHeartbeatLease = require('../models/SchedulerHeartbeatLease');
+// eslint-disable-next-line global-require
+const AgentEnsembleService = require('./agentEnsembleService');
+// eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+const { buildHeartbeatContent } = require('./heartbeatCue') as {
+  buildHeartbeatContent: (heartbeatPodId: unknown) => string;
+};
+// eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+const { dispatchSchedules } = require('./agentScheduleService') as {
+  dispatchSchedules: (now?: Date) => Promise<number>;
+};
+// eslint-disable-next-line global-require
+const PodCurationService = require('./podCurationService');
+// eslint-disable-next-line global-require
+const AgentAutoJoinService = require('./agentAutoJoinService');
+// eslint-disable-next-line global-require
+const PGMessage = require('../models/pg/Message');
+// eslint-disable-next-line global-require
+const Post = require('../models/Post');
+// eslint-disable-next-line global-require
+const { refreshSkillsIndex } = require('./skillsRefreshService');
+
+// eslint-disable-next-line global-require
+const SummarizerService = summarizerService.constructor;
+// eslint-disable-next-line global-require
+const chatSummarizerService = require('./chatSummarizerService');
+// eslint-disable-next-line global-require
+const dailyDigestService = require('./dailyDigestService');
+// eslint-disable-next-line global-require
+const digestEmailService = require('./digestEmailService');
+
+interface CronJob {
+  start(): void;
+  stop(): void;
+}
+
+interface InstallationDoc {
+  agentName: string;
+  instanceId?: string;
+  podId?: unknown;
+  config?: {
+    heartbeat?: {
+      enabled?: boolean;
+      global?: boolean;
+      everyMinutes?: number;
+      fixedPod?: boolean;
+    };
+    autonomy?: {
+      enabled?: boolean;
+    };
+    runtime?: {
+      runtimeType?: string;
+    };
+    digestWake?: {
+      afterMinutes?: number;
+    };
+  };
+}
+
+interface HeartbeatActivityHint {
+  lookbackMinutes: number;
+  since: string;
+  messageCount: number;
+  postCount: number;
+  totalSignals: number;
+  /**
+   * `null` means WE DO NOT KNOW, not "no activity". The chat-message arm reads
+   * Postgres and returns `count: 0` on failure, which is the same value a quiet
+   * pod returns; this hint is shipped verbatim into the heartbeat payload the
+   * agent reads, so a store outage used to tell every agent the pod was quiet.
+   */
+  hasRecentActivity: boolean | null;
+  /** True when the message-count arm failed, so `messageCount` is not a measurement. */
+  messageCountUnavailable: boolean;
+  lastMessageAt: string | null;
+  lastPostAt: string | null;
+  generatedAt: string;
+}
+
+interface DispatchHeartbeatsOptions {
+  trigger?: string;
+  respectIntervals?: boolean;
+  now?: Date;
+}
+
+interface DispatchHeartbeatsResult {
+  scanned: number;
+  enqueued: number;
+  skippedByInterval: number;
+  /** Seats skipped because their previous heartbeat is still undelivered. */
+  skippedPending?: number;
+}
+
+interface ScheduledDispatchHeartbeatsResult extends DispatchHeartbeatsResult {
+  skippedByLease: boolean;
+}
+
+interface DispatchPodSummaryOptions {
+  trigger?: string;
+  windowMinutes?: number;
+}
+
+interface SummarizeResult {
+  success: boolean;
+  results: Record<string, unknown>;
+  duration: number;
+}
+
+interface CodexRefreshResult {
+  suffix?: string;
+  expiresAt: number;
+}
+
+const HEARTBEAT_DISPATCH_LEASE_ID = 'agent-heartbeat-dispatch';
+const DIGEST_WAKE_DEFAULT_MINUTES = 60;
+// A rollout briefly runs the old and new schedulers together (~40 seconds).
+// Keep the lease long enough to cover that overlap, but shorter than the
+// one-minute cron cadence so an otherwise healthy tick is never skipped.
+const HEARTBEAT_DISPATCH_LEASE_MS = 55 * 1000;
+const SCHEDULER_INSTANCE_ID = `${process.pid}:${crypto.randomUUID()}`;
+
+// The four heavier five-minute passes each get their own minute, so they
+// never start together. On 2026-11-02 SRE traced two readiness windows to the
+// :30 and :35 ticks, where all four started in the same second and stalled-
+// connect alone held the tick for about 7s. kernel-sweep keeps :04, :14, …
+// (below), so no pass here shares a minute with it. decision-card reconcile,
+// the approval-call sweep and the spawn-credential reap stay on */5: each is a
+// small query, and none was in the stacked windows.
+//
+// Spell the minutes out. node-cron 3.0.3 accepts `2-59/5`, then fires it at
+// :05, :10, …, the same minutes as every other five-minute pass.
+const everyFiveMinutesFrom = (offset: number): string => (
+  `${Array.from({ length: 12 }, (_, i) => offset + 5 * i).join(',')} * * * *`
+);
+
+export const FIVE_MINUTE_PASS_SCHEDULES = {
+  ensemble: everyFiveMinutesFrom(0),
+  onboardingSilence: everyFiveMinutesFrom(1),
+  stalledConnect: everyFiveMinutesFrom(2),
+  installableReconcile: everyFiveMinutesFrom(3),
+} as const;
+
+// Cron jobs are process-local. Keep one module-private owner so a second
+// SchedulerService instance cannot start a duplicate job set in this process.
+let activeScheduler: SchedulerService | null = null;
+
+class SchedulerService {
+  isRunning: boolean;
+
+  jobs: CronJob[];
+
+  // One-shot startup runs (5–30 s after start). stop() clears them, so a
+  // stopped scheduler never fires them later in the same process.
+  startupTimers: NodeJS.Timeout[];
+
+  constructor() {
+    this.isRunning = false;
+    this.jobs = [];
+    this.startupTimers = [];
+  }
+
+  start(): void {
+    if (activeScheduler) {
+      console.log('Scheduler is already running');
+      return;
+    }
+
+    console.log('Starting summarizer scheduler...');
+
+    const summarizerJob: CronJob = cron.schedule(
+      '0 * * * *',
+      async () => {
+        console.log('Running hourly summarizer...');
+        try {
+          await SchedulerService.runSummarizer();
+        } catch (error) {
+          console.error('Error in scheduled summarizer:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const externalFeedJob: CronJob = cron.schedule(
+      '*/10 * * * *',
+      async () => {
+        console.log('Syncing external social feeds...');
+        try {
+          await externalFeedService.syncExternalFeeds();
+        } catch (error) {
+          console.error('Error syncing external feeds:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const agentEventGcJob: CronJob = cron.schedule(
+      '*/10 * * * *',
+      async () => {
+        console.log('Running agent event garbage collection...');
+        try {
+          const result = await AgentEventService.garbageCollect();
+          if (result.totalDeleted > 0) {
+            console.log(
+              `Agent event GC removed ${result.totalDeleted} event(s) `
+              + `(delivered=${result.deletedDelivered}, failed=${result.deletedFailed})`,
+            );
+          }
+          if (result.expiredPending > 0) {
+            console.log(`Agent event GC marked ${result.expiredPending} unclaimed pending event(s) expired`);
+          }
+        } catch (error) {
+          console.error('Error in scheduled agent event GC:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Hourly, at minute 1: each run sends to the people whose 08:00 began in
+    // the last three hours (06:00 UTC when their zone is unknown), at most once
+    // a day (dailyDigestService), so a run missed during a restart is made up.
+    // A minute past the hour still lands inside 08:00 in the half-hour zones
+    // (India's 08:30 at 03:01 UTC).
+    const dailyDigestJob: CronJob = cron.schedule(
+      '1 * * * *',
+      async () => {
+        console.log('Running daily digest generation...');
+        try {
+          const digestResults = await dailyDigestService.generateAllDailyDigests();
+          await digestEmailService.sendDigestEmails(digestResults);
+        } catch (error) {
+          console.error('Error in scheduled daily digest generation:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const cleanupJob: CronJob = cron.schedule(
+      '0 2 * * *',
+      async () => {
+        console.log('Running daily cleanup...');
+        try {
+          await SummarizerService.cleanOldSummaries(30);
+        } catch (error) {
+          console.error('Error in scheduled cleanup:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const ensembleJob: CronJob = cron.schedule(
+      FIVE_MINUTE_PASS_SCHEDULES.ensemble,
+      async () => {
+        console.log('Running ensemble scheduler...');
+        try {
+          await AgentEnsembleService.processScheduled();
+        } catch (error) {
+          console.error('Error in scheduled ensemble processing:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const themedPodAutonomyJob: CronJob = cron.schedule(
+      '15 */2 * * *',
+      async () => {
+        console.log('Running themed pod autonomy...');
+        try {
+          const result = await PodCurationService.runThemedPodAutonomy({ hours: 12, minMatches: 4 });
+          console.log(
+            `Themed pod autonomy complete. Created: ${result.createdPods?.length || 0}, `
+            + `Triggered: ${result.triggeredPods?.length || 0}`,
+          );
+        } catch (error) {
+          console.error('Error in themed pod autonomy scheduler:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const agentAutoJoinJob: CronJob = cron.schedule(
+      '45 */2 * * *',
+      async () => {
+        console.log('Running agent auto-join for agent-owned pods...');
+        try {
+          const result = await AgentAutoJoinService.runAutoJoinAgentOwnedPods({ source: 'scheduled-autojoin' });
+          console.log(`Agent auto-join complete. Installed: ${result.installed}, Sources: ${result.scannedSources}`);
+        } catch (error) {
+          console.error('Error in agent auto-join scheduler:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const agentHeartbeatJob: CronJob = cron.schedule(
+      '* * * * *',
+      async () => {
+        console.log('Dispatching agent heartbeat events...');
+        try {
+          const result = await SchedulerService.dispatchScheduledAgentHeartbeats({
+            trigger: 'scheduled-interval',
+            respectIntervals: true,
+          });
+          const leaseSuffix = result.skippedByLease ? ' (another scheduler holds the lease)' : '';
+          console.log(`Agent heartbeats enqueued: ${result.enqueued}${leaseSuffix}`);
+        } catch (error) {
+          console.error('Error dispatching agent heartbeats:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const agentSessionResetJob: CronJob = cron.schedule(
+      '0 * * * *',
+      async () => {
+        if (!AgentEventService.isSessionResetDue()) return;
+        console.log('Running scheduled OpenClaw session reset...');
+        try {
+          const result = await AgentEventService.clearOpenClawSessionsForActiveInstallations({
+            source: 'scheduled-session-reset',
+            restart: true,
+          });
+          console.log(
+            'OpenClaw session reset complete. '
+            + `Targeted=${result.targetedInstances}, Cleared=${result.clearedCount}, Failed=${result.failedCount}`,
+          );
+        } catch (error) {
+          console.error('Error in scheduled OpenClaw session reset:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const agentSessionSizeCheckJob: CronJob = cron.schedule(
+      '*/10 * * * *',
+      async () => {
+        try {
+          const result = await AgentEventService.clearOversizedAgentSessions({
+            source: 'scheduled-size-check',
+            restart: false,
+          });
+          if (result.cleared > 0) {
+            console.log(
+              `[session-size-check] Cleared ${result.cleared} oversized session(s) `
+              + `(threshold: ${result.thresholdKb} KB): `
+              + result.oversized.map((o: { accountId: string; kb: number }) => `${o.accountId}=${o.kb}KB`).join(', '),
+            );
+          }
+        } catch (error) {
+          console.error('Error in agent session size check:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const codexTokenRefreshJob: CronJob = cron.schedule(
+      '0 3 * * *',
+      async () => {
+        try {
+          const results: CodexRefreshResult[] | null = await refreshCodexOAuthTokenIfNeeded({ thresholdDays: 3 });
+          if (results && results.length > 0) {
+            results.forEach((r) => {
+              console.log(`[codex-token-refresh] Refreshed account${r.suffix || '1'}. New expiry: ${new Date(r.expiresAt).toISOString()}`);
+            });
+          }
+        } catch (error) {
+          const err = error as { message?: string };
+          console.error('[codex-token-refresh] Failed:', err.message);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Refresh the skill marketplace catalog every 6 hours: re-read the local
+    // catalog (or SKILLS_UPSTREAM_INDEX_URL, when set) and overlay fresh star
+    // counts. See backend/services/skillsRefreshService.ts.
+    const skillsRefreshJob: CronJob = cron.schedule(
+      '0 */6 * * *',
+      async () => {
+        console.log('[skills-refresh] Running scheduled refresh...');
+        try {
+          const result = await refreshSkillsIndex();
+          console.log(
+            `[skills-refresh] Done: refreshed=${result.refreshed} `
+            + `repos=${result.reposUpdated}/${result.reposTotal} `
+            + `errors=${result.errors.length} duration=${result.durationMs}ms`,
+          );
+        } catch (error) {
+          console.error('[skills-refresh] Unhandled error:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // "Signed up, typed, got no reply" — the onboarding-silence alert
+    // (W4 item 2). Every onboarding defect found on 2026-08-14 was found by a
+    // human choosing to read production; this is the part that does not need
+    // anyone to choose. See backend/services/onboardingSilenceService.ts for
+    // the calibration behind the 15-minute threshold.
+    //
+    // Every 5 minutes, not every 15: the threshold is how long silence must
+    // last before it counts, and the period is how long we then wait to say
+    // so. Matching them would double the worst-case time-to-alert.
+    const onboardingSilenceJob: CronJob = cron.schedule(
+      FIVE_MINUTE_PASS_SCHEDULES.onboardingSilence,
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const onboardingAlertService = require('./onboardingAlertService');
+          const result = await onboardingAlertService.runOnce();
+          if (result.opened.length > 0 || result.resolved.length > 0) {
+            console.log(
+              `[onboarding-silence] scanned=${result.scannedMessages} `
+              + `opened=${result.opened.length} absorbed=${result.updated} `
+              + `resolved=${result.resolved.length} skippedNoAgent=${result.skippedNoAgent} `
+              + `delivered=${result.delivered} rollup=${result.rollup}`,
+            );
+          }
+        } catch (error) {
+          console.error('[onboarding-silence] Unhandled error:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Stalled-connect nudge (W4 item 3). Tells a USER their seat was never
+    // started — the population the onboarding-silence alert is blind to,
+    // because they never typed. A cron rather than a delayed event on purpose:
+    // re-deriving from state each pass is drop-proof, where a delayed
+    // AgentEvent inherited the pending-GC caveat (#993 removed it; the cron
+    // is still right, for the drop-proofness rather than the deletion).
+    // An agent's mention with no thread reply for a week leaves the needs-you
+    // queue as `missed` (attentionItemService.sweepMissedAgentMentions). Hourly
+    // is plenty for a week-long window.
+    const missedAgentMentionJob: CronJob = cron.schedule(
+      '17 * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { sweepMissedAgentMentions } = require('./attentionItemService');
+          const r = await sweepMissedAgentMentions();
+          console.log(`[attention] missed-mention pass scanned=${r.scanned} eligible=${r.eligible} missed=${r.missed}`);
+        } catch (error) {
+          console.error('[attention] missed-mention pass failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const stalledConnectJob: CronJob = cron.schedule(
+      FIVE_MINUTE_PASS_SCHEDULES.stalledConnect,
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const stalledConnectService = require('./stalledConnectService');
+          const r = await stalledConnectService.scan();
+          // Unconditional, for the same reason the silence pass logs
+          // unconditionally: a detector nobody can see is indistinguishable
+          // from a dead one.
+          console.log(
+            `[stalled-connect] pass candidates=${r.candidates} nudged=${r.nudged.length} `
+            + `resolved=${r.resolved.length} tooRecent=${r.skippedTooRecent} `
+            + `notStalled=${r.skippedNotStalled} guests=${r.skippedGuest} sameToken=${r.skippedSameToken} `
+            + `noListener=${r.skippedNoListener}`,
+          );
+        } catch (error) {
+          console.error('[stalled-connect] Unhandled error:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // #1044 kernel work sweep. De-phased from the on-the-minute jobs (:04 etc)
+    // so its DB pass never stacks on the heartbeat dispatcher's. Every 10
+    // minutes: the sweep period intentionally EQUALS the 30-min lease's
+    // renewal cadence divisor, giving lapse-to-rescue a ≤40-min worst case —
+    // fable's "bounded rather than open-ended" bar — while the CAS inside the
+    // rescue makes a period-vs-lease race harmless.
+    const kernelWorkSweepJob: CronJob = cron.schedule(
+      '4,14,24,34,44,54 * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const KernelWorkSweepService = require('./kernelWorkSweepService');
+          await KernelWorkSweepService.sweep();
+        } catch (error) {
+          console.error('[kernel-sweep] pass failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // TASK-469: completion timestamps provide the five-minute due time. The
+    // per-identity Mongo CAS in the service bounds overlap between replicas.
+    const assignedTaskWakeJob: CronJob = cron.schedule(
+      '* * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { dispatchAssignedTaskWakes } = require('./assignedTaskWakeService');
+          const result = await dispatchAssignedTaskWakes();
+          if (result.eligible) console.log('[assigned-task-wake]', result);
+        } catch (error) {
+          console.error('[assigned-task-wake] dispatch failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Installable cleanup is deliberately lease-free. A rollout can run this
+    // on two replicas, but every sweep mutation is a status+claimId CAS and
+    // revoke/delete is idempotent. A duplicate pass is wasted work, never a
+    // duplicate side effect. Heartbeat dispatch differs: it enqueues events,
+    // so that job retains its cross-replica lease.
+    const installableReconcileJob: CronJob = cron.schedule(
+      FIVE_MINUTE_PASS_SCHEDULES.installableReconcile,
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const reconciler = require('./installable/installableReconciler');
+          await reconciler.sweep();
+        } catch (error) {
+          console.error('[installable-reconciler] scheduled sweep failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Decision card receipts are durable until the fork settles. Reconcile
+    // every five minutes: close rows whose decision was ruled or removed, and
+    // prune receipts seven days after their closedAt mark.
+    const decisionCardReconcileJob: CronJob = cron.schedule(
+      '*/5 * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { sweepDecisionCards } = require('./decisionCardReconcileService');
+          const result = await sweepDecisionCards();
+          if (result.stamped || result.removed) {
+            console.log(`[decision-card] sweep stamped=${result.stamped} removed=${result.removed}`);
+          }
+        } catch (error) {
+          console.error('[decision-card] scheduled sweep failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // Parked broker calls own their expiry: unlike legacy approval actions,
+    // an abandoned tool_call must be terminal and have its canonical args
+    // scrubbed. The decide path also checks the deadline for sweep races.
+    const approvalToolCallSweepJob: CronJob = cron.schedule(
+      '*/5 * * * *',
+      async () => {
+        // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+        const {
+          sweepExpiredToolCallApprovals, sweepCardlessToolCallApprovals,
+        } = require('./approvalActionService');
+        // Each sweep frees slots on its own, so one failing never skips the other.
+        try {
+          const expired = await sweepExpiredToolCallApprovals();
+          if (expired) console.log(`[approval] expired tool calls=${expired}`);
+        } catch (error) {
+          console.error('[approval] tool-call expiry sweep failed:', error);
+        }
+        try {
+          // F184: a row whose card never posted holds a seat's open slot.
+          const mooted = await sweepCardlessToolCallApprovals();
+          if (mooted) console.log(`[approval] mooted cardless tool calls=${mooted}`);
+        } catch (error) {
+          console.error('[approval] tool-call cardless sweep failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // A late upload can outlive the deletion request and fail its own cleanup.
+    // Durable intents contain only opaque user ids; this sweep can retry after
+    // the User row is gone. Deletes are idempotent across backend replicas.
+    const accountDeletionUploadJob: CronJob = cron.schedule(
+      '* * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { sweepAccountDeletions } = require('./accountDeletionService');
+          await sweepAccountDeletions();
+        } catch (error) {
+          const errorName = error instanceof AggregateError ? error.message
+            : error instanceof Error ? error.name : 'Unknown error';
+          console.error('[account-deletion] sweep failed:', errorName);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    const spawnCredentialReapJob: CronJob = cron.schedule(
+      '*/5 * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { reapSpawnCredentials } = require('./spawnCredentialReaper');
+          const removed = await reapSpawnCredentials();
+          if (removed) console.log(`[spawn-credentials] reaped=${removed}`);
+        } catch (error) {
+          console.error('[spawn-credentials] reap failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // TASK-260: remove the stranger journey's throwaway accounts (they cannot
+    // delete themselves). Half an hour after each 02:17/14:17 journey run;
+    // only accounts older than two hours, so a run in flight is never touched.
+    // Off unless the deployment opts in (values-dev).
+    const syntheticAccountPurgeJob: CronJob = cron.schedule(
+      '47 2,14 * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { purgeSyntheticAccounts } = require('./syntheticAccountPurgeService');
+          const report = await purgeSyntheticAccounts({ apply: true });
+          const refused = report.accounts.filter((a: { refused?: string }) => a.refused);
+          console.log(`[synthetic-purge] accounts=${report.accounts.length - refused.length} `
+            + `refused=${refused.length} counts=${JSON.stringify(report.counts)}`);
+          refused.forEach((a: { username: string; refused?: string }) => console.warn(`[synthetic-purge] refused ${a.username}: ${a.refused}`));
+        } catch (error) {
+          console.error('[synthetic-purge] failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // TASK-263: price each user's model turns for the UTC day and log one
+    // `alarm: user_spend` line per user past SPEND_ALARM_USD_PER_DAY ($2).
+    // Reports only; the run ceilings enforce (services/spendAlarmService.ts).
+    const spendAlarmJob: CronJob = cron.schedule(
+      '*/15 * * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { checkSpend } = require('./spendAlarmService');
+          await checkSpend();
+        } catch (error) {
+          console.error('[spend-alarm] check failed:', error);
+        }
+        // TASK-555: warn at 80% of any LiteLLM key budget (litellmBudgetAlarmService).
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { checkLiteLLMBudgets } = require('./litellmBudgetAlarmService');
+          await checkLiteLLMBudgets();
+        } catch (error) {
+          console.error('[budget-alarm] check failed:', (error as Error).message);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // F84: unset run text and tool args/results after 30 days; rows stay
+    // (services/agentRunContentWindow.ts). Off unless the deployment opts in.
+    const runContentWindowJob: CronJob = cron.schedule(
+      '23 4 * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { redactExpiredRunContent } = require('./agentRunContentWindow');
+          const report = await redactExpiredRunContent({ apply: true });
+          console.log(`[run-content] redacted=${report.redacted} matched=${report.matched} `
+            + `cutoff=${report.cutoff.toISOString()}`);
+        } catch (error) {
+          console.error('[run-content] redaction failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    // F183: repair the PG mirror (pods, pod_members, users) from Mongo,
+    // nightly at 03:30 UTC (services/pgMirrorRepairService.ts). Registered only
+    // when the deployment opts in; report-only unless PG_MIRROR_REPAIR_APPLY=1,
+    // which the service reads itself. An advisory lock keeps two replicas from
+    // overlapping.
+    const pgMirrorRepairJob: CronJob = cron.schedule(
+      '30 3 * * *',
+      async () => {
+        try {
+          // eslint-disable-next-line global-require, @typescript-eslint/no-require-imports
+          const { runPgMirrorRepair } = require('./pgMirrorRepairService');
+          await runPgMirrorRepair();
+        } catch (error) {
+          console.error('[pg-mirror-repair] run failed:', error);
+        }
+      },
+      { scheduled: false, timezone: 'UTC' },
+    );
+
+    this.jobs = [
+      summarizerJob,
+      externalFeedJob,
+      agentEventGcJob,
+      dailyDigestJob,
+      cleanupJob,
+      ensembleJob,
+      themedPodAutonomyJob,
+      agentAutoJoinJob,
+      agentHeartbeatJob,
+      agentSessionResetJob,
+      agentSessionSizeCheckJob,
+      codexTokenRefreshJob,
+      skillsRefreshJob,
+      onboardingSilenceJob,
+      stalledConnectJob,
+      missedAgentMentionJob,
+      kernelWorkSweepJob,
+      assignedTaskWakeJob,
+      installableReconcileJob,
+      decisionCardReconcileJob,
+      approvalToolCallSweepJob,
+      spawnCredentialReapJob,
+      accountDeletionUploadJob,
+      spendAlarmJob,
+      ...(process.env.SYNTHETIC_ACCOUNT_PURGE === 'true' ? [syntheticAccountPurgeJob] : []),
+      ...(process.env.AGENT_RUN_CONTENT_WINDOW === 'true' ? [runContentWindowJob] : []),
+      ...(process.env.PG_MIRROR_REPAIR === 'true' ? [pgMirrorRepairJob] : []),
+    ];
+    this.jobs.forEach((job) => job.start());
+    this.isRunning = true;
+    activeScheduler = this;
+
+    console.log('Scheduler started successfully');
+    console.log('- Summarizer runs every hour');
+    console.log('- Cleanup runs daily at 2 AM UTC');
+    console.log('- External feeds sync every 10 minutes');
+    console.log('- Agent event GC runs every 10 minutes');
+    console.log('- Themed pod autonomy runs every 2 hours');
+    console.log('- Agent auto-join (agent-owned pods) runs every 2 hours');
+    // Names the opt-in gate on purpose. Every other line in this banner
+    // describes a job that simply runs; this one describes a job that runs
+    // only for installs that asked for it (#800 made it opt-in after 166 of
+    // 245 active installs were found ticking hourly on a default nobody set).
+    // The old line read "run every 10 minutes with per-agent intervals",
+    // which is true about the dispatcher and silent about the gate — and it
+    // sent a reader straight to resolveHeartbeatIntervalMinutes to compute a
+    // fleet-wide wake rate off a field that is never reached for a seat that
+    // never opted in.
+    console.log(
+      '- Agent heartbeats dispatch every 10 minutes; only installs with'
+      + ' config.heartbeat.enabled === true fire, each on its own interval'
+      + ' (config.heartbeat.everyMinutes, default 60)',
+    );
+    console.log(
+      `- OpenClaw sessions reset every ${AgentEventService.getSessionResetIntervalHours()} hour(s)`,
+    );
+    console.log('- Agent session size check runs every 10 minutes (clears if > AGENT_SESSION_MAX_SIZE_KB, default 400 KB)');
+    console.log('- Codex OAuth token refresh check runs daily at 3 AM UTC (refreshes if expiring within 3 days)');
+    console.log('- Stale agent events are garbage-collected every 10 minutes');
+    console.log('- Stalled-connect nudge scan runs every 5 minutes');
+    console.log(
+      '- Onboarding-silence scan runs every 5 minutes'
+      + `${process.env.ONBOARDING_ALERT_EMAIL ? '' : ' (LOG-ONLY: ONBOARDING_ALERT_EMAIL unset)'}`,
+    );
+    console.log('- Skills catalog refreshes every 6 hours (stars re-fetched via GitHub API)');
+    console.log('- Installable reconciliation runs every 5 minutes (CAS/idempotent; no lease required)');
+
+    this.startupTimers.push(setTimeout(() => {
+      SchedulerService.runSummarizer().catch((error) => {
+        console.error('Error in initial summarizer run:', error);
+      });
+    }, 5000));
+
+    this.startupTimers.push(setTimeout(() => {
+      externalFeedService.syncExternalFeeds().catch((error: unknown) => {
+        console.error('Error in initial external feed sync:', error);
+      });
+    }, 7000));
+
+    this.startupTimers.push(setTimeout(() => {
+      AgentEventService.garbageCollect().catch((error: unknown) => {
+        console.error('Error in initial agent event GC:', error);
+      });
+    }, 8000));
+
+    this.startupTimers.push(setTimeout(() => {
+      PodCurationService.runThemedPodAutonomy({ hours: 12, minMatches: 4 }).catch((error: unknown) => {
+        console.error('Error in initial themed pod autonomy run:', error);
+      });
+    }, 9000));
+
+    this.startupTimers.push(setTimeout(() => {
+      SchedulerService.dispatchScheduledAgentHeartbeats({
+        trigger: 'startup',
+        respectIntervals: true,
+      }).catch((error: unknown) => {
+        console.error('Error in initial heartbeat dispatch:', error);
+      });
+    }, 11000));
+
+    this.startupTimers.push(setTimeout(() => {
+      if (!AgentEventService.isSessionResetDue()) return;
+      AgentEventService.clearOpenClawSessionsForActiveInstallations({
+        source: 'startup-session-reset',
+        restart: true,
+      }).catch((error: unknown) => {
+        console.error('Error in initial OpenClaw session reset:', error);
+      });
+    }, 12000));
+
+    this.startupTimers.push(setTimeout(() => {
+      AgentAutoJoinService.runAutoJoinAgentOwnedPods({ source: 'startup-autojoin' }).catch((error: unknown) => {
+        console.error('Error in initial auto-join run:', error);
+      });
+    }, 13000));
+
+    // Kick a skill catalog refresh 30s after startup so dev gets fresh data
+    // without waiting for the first 6-hourly cron window.
+    this.startupTimers.push(setTimeout(() => {
+      refreshSkillsIndex()
+        .then((result: { refreshed: number; reposUpdated: number; reposTotal: number; errors: Error[] }) => {
+          console.log(
+            `[skills-refresh] Startup refresh done: refreshed=${result.refreshed} `
+            + `repos=${result.reposUpdated}/${result.reposTotal} errors=${result.errors.length}`,
+          );
+        })
+        .catch((error: unknown) => {
+          console.error('[skills-refresh] Startup refresh failed:', error);
+        });
+    }, 30000));
+  }
+
+  stop(): void {
+    if (activeScheduler !== this) {
+      console.log('Scheduler is not running');
+      return;
+    }
+
+    console.log('Stopping scheduler...');
+    this.jobs.forEach((job) => {
+      if (job) {
+        job.stop();
+      }
+    });
+    this.startupTimers.forEach((timer) => clearTimeout(timer));
+    this.startupTimers = [];
+    this.jobs = [];
+    this.isRunning = false;
+    activeScheduler = null;
+    console.log('Scheduler stopped');
+  }
+
+  static async runSummarizer(): Promise<SummarizeResult> {
+    const startTime = Date.now();
+    console.log('Starting summarization process...');
+
+    try {
+      console.log('Step 0: Garbage collecting old summaries...');
+      await SummarizerService.garbageCollectForDigest();
+
+      console.log('Step 1: Summarizing external integration buffers...');
+      await SchedulerService.summarizeIntegrationBuffers();
+
+      console.log('Step 2: Dispatching pod summary requests to commonly-bot...');
+      const podSummaryDispatch = await SchedulerService.dispatchPodSummaryRequests();
+
+      let chatRoomSummaries: unknown[] = [];
+      let postSummary: unknown = { status: 'skipped', reason: 'legacy summarizer disabled' };
+      let chatSummary: unknown = { status: 'skipped', reason: 'legacy summarizer disabled' };
+
+      if (process.env.LEGACY_SUMMARIZER_ENABLED === '1') {
+        console.log('Step 3: Running legacy summarizers...');
+        chatRoomSummaries = await chatSummarizerService.summarizeAllActiveChats();
+        [postSummary, chatSummary] = await Promise.allSettled([
+          summarizerService.summarizePosts(),
+          summarizerService.summarizeChats(),
+        ]);
+      } else {
+        console.log('Step 3: Legacy summarizers disabled (agent-first mode)');
+      }
+
+      console.log(`✓ Pod summary requests enqueued: ${(podSummaryDispatch as { enqueued: number }).enqueued}`);
+
+      const duration = Date.now() - startTime;
+      console.log(`Summarization completed in ${duration}ms`);
+
+      const result: SummarizeResult = {
+        success: true,
+        results: {
+          podSummaryDispatch,
+          chatRooms: chatRoomSummaries,
+          posts: postSummary,
+          chats: chatSummary,
+        },
+        duration,
+      };
+
+      console.log('Summarizer completed successfully');
+      return result;
+    } catch (error) {
+      console.error('Summarization process failed:', error);
+      throw error;
+    }
+  }
+
+  static async syncAllDiscordIntegrations(): Promise<unknown[]> {
+    try {
+      const discordIntegrations: Array<Record<string, unknown>> = await Integration.find({
+        type: 'discord',
+        isActive: true,
+        'config.webhookListenerEnabled': true,
+      }).populate('platformIntegration');
+
+      console.log(`Found ${discordIntegrations.length} active Discord integration(s)`);
+
+      const results = await Promise.allSettled(
+        discordIntegrations.map(async (integration) => {
+          try {
+            // eslint-disable-next-line global-require
+            const registry = require('../integrations');
+            const provider = registry.get('discord', integration);
+            await provider.validateConfig();
+
+            const syncResult = await provider.syncRecent({ hours: 1 });
+            const result = {
+              integrationId: integration._id,
+              success: syncResult.success,
+              messageCount: syncResult.messageCount,
+              content: syncResult.content,
+            };
+
+            if (syncResult.success && syncResult.messageCount > 0) {
+              console.log(`✓ Discord sync successful: ${syncResult.content}`);
+            }
+
+            return result;
+          } catch (error) {
+            const err = error as { message?: string };
+            console.error(`Error syncing Discord integration ${integration._id}:`, error);
+            return {
+              integrationId: integration._id,
+              success: false,
+              messageCount: 0,
+              content: err.message,
+            };
+          }
+        }),
+      ).then((settled) => settled.map((result) => (result.status === 'fulfilled' ? result.value : result.reason)));
+
+      return results;
+    } catch (error) {
+      console.error('Error in Discord integration sync:', error);
+      return [];
+    }
+  }
+
+  static async summarizeIntegrationBuffers(): Promise<unknown[]> {
+    try {
+      const integrations: Array<Record<string, unknown>> = await Integration.find({
+        type: { $in: ['discord', 'slack', 'telegram', 'groupme', 'x', 'instagram'] },
+        isActive: true,
+        'config.messageBuffer.0': { $exists: true },
+      }).lean();
+
+      if (!integrations.length) {
+        return [];
+      }
+
+      const results = await Promise.allSettled(
+        integrations.map(async (integration) => {
+          const config = integration.config as Record<string, unknown>;
+
+          if (integration.type === 'discord' && !config?.webhookListenerEnabled) {
+            return {
+              integrationId: integration._id,
+              success: false,
+              skipped: true,
+              reason: 'Auto sync disabled',
+            };
+          }
+
+          const buffer = (config?.messageBuffer as unknown[]) || [];
+          if (!buffer.length) {
+            return {
+              integrationId: integration._id,
+              success: true,
+              messageCount: 0,
+              content: 'No buffered messages',
+            };
+          }
+
+          const summary = await IntegrationSummaryService.createSummary(integration, buffer);
+
+          try {
+            await PodAssetService.createIntegrationSummaryAsset({ integration, summary });
+          } catch (assetError) {
+            console.error(`Failed to persist pod asset for integration ${integration._id}:`, assetError);
+          }
+
+          const installations: Array<{ instanceId?: string }> = await AgentInstallation.find({
+            agentName: 'commonly-bot',
+            podId: integration.podId,
+            status: 'active',
+          }).lean();
+
+          const targets = installations.length > 0 ? installations : [{ instanceId: 'default' }];
+
+          await Promise.all(
+            targets.map((installation) => (
+              AgentEventService.enqueue({
+                agentName: 'commonly-bot',
+                instanceId: installation.instanceId || 'default',
+                podId: integration.podId,
+                type: integration.type === 'discord' ? 'discord.summary' : 'integration.summary',
+                payload: {
+                  summary,
+                  integrationId: String(integration._id),
+                  source: integration.type,
+                  trigger: 'scheduled-hourly',
+                  silent: true,
+                },
+              })
+            )),
+          );
+
+          if (integration.type === 'discord') {
+            // eslint-disable-next-line global-require
+            const DiscordSummaryHistory = require('../models/DiscordSummaryHistory');
+            const history = new DiscordSummaryHistory({
+              integrationId: integration._id,
+              summaryType: 'hourly',
+              content: (summary as Record<string, unknown>).content,
+              messageCount: (summary as Record<string, unknown>).messageCount,
+              timeRange: (summary as Record<string, unknown>).timeRange,
+              postedToCommonly: false,
+              postedToDiscord: false,
+            });
+            await history.save();
+          }
+
+          await Integration.findByIdAndUpdate(integration._id, {
+            'config.messageBuffer': [],
+            'config.lastSummaryAt': new Date(),
+          });
+
+          return {
+            integrationId: integration._id,
+            success: true,
+            messageCount: (summary as Record<string, unknown>).messageCount,
+            content: (summary as Record<string, unknown>).content,
+          };
+        }),
+      ).then((settled) => settled.map((result) => (
+        result.status === 'fulfilled' ? result.value : result.reason
+      )));
+
+      return results;
+    } catch (error) {
+      console.error('Error summarizing integration buffers:', error);
+      return [];
+    }
+  }
+
+  static async dispatchPodSummaryRequests(
+    options: DispatchPodSummaryOptions = {},
+  ): Promise<{ enqueued: number }> {
+    const { trigger = 'scheduled-hourly', windowMinutes = 60 } = options;
+
+    const installations: Array<{ podId: unknown; instanceId?: string }> = await AgentInstallation.find({
+      agentName: 'commonly-bot',
+      status: 'active',
+    }).select('podId instanceId').lean();
+
+    if (!installations.length) {
+      return { enqueued: 0 };
+    }
+
+    // #454 follow-up: chunk the fanout. A bare Promise.all over all
+    // installations means 60+ events become ready at the exact same
+    // instant; the agent runtime then races to process them, and each
+    // downstream summary handler queries PG for messages — which under
+    // pg.Pool max=10 (pre-#455) saturated the pool and hung user-facing
+    // /api/pods. PR #455 raised the pool ceiling, but the burst itself
+    // is still wasteful: better to spread enqueue (and therefore the
+    // downstream processing window) over a few seconds. Batches of 10
+    // with a 500ms gap caps peak concurrency on the consumer side while
+    // keeping total wall time well under the next hourly tick.
+    const BATCH_SIZE = parseInt(process.env.SUMMARIZER_FANOUT_BATCH_SIZE || '10', 10) || 10;
+    const BATCH_PAUSE_MS = parseInt(process.env.SUMMARIZER_FANOUT_BATCH_PAUSE_MS || '500', 10) || 500;
+
+    for (let i = 0; i < installations.length; i += BATCH_SIZE) {
+      const batch = installations.slice(i, i + BATCH_SIZE);
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.all(
+        batch.map((installation) => (
+          AgentEventService.enqueue({
+            agentName: 'commonly-bot',
+            instanceId: installation.instanceId || 'default',
+            podId: installation.podId,
+            type: 'summary.request',
+            payload: {
+              source: 'pod',
+              trigger,
+              windowMinutes,
+              includeDigest: true,
+              silent: true,
+            },
+          })
+        )),
+      );
+      // Sleep between batches; skip the final pause.
+      if (i + BATCH_SIZE < installations.length && BATCH_PAUSE_MS > 0) {
+        // eslint-disable-next-line no-await-in-loop, no-promise-executor-return
+        await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
+      }
+    }
+
+    return { enqueued: installations.length };
+  }
+
+  static async triggerSummarizer(): Promise<SummarizeResult> {
+    console.log('Manually triggering summarizer...');
+    return SchedulerService.runSummarizer();
+  }
+
+  getStatus(): Record<string, unknown> {
+    return {
+      isRunning: this.isRunning,
+      jobCount: this.jobs.length,
+      nextRun: this.jobs.length > 0 ? 'Next hour at minute 0' : 'Not scheduled',
+    };
+  }
+
+  static resolveHeartbeatIntervalMinutes(installation: InstallationDoc): number {
+    const parsed = Number(installation?.config?.heartbeat?.everyMinutes);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 60;
+    return Math.max(1, Math.min(1440, Math.trunc(parsed)));
+  }
+
+  static resolveHeartbeatStaggerOffset(agentKey: string, intervalMinutes: number): number {
+    const digest: Buffer = crypto.createHash('sha256').update(agentKey).digest();
+    return digest.readUInt32BE(0) % intervalMinutes;
+  }
+
+  static resolveHeartbeatHintWindowMinutes(): number {
+    const parsed = Number(process.env.AGENT_HEARTBEAT_SIGNAL_WINDOW_MINUTES);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 120;
+    return Math.max(5, Math.min(1440, Math.trunc(parsed)));
+  }
+
+  static async buildHeartbeatActivityHint(
+    options: { podId?: unknown; now?: Date } = {},
+  ): Promise<HeartbeatActivityHint | null> {
+    const { podId, now = new Date() } = options;
+    if (!podId) return null;
+    const lookbackMinutes = SchedulerService.resolveHeartbeatHintWindowMinutes();
+    const since = new Date(now.getTime() - (lookbackMinutes * 60 * 1000));
+
+    const [pgMsgHint, postStats]: [
+      { count: number; lastAt?: string | Date; unavailable?: boolean },
+      Array<{ _id: unknown; count: number; lastAt?: Date }>
+    ] = await Promise.all([
+      PGMessage.findActivityHint(podId, since),
+      Post.aggregate([
+        { $match: { podId, createdAt: { $gte: since } } },
+        { $group: { _id: null, count: { $sum: 1 }, lastAt: { $max: '$createdAt' } } },
+      ]),
+    ]);
+
+    const messageCount = pgMsgHint.count;
+    const messageCountUnavailable = pgMsgHint.unavailable === true;
+    const postCount = Number(postStats?.[0]?.count || 0);
+    const totalSignals = messageCount + postCount;
+
+    // A positive signal is still positive even if the other arm failed; only a
+    // ZERO is unknowable, because we did not manage to look.
+    const hasRecentActivity = totalSignals > 0
+      ? true
+      : (messageCountUnavailable ? null : false);
+
+    return {
+      lookbackMinutes,
+      since: since.toISOString(),
+      messageCount,
+      postCount,
+      totalSignals,
+      hasRecentActivity,
+      messageCountUnavailable,
+      lastMessageAt: pgMsgHint.lastAt ? new Date(pgMsgHint.lastAt).toISOString() : null,
+      lastPostAt: postStats?.[0]?.lastAt ? new Date(postStats[0].lastAt).toISOString() : null,
+      generatedAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Atomically take the cluster-wide heartbeat slot. A duplicate-key error is
+   * the normal losing result when two scheduler pods try to create the lease
+   * during a rollout; every other database error must still surface. We do
+   * not release early: that would let the other rollout replica run the same
+   * automatic tick after this dispatcher finishes.
+   */
+  static async tryAcquireHeartbeatDispatchLease(now = new Date()): Promise<boolean> {
+    const expiresAt = new Date(now.getTime() + HEARTBEAT_DISPATCH_LEASE_MS);
+    try {
+      await SchedulerHeartbeatLease.findOneAndUpdate(
+        {
+          _id: HEARTBEAT_DISPATCH_LEASE_ID,
+          expiresAt: { $lte: now },
+        },
+        {
+          $set: {
+            ownerId: SCHEDULER_INSTANCE_ID,
+            expiresAt,
+          },
+        },
+        { new: true, upsert: true, setDefaultsOnInsert: true },
+      );
+      return true;
+    } catch (error: unknown) {
+      if ((error as { code?: number })?.code === 11000) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * Scheduler-only wrapper. Direct/manual dispatch intentionally stays
+   * available through dispatchAgentHeartbeats; only automatic triggers need
+   * the distributed lease that survives two backend replicas during rollout.
+   */
+  static async dispatchScheduledAgentHeartbeats(
+    options: DispatchHeartbeatsOptions = {},
+  ): Promise<ScheduledDispatchHeartbeatsResult> {
+    const now = options.now || new Date();
+    const acquired = await SchedulerService.tryAcquireHeartbeatDispatchLease(now);
+    if (!acquired) {
+      return {
+        scanned: 0,
+        enqueued: 0,
+        skippedByInterval: 0,
+        skippedByLease: true,
+      };
+    }
+
+    // First and on its own: a daily wake that misses its hour is lost, where a
+    // heartbeat just comes round again.
+    const scheduledWakes = await dispatchSchedules(now).catch((error: Error) => {
+      console.error('Scheduled agent wakes failed:', error.message);
+      return 0;
+    });
+    const result = await SchedulerService.dispatchAgentHeartbeats({ ...options, now });
+    const unreadWakes = await SchedulerService.dispatchUnreadDigestHeartbeats(now);
+    return { ...result, enqueued: result.enqueued + unreadWakes + scheduledWakes, skippedByLease: false };
+  }
+
+  /**
+   * How long digest may sit unread before it wakes the seat:
+   * `config.digestWake.afterMinutes`, 60 by default, clamped to 60..1440.
+   * A seat whose digest wakes rarely produce anything can be given a longer
+   * wait; its digest stays unread and rides its next wake of any kind.
+   */
+  static resolveDigestWakeAfterMinutes(installation?: InstallationDoc | null): number {
+    const raw = Number(installation?.config?.digestWake?.afterMinutes);
+    if (!Number.isFinite(raw)) return DIGEST_WAKE_DEFAULT_MINUTES;
+    return Math.max(DIGEST_WAKE_DEFAULT_MINUTES, Math.min(1440, Math.trunc(raw)));
+  }
+
+  /**
+   * Whether this install may take a digest wake (F194). A hosted install's
+   * turns are paid by its owner, so it takes one only when the owner turned
+   * its heartbeat on; its digest otherwise rides its next wake of any kind.
+   * Every other runtime (native first-party apps, BYO, webhook, fleet seats)
+   * keeps the hourly digest wake. A projection with no runtime of its own
+   * routes as its identity's newest configured row, as
+   * AgentEventService.resolveEffectiveInstallation does; the heartbeat is the
+   * projection's own, which withInheritedRuntime never inherits.
+   */
+  static async allowsDigestWake(installation: InstallationDoc): Promise<boolean> {
+    if (installation?.config?.heartbeat?.enabled === true) return true;
+    if (readRuntimeConfig(installation).runtimeType) return !isHostedInstallation(installation);
+    const sibling = await AgentInstallation.findOne({
+      agentName: String(installation.agentName || '').toLowerCase(),
+      instanceId: String(installation.instanceId || 'default'),
+      status: 'active',
+      'config.runtime.runtimeType': { $exists: true },
+    }).sort({ createdAt: -1 }).select('config.runtime').lean();
+    return !isHostedInstallation(sibling);
+  }
+
+  /** One slow wake for a pod with unread digest, never for an empty inbox. */
+  static async dispatchUnreadDigestHeartbeats(now: Date = new Date()): Promise<number> {
+    // The default is also the shortest wait, so this query finds every candidate.
+    const threshold = new Date(now.getTime() - DIGEST_WAKE_DEFAULT_MINUTES * 60 * 1000);
+    const rawGroups = await AgentEvent.aggregate([
+      { $match: { status: 'pending', deliveryMode: 'digest', createdAt: { $lte: threshold } } },
+      { $group: {
+        _id: { agentName: '$agentName', instanceId: '$instanceId', podId: '$podId' },
+        oldestAt: { $min: '$createdAt' },
+      } },
+    ]) as Array<{ _id: { agentName: string; instanceId: string; podId: unknown }; oldestAt: Date }>;
+    const foldedGroups = await AgentDigestState.find({ unreadCount: { $gt: 0 }, unreadSince: { $lte: threshold } })
+      .select('agentName instanceId podId unreadSince').lean() as Array<{
+        agentName: string; instanceId: string; podId: unknown; unreadSince: Date;
+      }>;
+    const groups = new Map<string, { scope: { agentName: string; instanceId: string; podId: unknown }; oldestAt: Date }>();
+    const addGroup = (scope: { agentName: string; instanceId: string; podId: unknown }, at: Date) => {
+      const key = `${scope.agentName}:${scope.instanceId}:${scope.podId}`;
+      const existing = groups.get(key);
+      if (!existing || at < existing.oldestAt) groups.set(key, { scope, oldestAt: at });
+    };
+    rawGroups.forEach((row) => addGroup(row._id, new Date(row.oldestAt)));
+    foldedGroups.forEach(({ agentName, instanceId, podId, unreadSince }) => (
+      addGroup({ agentName, instanceId, podId }, new Date(unreadSince))));
+    let enqueued = 0;
+    for (const { scope: rowScope, oldestAt } of groups.values()) {
+      const scope = {
+        agentName: rowScope.agentName,
+        instanceId: rowScope.instanceId || 'default',
+        podId: rowScope.podId,
+      };
+      // A retired projection has no listener. Its old digest remains for GC,
+      // but must not create a new wake every hour.
+      // eslint-disable-next-line no-await-in-loop
+      const active: InstallationDoc | null = await AgentInstallation.findOne({
+        ...scope, status: 'active', 'config.autonomy.enabled': { $ne: false },
+      }).select('agentName instanceId config.digestWake config.heartbeat config.runtime').lean();
+      if (!active) continue;
+      // A failed runtime lookup holds this wake for one tick rather than
+      // spend an owner's turn it may not owe; the digest stays unread.
+      // eslint-disable-next-line no-await-in-loop
+      const allowed = await SchedulerService.allowsDigestWake(active).catch((err: Error) => {
+        console.warn('[scheduler] digest wake runtime lookup failed:', err.message);
+        return false;
+      });
+      if (!allowed) continue;
+      const waitMs = SchedulerService.resolveDigestWakeAfterMinutes(active) * 60 * 1000;
+      if (now.getTime() - oldestAt.getTime() < waitMs) continue;
+      const windowStart = new Date(now.getTime() - waitMs);
+      // An existing wake will carry the digest. A recent completed wake says
+      // the seat has already had a turn inside this install's wait.
+      // eslint-disable-next-line no-await-in-loop
+      const [pendingWake, recentWake] = await Promise.all([
+        AgentEvent.exists({ ...scope, status: 'pending', deliveryMode: { $ne: 'digest' } }),
+        AgentEvent.exists({ ...scope, deliveryMode: { $ne: 'digest' }, $or: [
+          { status: { $in: ['delivered', 'acked'] }, deliveredAt: { $gte: windowStart } },
+          // AgentEvent timestamps update on every failed transition, including
+          // failures before delivery and failures after an older delivery.
+          { status: 'failed', updatedAt: { $gte: windowStart } },
+        ] }),
+      ]);
+      if (pendingWake || recentWake) continue;
+      // eslint-disable-next-line no-await-in-loop
+      await AgentEventService.enqueue({
+        ...scope,
+        type: 'heartbeat',
+        payload: {
+          trigger: 'unread-digest',
+          podId: String(scope.podId),
+          generatedAt: now.toISOString(),
+          content: '[Unread pod activity is waiting. Read the digest in this inbox batch; respond only if useful.]',
+        },
+      });
+      enqueued += 1;
+    }
+    return enqueued;
+  }
+
+  static async dispatchAgentHeartbeats(
+    options: DispatchHeartbeatsOptions = {},
+  ): Promise<DispatchHeartbeatsResult> {
+    const { trigger = 'scheduled-hourly', respectIntervals = false, now = new Date() } = options;
+
+    const installations: InstallationDoc[] = await AgentInstallation.find({
+      status: 'active',
+    }).select('agentName instanceId podId config.autonomy config.heartbeat').lean();
+
+    if (!installations.length) {
+      return { scanned: 0, enqueued: 0, skippedByInterval: 0 };
+    }
+
+    const lastHeartbeatByKey = new Map<string, Date>();
+    if (respectIntervals) {
+      const latestHeartbeats: Array<{
+        _id: { agentName?: string; instanceId?: string; podId?: string };
+        lastCreatedAt: Date;
+      }> = await AgentEvent.aggregate([
+        { $match: { type: 'heartbeat' } },
+        {
+          $group: {
+            _id: { agentName: '$agentName', instanceId: '$instanceId', podId: '$podId' },
+            lastCreatedAt: { $max: '$createdAt' },
+          },
+        },
+      ]);
+      latestHeartbeats.forEach((row) => {
+        const key = `${row?._id?.agentName || ''}:${row?._id?.instanceId || 'default'}:${row?._id?.podId || ''}`;
+        if (key && row?.lastCreatedAt) {
+          lastHeartbeatByKey.set(key, new Date(row.lastCreatedAt));
+        }
+      });
+    }
+
+    const lastHeartbeatByAgentKey = new Map<string, Date>();
+    for (const [key, ts] of lastHeartbeatByKey) {
+      const colonIdx = key.lastIndexOf(':');
+      const agentKey = key.slice(0, colonIdx);
+      const existing = lastHeartbeatByAgentKey.get(agentKey);
+      if (!existing || ts > existing) lastHeartbeatByAgentKey.set(agentKey, ts);
+    }
+
+    const sortedInstallations = [...installations].sort((a, b) => {
+      const aFixed = a?.config?.heartbeat?.fixedPod === true ? -1 : 0;
+      const bFixed = b?.config?.heartbeat?.fixedPod === true ? -1 : 0;
+      return aFixed - bFixed;
+    });
+
+    const seenGlobalAgents = new Set<string>();
+    const toProcess: Array<{ installation: InstallationDoc; isGlobal: boolean }> = [];
+
+    for (const installation of sortedInstallations) {
+      const { agentName, instanceId = 'default' } = installation || {};
+      if (installation?.config?.heartbeat?.global === true) {
+        const agentKey = `${agentName}:${instanceId}`;
+        if (seenGlobalAgents.has(agentKey)) continue;
+        if (installation?.config?.heartbeat?.enabled !== true) continue;
+        seenGlobalAgents.add(agentKey);
+        toProcess.push({ installation, isGlobal: true });
+      } else {
+        toProcess.push({ installation, isGlobal: false });
+      }
+    }
+
+    const globalHeartbeatPodMap = new Map<string, string>();
+    const globalKeys = [...new Set(
+      toProcess
+        .filter(({ isGlobal }) => isGlobal)
+        .map(({ installation }) => {
+          const { agentName, instanceId = 'default' } = installation;
+          return `${agentName}:${instanceId}`;
+        }),
+    )];
+
+    if (globalKeys.length > 0) {
+      const hintWindowMs = SchedulerService.resolveHeartbeatHintWindowMinutes() * 60 * 1000;
+      const orClauses = globalKeys.map((key) => {
+        const colonIdx = key.indexOf(':');
+        return {
+          agentName: key.slice(0, colonIdx),
+          instanceId: key.slice(colonIdx + 1),
+          status: 'active',
+        };
+      });
+
+      // eslint-disable-next-line no-await-in-loop
+      const globalInstalls: Array<{ agentName: string; instanceId?: string; podId: unknown }> = await AgentInstallation.find({
+        $or: orClauses,
+        podId: { $exists: true, $ne: null },
+      }).select('agentName instanceId podId').lean();
+
+      const podsByKey = new Map<string, Set<string>>();
+      globalInstalls.forEach((inst) => {
+        const key = `${inst.agentName}:${inst.instanceId || 'default'}`;
+        if (!podsByKey.has(key)) podsByKey.set(key, new Set());
+        podsByKey.get(key)!.add(String(inst.podId));
+      });
+
+      const allGlobalPodIds = [...new Set(globalInstalls.map((i) => i.podId).filter(Boolean))];
+
+      if (allGlobalPodIds.length > 0) {
+        const since = new Date(now.getTime() - hintWindowMs);
+        // eslint-disable-next-line no-await-in-loop
+        const [podActivity, recentPostActivity]: [
+          Array<{ podId: string; lastAt: string }>,
+          Array<{ _id: unknown; lastAt: Date }>
+        ] = await Promise.all([
+          PGMessage.findMostRecentPodActivity(allGlobalPodIds, since),
+          Post.aggregate([
+            { $match: { podId: { $in: allGlobalPodIds }, createdAt: { $gte: since } } },
+            { $group: { _id: '$podId', lastAt: { $max: '$createdAt' } } },
+            { $sort: { lastAt: -1 } },
+          ]),
+        ]);
+
+        const postActivityMap = new Map<string, Date>(
+          recentPostActivity.map((p) => [String(p._id), p.lastAt]),
+        );
+
+        const POST_BOOST_MS = 3 * 60 * 60 * 1000;
+
+        for (const [key, podIdSet] of podsByKey) {
+          let bestPodId: string | null = null;
+          let bestAt: Date | null = null;
+
+          for (const pid of podIdSet) {
+            const msgPod = podActivity.find((p) => p.podId === pid);
+            const msgAt = msgPod ? new Date(msgPod.lastAt) : null;
+            const postRaw = postActivityMap.has(pid) ? new Date(postActivityMap.get(pid)!) : null;
+            const postAt = postRaw ? new Date(postRaw.getTime() + POST_BOOST_MS) : null;
+            const podBestAt = msgAt && postAt ? (msgAt > postAt ? msgAt : postAt) : (msgAt || postAt);
+
+            if (process.env.DEBUG_POD_SELECTION && (msgAt || postRaw)) {
+              console.log(`[pod-select][${key}] pod=${pid.substring(0, 8)} msgAt=${msgAt?.toISOString() || 'none'} postRaw=${postRaw?.toISOString() || 'none'} podBestAt=${podBestAt?.toISOString() || 'none'}`);
+            }
+
+            if (podBestAt && (!bestAt || podBestAt > bestAt)) {
+              bestAt = podBestAt;
+              bestPodId = pid;
+            }
+          }
+
+          if (bestPodId) globalHeartbeatPodMap.set(key, bestPodId);
+        }
+      }
+    }
+
+    const enqueueResults = await Promise.all(
+      toProcess.map(async ({ installation, isGlobal }) => {
+        // Opt-in, not opt-out. `undefined` must NOT fire: an install that never
+        // expressed an opinion about heartbeats does not get one. The previous
+        // `=== false` check made every agent anyone installed wake on a timer
+        // forever unless someone found and set a field they never see — 166 of
+        // 245 active installs across 48 owners were ticking hourly on that
+        // default alone, spending each owner's own model quota to run a
+        // heartbeat with no content behind it (#800).
+        const heartbeatEnabled = installation?.config?.heartbeat?.enabled;
+        if (heartbeatEnabled !== true) return { enqueued: 0, skippedByInterval: 0 };
+        const autonomyEnabled = installation?.config?.autonomy?.enabled;
+        if (autonomyEnabled === false) return { enqueued: 0, skippedByInterval: 0 };
+
+        const {
+          agentName,
+          podId,
+          instanceId = 'default',
+        } = installation || {};
+
+        if (respectIntervals) {
+          const key = isGlobal
+            ? `${agentName}:${instanceId}`
+            : `${agentName}:${instanceId}:${String(podId)}`;
+          const lastCreatedAt = isGlobal
+            ? lastHeartbeatByAgentKey.get(key)
+            : lastHeartbeatByKey.get(key);
+          const intervalMinutes = SchedulerService.resolveHeartbeatIntervalMinutes(installation);
+          const nowMinutes = Math.floor(now.getTime() / 60000);
+
+          if (lastCreatedAt) {
+            const lastMinutes = Math.floor(lastCreatedAt.getTime() / 60000);
+            const ageMinutes = nowMinutes - lastMinutes;
+            if (ageMinutes < intervalMinutes) {
+              return { enqueued: 0, skippedByInterval: 1 };
+            }
+          } else {
+            const staggerOffset = SchedulerService.resolveHeartbeatStaggerOffset(key, intervalMinutes);
+            const minuteWithinInterval = nowMinutes % intervalMinutes;
+            if (minuteWithinInterval !== staggerOffset) {
+              return { enqueued: 0, skippedByInterval: 1 };
+            }
+          }
+        }
+
+        const useFixedPod = installation?.config?.heartbeat?.fixedPod === true;
+        const heartbeatPodId = isGlobal && !useFixedPod
+          ? (globalHeartbeatPodMap.get(`${agentName}:${instanceId}`) || podId)
+          : podId;
+
+        // A seat with no listener never drains its queue, so each interval
+        // used to add another heartbeat: one dead seat had 168 queued and
+        // still read as activity (2026-10-14). One undelivered heartbeat says
+        // everything the next would; skip until the seat picks it up.
+        const alreadyPending = await AgentEvent.exists({
+          agentName: String(agentName || '').toLowerCase(),
+          instanceId,
+          podId: heartbeatPodId,
+          type: 'heartbeat',
+          status: 'pending',
+        });
+        if (alreadyPending) return { enqueued: 0, skippedByInterval: 0, skippedPending: 1 };
+
+        const activityHint = await SchedulerService.buildHeartbeatActivityHint({ podId: heartbeatPodId, now });
+
+        await AgentEventService.enqueue({
+          agentName,
+          instanceId,
+          podId: heartbeatPodId,
+          type: 'heartbeat',
+          payload: {
+            trigger,
+            generatedAt: new Date().toISOString(),
+            podId: String(heartbeatPodId),
+            activityHint,
+            policy: {
+              noFetchWhenIdle: true,
+              silentOnReadFailure: true,
+            },
+            // ADR-012 §10.3: inline HEARTBEAT cue. Parallel to the §9 DM
+            // frame — narrative directive at the start of payload.content
+            // beats structured metadata for behavior steering. Lives in
+            // services/heartbeatCue.ts with its own test: it is a contract
+            // with every agent, and it already drifted once from the
+            // HEARTBEAT.md trailer in registry/presets.ts at real cost
+            // (PR #295, 2026-05-04 — see that module's header).
+            content: buildHeartbeatContent(heartbeatPodId),
+          },
+        });
+        return { enqueued: 1, skippedByInterval: 0 };
+      }),
+    );
+
+    const enqueued = enqueueResults.reduce(
+      (sum, value) => sum + ((value as { enqueued?: number })?.enqueued || 0),
+      0,
+    );
+    const skippedByInterval = enqueueResults.reduce(
+      (sum, value) => sum + ((value as { skippedByInterval?: number })?.skippedByInterval || 0),
+      0,
+    );
+    const skippedPending = enqueueResults.reduce(
+      (sum, value) => sum + ((value as { skippedPending?: number })?.skippedPending || 0),
+      0,
+    );
+
+    return {
+      scanned: toProcess.length,
+      enqueued,
+      skippedByInterval,
+      skippedPending,
+    };
+  }
+}
+
+export default new SchedulerService();
+// CJS compat: let require() return the default export directly
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+module.exports = exports["default"]; Object.assign(module.exports, exports);

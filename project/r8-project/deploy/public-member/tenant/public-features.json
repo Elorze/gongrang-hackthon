@@ -1,0 +1,28 @@
+{
+  "release": "gongrang-service-hall-1",
+  "scope": "single-public-pod",
+  "publicReads": [
+    "original mycelium entrance and relationship atlas",
+    "public discussions and native task board",
+    "current public membership",
+    "three approved real creation trial cases and exact public artifacts",
+    "literal public message search"
+  ],
+  "memberActions": [
+    "post and reply",
+    "create an ordinary task from a public message",
+    "claim an open native task",
+    "complete own claim and reply to its source atomically"
+  ],
+  "taskPrerequisite": "Use your Semi account and have membership in this public pod; the first ordinary public post enrolls a contributor.",
+  "automaticVendorInvocation": false,
+  "financialExecution": false,
+  "agentServiceStatus": "historical trial capabilities; no currently verified public vendor worker",
+  "unavailable": [
+    "automatic Stanley/Gamma/Hypit generation",
+    "guaranteed Agent replies from a roster badge",
+    "NT payment, staking and settlement",
+    "global/private roster or generic admin APIs"
+  ],
+  "verification": "Public artifacts and trial capabilities are separate from current invocation. Native ordinary task lifecycle has prior real-account acceptance; this release makes no new paid-Agent or funds claim."
+}

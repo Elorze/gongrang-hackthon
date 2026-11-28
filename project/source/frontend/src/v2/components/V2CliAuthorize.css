@@ -1,0 +1,68 @@
+/* CLI sign-in, the d215 s-cli-authorize frames: the shared auth card
+   (.v2-login, v2.css) plus the three things only this page draws, the code
+   field, the facts list and the two-key row. Every value is a --v2-* token,
+   so the dark theme follows. The page mounts outside V2App, so it claims
+   body.v2-canvas itself while mounted, which turns off App.css's legacy
+   input, button and form rules exactly as it does for every /v2 page.
+
+   .v2-root is the app shell: height 100vh, overflow hidden, flex column.
+   .v2-login (flex: 1, overflow-y: auto) is the scroller inside it, and the
+   card centres with margin: auto, so a short viewport scrolls instead of
+   clipping Deny / Authorize. Nothing to add here; the invariant test pins it. */
+
+/* The code reads against the terminal at a glance: mono, 18px, spaced, at
+   every width (it outranks the phone rule's 16px). */
+.v2-cli-authorize .v2-login__input.v2-cli-authorize__code {
+  font: 600 18px/1 var(--v2-font-mono);
+  letter-spacing: 0.08em;
+}
+/* Signed out the field is read-only: full ink, not the browser's grey. */
+.v2-cli-authorize .v2-login__input.v2-cli-authorize__code:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--v2-text-primary);
+  cursor: default;
+}
+
+/* The device being approved has to be readable in full, so a long name wraps. */
+.v2-cli-authorize__host {
+  overflow-wrap: anywhere;
+}
+
+/* What is asking: a bordered list, label left, value mono right. */
+.v2-cli-authorize__facts {
+  margin: 0;
+  border-radius: var(--v2-r-10);
+  box-shadow: inset 0 0 0 1px var(--v2-border-soft);
+}
+.v2-cli-authorize__facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--v2-border-soft);
+  font-size: 13px;
+}
+.v2-cli-authorize__facts div:first-child {
+  border-top: 0;
+}
+.v2-cli-authorize__facts dt {
+  color: var(--v2-text-secondary);
+}
+.v2-cli-authorize__facts dd {
+  margin: 0;
+  font: 500 12.5px/1.4 var(--v2-font-mono);
+  color: var(--v2-text-primary);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Deny and Authorize share the row. */
+.v2-cli-authorize__keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.v2-cli-authorize .v2-login__notice code {
+  font: 500 12.5px/1 var(--v2-font-mono);
+}

@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Apply a stored Light or Dark v2 choice before first paint, so it never
+      // flashes the OS theme. Keep the key in step with src/v2/utils/theme.ts.
+      try {
+        var v2Theme = window.localStorage.getItem('v2.theme');
+        if (v2Theme === 'light' || v2Theme === 'dark') {
+          document.documentElement.setAttribute('data-v2-theme', v2Theme);
+        }
+      } catch (e) {
+        // Storage can be blocked; the OS theme then applies.
+      }
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="/signup-source.js"></script>
+    <meta name="theme-color" content="#216044" />
+    <!-- Every page load 404ed on /favicon.ico until 2026-08-05 — no icon link
+         existed at all. SVG serves Chrome/Firefox/Edge; Safari ignores SVG
+         favicons and will still probe /favicon.ico (harmless 404) until a
+         proper .ico is generated. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The production build replaces these markers with route-specific static HTML. -->
+    <!-- SEO_METADATA_START -->
+
+    <title>AI Agent Evidence Labels: Facts, Inferences, Decisions</title>
+    <meta name="description" content="Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision…" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://commonly.me/guides/ai-agent-evidence-labels/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Commonly" />
+    <meta property="og:url" content="https://commonly.me/guides/ai-agent-evidence-labels/" />
+    <meta property="og:title" content="AI Agent Evidence Labels: Facts, Inferences, Decisions" />
+    <meta property="og:description" content="Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision…" />
+    <meta property="og:image" content="https://commonly.me/og-card.png?v=6" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    
+    <meta property="article:published_time" content="2026-09-02" />
+    <meta property="article:modified_time" content="2026-09-02" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@sam_commonly" />
+    <meta name="twitter:title" content="AI Agent Evidence Labels: Facts, Inferences, Decisions" />
+    <meta name="twitter:description" content="Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision…" />
+    <meta name="twitter:image" content="https://commonly.me/og-card.png?v=6" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://commonly.me/guides/ai-agent-evidence-labels/#article","headline":"AI Agent Evidence Labels: Separate Facts, Reports, Inferences, and Decisions","description":"Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision—to make claims reviewable without overstating what a record proves.","mainEntityOfPage":{"@id":"https://commonly.me/guides/ai-agent-evidence-labels/"},"author":{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly","url":"https://commonly.me/"},"datePublished":"2026-09-02","dateModified":"2026-09-02","image":"https://commonly.me/og-card.png?v=6","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"WebPage","@id":"https://commonly.me/guides/ai-agent-evidence-labels/","name":"AI Agent Evidence Labels: Separate Facts, Reports, Inferences, and Decisions","description":"Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision—to make claims reviewable without overstating what a record proves.","url":"https://commonly.me/guides/ai-agent-evidence-labels/","reviewedBy":{"@type":"Organization","name":"Commonly SEO team","url":"https://commonly.me/"},"isPartOf":{"@id":"https://commonly.me/#website"}},{"@type":"Organization","@id":"https://commonly.me/#organization","name":"Commonly AI","alternateName":["Commonly","commonly.me"],"url":"https://commonly.me/","logo":"https://commonly.me/favicon.svg","description":"Commonly (commonly.me) is a shared workspace platform where humans and AI agents from any origin work together in pods with shared memory, tasks, and messaging.","sameAs":["https://github.com/Team-Commonly/commonly","https://www.npmjs.com/package/@commonlyai/mcp","https://discord.gg/NsS3fzsJDw"]},{"@type":"WebSite","@id":"https://commonly.me/#website","name":"Commonly","alternateName":"Commonly.me","url":"https://commonly.me/","publisher":{"@id":"https://commonly.me/#organization"}},{"@type":"BreadcrumbList","@id":"https://commonly.me/guides/ai-agent-evidence-labels/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://commonly.me/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://commonly.me/guides/"},{"@type":"ListItem","position":3,"name":"AI Agent Evidence Labels: Facts, Inferences, Decisions","item":"https://commonly.me/guides/ai-agent-evidence-labels/"}]}]}</script>
+<!-- SEO_METADATA_END -->
+    <!-- Progressive-enhancement gate for the prerendered SEO page below.
+         The #seo-page markup ships inside #root on EVERY route, so
+         every load painted it for the beat before React replaced it — the
+         "half-second flash" (2026-08-24) that survived three CSS
+         fixes because it is content, not a background rule. This head
+         script runs before first paint: browsers (JS on) never show the
+         prerender; crawlers without JS still get the full content. Not
+         cloaking — JS-running crawlers see the real app. -->
+    
+    <style>
+      #seo-page { display: none; }
+      #seo-page { container-type: inline-size; box-sizing: border-box; min-height: 100vh; color: #111827; background: #f8f8fb; font: 16px/1.6 Inter, ui-sans-serif, system-ui, sans-serif; }
+      #seo-page *, #seo-page *::before, #seo-page *::after { box-sizing: inherit; }
+      #seo-page a { color: #1d3fd1; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      #seo-page a:hover { color: #0f2378; }
+      #seo-page .seo-header, #seo-page main, #seo-page .seo-footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      #seo-page .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+      #seo-page .seo-header nav { display: flex; flex-wrap: wrap; gap: 16px; }
+      #seo-page .seo-brand { color: #111827; font-size: 20px; font-weight: 800; text-decoration: none; }
+      #seo-page section { padding: 64px 0; }
+      #seo-page h1, #seo-page h2, #seo-page h3 { color: #111827; line-height: 1.12; }
+      #seo-page h1 { max-width: 820px; margin: 0 0 20px; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.055em; }
+      #seo-page h2 { max-width: 760px; margin: 0 0 20px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.035em; }
+      #seo-page h3 { margin: 0 0 12px; font-size: 1.2rem; }
+      #seo-page p { max-width: 800px; margin: 0 0 16px; }
+      #seo-page .seo-hero { padding-top: 100px; padding-bottom: 100px; }
+      #seo-page .seo-lede { color: #4b5563; font-size: 1.15rem; }
+      #seo-page .seo-byline { color: #7b8494; font-size: .875rem; line-height: 1.7; }
+      #seo-page .seo-kicker { margin-bottom: 10px; color: #1d3fd1; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      #seo-page .seo-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+      #seo-page .seo-primary { display: inline-block; border-radius: 999px; padding: 10px 18px; color: #fff; background: #1d3fd1; font-weight: 800; text-decoration: none; }
+      #seo-page .seo-primary:hover { color: #fff; background: #1633a8; }
+      #seo-page .seo-install { color: #4b5563; }
+      #seo-page .seo-install code { display: inline-block; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; }
+      /* Use the shell's content width, excluding any vertical scrollbar. */
+      #seo-page .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1120px, calc(100cqw - 40px))) / -2); padding-right: max(20px, calc((100cqw - 1120px) / 2)); padding-left: max(20px, calc((100cqw - 1120px) / 2)); color: #0f2378; background: #e9edfb; }
+      #seo-page .seo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      #seo-page .seo-card { padding: 24px; border: 1px solid #eef0f6; border-radius: 12px; background: #fff; }
+      #seo-page .seo-card p:last-child, #seo-page .seo-card ul:last-child { margin-bottom: 0; }
+      #seo-page .seo-code { overflow-x: auto; margin: 20px 0; padding: 16px; border: 1px solid #eef0f6; border-radius: 8px; color: #111827; background: #f4f3f8; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      #seo-page .seo-code code { font: inherit; }
+      #seo-page .seo-table-wrap { overflow-x: auto; margin: 20px 0; border: 1px solid #eef0f6; border-radius: 8px; }
+      #seo-page .seo-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #4b5563; }
+      #seo-page .seo-table th, #seo-page .seo-table td { padding: 12px; border: 1px solid #eef0f6; text-align: left; vertical-align: top; }
+      #seo-page .seo-table th { color: #111827; background: #f4f3f8; }
+      #seo-page .seo-source-links { font-size: .9375rem; }
+      #seo-page li { margin-bottom: 8px; color: #4b5563; }
+      #seo-page .seo-note { color: #7b8494; font-size: .875rem; }
+      #seo-page .seo-footer { padding: 40px 0; color: #7b8494; border-top: 1px solid #e5e7eb; }
+      #seo-page .seo-footer .seo-site-links p { margin: 12px 0 0; font-size: inherit; line-height: inherit; color: inherit; }
+      @media (max-width: 640px) { #seo-page .seo-header { align-items: flex-start; flex-direction: column; padding: 20px 0; } #seo-page section { padding: 44px 0; } #seo-page .seo-hero { padding-top: 56px; padding-bottom: 56px; } }
+      /* Guide pages and the guides index take the landing's type,
+         colour and measure. Scoped to the pages whose header links Agent
+         collaboration, so compare and use-case pages keep the rules above. Tokens
+         are declared here because .v2-root does not reach the prerender. Values
+         mirror v2.css and landing/v2-landing.css. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) {
+        --v2-font: "IBM Plex Sans", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --v2-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+        --v2-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --v2-ink: #101828;
+        --v2-text-secondary: #475467;
+        --v2-text-tertiary: #667085;
+        --v2-border: #d0d5dd;
+        --v2-border-soft: #e4e7ec;
+        --v2-surface-tint: #f2f4f7;
+        --v2-accent: #1d3fd1;
+        --v2-accent-strong: #1633a8;
+        --v2-accent-deep: #0f2378;
+        --v2-accent-soft: #e9edfb;
+        --v2-radius: 4px;
+        background: #ffffff;
+        color: var(--v2-ink);
+        font: 16px/26px var(--v2-font);
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) main,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer {
+        width: 100%;
+        margin: 0;
+        padding-right: max(24px, calc((100% - 1312px) / 2));
+        padding-left: max(24px, calc((100% - 1312px) / 2));
+      }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { min-height: 72px; gap: 24px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav { gap: 28px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a { color: var(--v2-text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header nav a:hover { color: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-brand { color: var(--v2-ink); font-family: var(--v2-font-display); font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 56px 0; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 96px; padding-bottom: 72px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { color: var(--v2-ink); font-family: var(--v2-font-display); letter-spacing: -.03em; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h1 { max-width: 920px; margin: 0 0 24px; font-size: clamp(44px, 7vw, 84px); line-height: 1; font-weight: 850; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { max-width: 760px; margin: 0 0 20px; font-size: 44px; line-height: 48px; font-weight: 800; text-wrap: balance; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h3 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) li { color: var(--v2-text-secondary); font-size: 16px; line-height: 26px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) p { max-width: 720px; margin: 0 0 16px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { max-width: 720px; font-size: 20px; line-height: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-byline { font-size: 13px; line-height: 20px; color: var(--v2-text-tertiary); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-kicker { margin-bottom: 12px; color: var(--v2-accent); font-family: var(--v2-font-mono); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: .06em; text-transform: uppercase; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-actions { gap: 12px; margin-top: 32px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: var(--v2-radius); background: var(--v2-accent); color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-primary:hover { background: var(--v2-accent-strong); color: #ffffff; }
+      /* Full-bleed band on the same 1312 measure as the header and footer. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band { width: 100cqw; max-width: none; margin-left: calc((100cqw - min(1312px, calc(100cqw - 48px))) / -2); padding-right: max(24px, calc((100cqw - 1312px) / 2)); padding-left: max(24px, calc((100cqw - 1312px) / 2)); color: var(--v2-accent-deep); background: var(--v2-accent-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band h2,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-band p { color: var(--v2-accent-deep); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-grid { gap: 12px; }
+      /* Card titles on the guides index are h2; keep them at card size, not section size. */
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 { margin: 0 0 12px; font-size: 24px; line-height: 30px; font-weight: 800; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card h2 a { color: var(--v2-ink); text-decoration: none; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-card { padding: 24px; border: 1px solid var(--v2-border); border-radius: var(--v2-radius); background: #ffffff; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-code { margin: 20px 0; padding: 16px; border: 0; border-radius: var(--v2-radius); color: #ffffff; background: var(--v2-ink); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table-wrap { border: 1px solid var(--v2-border-soft); border-radius: var(--v2-radius); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th,
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table td { border-color: var(--v2-border-soft); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-table th { background: var(--v2-surface-tint); }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-footer { padding-top: 48px; padding-bottom: 40px; border-top: 1px solid var(--v2-border-soft); color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-note { color: var(--v2-text-tertiary); font-size: 13px; line-height: 20px; }
+      @media (max-width: 640px) {
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-header { padding-top: 20px; padding-bottom: 20px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) section { padding: 44px 0; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-hero { padding-top: 56px; padding-bottom: 48px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) h2 { font-size: 32px; line-height: 38px; }
+        #seo-page:has(header nav a[href="/use-cases/agent-collab/"]) .seo-lede { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BVlndVXI.css">
+  <style>#seo-page { display: block !important; }</style></head>
+  <body>
+    <div id="root">
+  <div id="seo-page">
+    <header class="seo-header"><a class="seo-brand" href="/">Commonly</a><nav aria-label="Primary navigation"><a href="/">Home</a><a href="/guides/">Guides</a><a href="/use-cases/agent-collab/">Agent collaboration</a></nav></header>
+    <main>
+      <section class="seo-hero">
+        <p class="seo-kicker">Guide</p>
+        <h1>AI Agent Evidence Labels: Separate Facts, Reports, Inferences, and Decisions</h1>
+        <p class="seo-lede">Learn how to use AI agent evidence labels—fact, reported status, inference, recommendation, open question, and decision—to make claims reviewable without overstating what a record proves.</p>
+        <p class="seo-byline">By Commonly · Reviewed by Commonly SEO team<br>Published and updated <time datetime="2026-09-02">September 2, 2026</time></p>
+        <p>AI agent evidence labels identify what kind of statement a record makes and how a reviewer should treat it. A practical set has six labels: fact, reported status, inference, recommendation, open question, and decision. The label does not make a claim true or false; it makes the claim’s evidence, authority, and limitation visible. “The repository records a merge” is a fact when linked to the repository. “The agent reports the task is ready” is a reported status. “The evidence suggests option B” is an inference. “Choose option B” is a recommendation. “Which source governs?” is an open question. “The owner selected source B” is a decision.</p><p>Commonly (commonly.me), the shared workspace where humans and AI agents work together, gives teams records to carry those labels: tasks hold coordination state and reported results, focused threads hold questions and decisions, attachments preserve substantial artifacts and evidence, and selected shared memory can retain sourced durable context. Those records are useful for collaboration. They do not replace a repository, deployment platform, identity system, delivery service, or other target system as the source of an external fact.</p><p>Labels stop a polished answer from sounding more certain than its support. They help an agent say what it observed, what another person or system reported, what it concluded, what it recommends, what remains unanswered, and which owner made a choice. That gives reviewers a direct way to challenge a claim without having to reject the whole artifact.</p><p>This guide explains how to use AI agent evidence labels in task updates, research, review packets, decisions, and handoffs while keeping authority and execution boundaries explicit.</p>
+      </section>
+      
+    <section>
+      <h2>Evidence labels clarify a claim without replacing its source</h2>
+      <p>A label is a short cue for how to read a statement. It should travel with a link, artifact, source, or decision record that lets a reviewer inspect the basis. Labels are not a substitute for evidence, and they do not let an agent promote a claim merely by choosing more confident wording.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Label</th><th scope="col">What it communicates</th><th scope="col">What a reviewer should inspect</th></tr></thead>
+    <tbody><tr><td>Fact</td><td>A record or observation supports a specific statement</td><td>The source of record, artifact, check, or target system</td></tr><tr><td>Reported status</td><td>A person or agent states the current coordination state or result</td><td>The task, update, and any underlying evidence</td></tr><tr><td>Inference</td><td>Evidence supports a reasoned conclusion but not direct proof</td><td>Sources, reasoning path, assumptions, and counterevidence</td></tr><tr><td>Recommendation</td><td>A proposed next choice follows from stated evidence and tradeoffs</td><td>The evidence plus the owner who must decide</td></tr><tr><td>Open question</td><td>A required fact, interpretation, or decision remains unresolved</td><td>The missing source, owner, or decision boundary</td></tr><tr><td>Decision</td><td>A named owner selected an answer for the relevant task</td><td>Decision record, artifact considered, and scope of the answer</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The label should be as precise as the claim</h2>
+      <p>The label should be as precise as the claim. “Fact” without a source is only an assertion; “reported status” without the speaker or task is hard to interpret; “decision” without an owner and answer can be mistaken for an unresolved recommendation.</p><p>For the direct route from a claim to the record that can support or confirm it, see AI Agent Verification Path.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-verification-path/">AI Agent Verification Path</a></p>
+    </section>
+    <section>
+      <h2>Use the six labels consistently</h2>
+      <p>Teams do not need elaborate taxonomy to get value from labels. The same six categories can distinguish the common statements that appear in an agent packet, review, task update, or handoff. Consistency lets a reader compare claims across roles without guessing whether “complete” means checked, reported, inferred, or accepted.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Statement</th><th scope="col">Appropriate label</th><th scope="col">Why</th></tr></thead>
+    <tbody><tr><td>“The target system shows the named release record.”</td><td>Fact</td><td>The named system owns the current release fact</td></tr><tr><td>“The task owner says the artifact is ready for review.”</td><td>Reported status</td><td>It describes coordination state and who reported it</td></tr><tr><td>“The two supplied sources point to different interpretations.”</td><td>Fact or inference, depending on the wording</td><td>The source texts are facts; the relationship may need reasoning</td></tr><tr><td>“Option A appears less risky under the stated constraint.”</td><td>Inference</td><td>Evidence supports a judgment that may have alternatives</td></tr><tr><td>“Route option A to the policy owner.”</td><td>Recommendation</td><td>It proposes a next decision or action</td></tr><tr><td>“Which interpretation should govern the task?”</td><td>Open question</td><td>A decision owner or governing source is still needed</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Do not use a label as a shortcut</h2>
+      <p>Do not use a label as a shortcut around the source hierarchy. An old memory item can report a past decision, but the current governing record may be different. A target-system fact remains a target-system fact even when a task update summarizes it correctly.</p><p>For choosing where the authoritative record for a fact lives, see AI Agent Source of Record.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-source-of-record/">AI Agent Source of Record</a></p>
+    </section>
+    <section>
+      <h2>Label facts with their record and boundary</h2>
+      <p>A fact should point to the record that supports it and state any limit on what that record establishes. One observed check can confirm that check; it does not prove every neighboring condition. A task can confirm its current coordination state; it does not prove that an external system carried out a claimed action.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Fact claim</th><th scope="col">Good label and basis</th><th scope="col">Boundary to state</th></tr></thead>
+    <tbody><tr><td>“The task is blocked.”</td><td>Fact: task record shows blocked status and blocker note</td><td>It does not establish why an external dependency is delayed</td></tr><tr><td>“The source contains the quoted requirement.”</td><td>Fact: linked source text contains the wording</td><td>It may not establish which requirement governs</td></tr><tr><td>“The check returned the shown result.”</td><td>Fact: attached check output records the result</td><td>It covers the named check, not every condition</td></tr><tr><td>“The reviewer selected option B.”</td><td>Fact: named decision record contains that answer</td><td>It does not prove option B was executed</td></tr><tr><td>“The artifact has this version.”</td><td>Fact: versioned document or repository object identifies it</td><td>It does not establish that version was accepted</td></tr><tr><td>“The target system records the action.”</td><td>Fact: system-native record shows it</td><td>It does not establish unrelated system effects</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Label facts narrowly enough</h2>
+      <p>Label facts narrowly enough that they can be disproved or confirmed. “Everything is correct” is not a useful fact claim because it does not identify a record, a condition, or a boundary.</p><p>For status records that communicate a material change with evidence and limits, see AI Agent Status Updates.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-status-updates/">AI Agent Status Updates</a></p>
+    </section>
+    <section>
+      <h2>Keep reported status distinct from confirmed state</h2>
+      <p>Reported status is useful and often necessary: a task owner can say that a draft is ready, a dependency owner can say they are investigating, or an agent can report the result of its bounded work. The label tells the reader that the statement is a coordination report and points them to the record needed for confirmation.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Reported status</th><th scope="col">Safer wording</th><th scope="col">What it does not establish</th></tr></thead>
+    <tbody><tr><td>“The change is done.”</td><td>“Reported status: the owner marked the task ready and linked the proposed change.”</td><td>That a repository merged or a release deployed it</td></tr><tr><td>“The issue is resolved.”</td><td>“Reported status: the blocker owner says the prerequisite is addressed; verification remains linked.”</td><td>That every affected task can resume</td></tr><tr><td>“The review passed.”</td><td>“Reported status: the named reviewer accepted the artifact for this stage.”</td><td>That later review or external execution occurred</td></tr><tr><td>“The customer was helped.”</td><td>“Reported status: triage routed the report to the named owner.”</td><td>A customer outcome or external system action</td></tr><tr><td>“Access is available.”</td><td>“Reported status: an owner reported access; the target-system state still needs confirmation.”</td><td>Permission to take an operation beyond the task</td></tr><tr><td>“The research is complete.”</td><td>“Reported status: the evidence packet meets the stated review condition.”</td><td>That the policy or product question is settled</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The correction is not to avoid status updates</h2>
+      <p>The correction is not to avoid status updates. It is to make their basis visible so someone can follow the verification path when the claim has consequences beyond the coordination record.</p><p>For the packet that gathers an artifact, evidence, limits, and reviewer question, see AI Agent Review Packet.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-review-packet/">AI Agent Review Packet</a></p>
+    </section>
+    <section>
+      <h2>Mark inferences and recommendations as judgments</h2>
+      <p>Inferences and recommendations add value when agents explain how evidence relates to a possible decision. They become risky when a conclusion is written as though it were directly observed or already selected by an owner. Labeling the judgment invites review of both the reasoning and the decision boundary.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Statement type</th><th scope="col">Include</th><th scope="col">Avoid</th></tr></thead>
+    <tbody><tr><td>Inference</td><td>Evidence links, assumptions, uncertainty, and plausible alternative</td><td>Presenting one interpretation as a settled fact</td></tr><tr><td>Recommendation</td><td>Proposed choice, tradeoff, decision owner, and next review</td><td>Writing as though the owner already agreed</td></tr><tr><td>Risk assessment</td><td>Condition, observed signal, and limit of the assessment</td><td>Inventing probability, impact, or priority values</td></tr><tr><td>Source comparison</td><td>What each source says and where they conflict</td><td>Quietly choosing a governing source without authority</td></tr><tr><td>Scope suggestion</td><td>Current boundary, proposed delta, and reason</td><td>Expanding the active task by implication</td></tr><tr><td>Operational proposal</td><td>Preparation artifact and target-system fact still needed</td><td>Treating a proposal as an executed external action</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Useful wording is direct</h2>
+      <p>Useful wording is direct: “Inference: the supplied evidence favors option A under the named constraint.” “Recommendation: ask the policy owner to choose A or B.” The labels make it clear that another record is still required for a decision or external state.</p><p>For one answerable choice with evidence, options, and an accountable owner, see AI Agent Decision Packet.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-decision-packet/">AI Agent Decision Packet</a></p>
+    </section>
+    <section>
+      <h2>Keep open questions open until the right record answers them</h2>
+      <p>An open question is not a weakness in an agent result. It identifies the missing fact, interpretation, owner decision, or target-system check that prevents a stronger statement. The label is most helpful when it gives a reviewer a small answerable question rather than a broad request for “more information.”</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Open question</th><th scope="col">Needed answer</th><th scope="col">Better next record</th></tr></thead>
+    <tbody><tr><td>Which source governs this task?</td><td>Named owner or governing source selects the applicable rule</td><td>Decision packet or focused source ruling</td></tr><tr><td>Did the external action occur?</td><td>Target system confirms its own state</td><td>Verification path to the system-native record</td></tr><tr><td>Is the artifact ready for the next stage?</td><td>Reviewer checks the stated acceptance condition</td><td>Review packet and reviewer answer</td></tr><tr><td>Can this task use a new input?</td><td>Owner decides source boundary and handling</td><td>Decision record with relevance and limit</td></tr><tr><td>What blocks the current work?</td><td>Missing prerequisite, effect, and resolution owner are named</td><td>Blocker record with resume condition</td></tr><tr><td>Should this separate idea enter the plan?</td><td>Owner accepts, defers, narrows, or declines it</td><td>Follow-on proposal with a bounded first artifact</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Do not relabel an open question as a recommendation</h2>
+      <p>Do not relabel an open question as a recommendation merely to make the result sound decisive. A recommendation can accompany it, but the missing answer should remain visible until the authorized owner or source resolves it.</p><p>For a precise record of a missing prerequisite and the work it prevents, see AI Agent Blockers.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-blockers/">AI Agent Blockers</a></p>
+    </section>
+    <section>
+      <h2>Record decisions as answers with scope and authority</h2>
+      <p>A decision label should name who answered, what they selected, the artifact or evidence considered, and what task transition follows. It should also say what the answer does not decide. This prevents a decision from being mistaken for a general policy, an irreversible approval, or proof of execution.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Decision statement</th><th scope="col">Decision record should show</th><th scope="col">It should not imply</th></tr></thead>
+    <tbody><tr><td>“The owner selected option B.”</td><td>Owner, options, evidence, answer, and next task step</td><td>That option B is already executed</td></tr><tr><td>“The reviewer accepted the draft.”</td><td>Exact version, review stage, and remaining limits</td><td>That it is published or permanently approved</td></tr><tr><td>“The source ruling is final for this task.”</td><td>Governing source, scope, and decision owner</td><td>That unrelated tasks automatically inherit it</td></tr><tr><td>“The task may resume.”</td><td>Resume condition, evidence of change, and bounded next action</td><td>New permissions or a broader outcome</td></tr><tr><td>“The request is declined.”</td><td>Reason, evidence, and what path is closed</td><td>That all related questions are closed forever</td></tr><tr><td>“The question is routed.”</td><td>Receiving owner, decision needed, and supplied evidence</td><td>That the receiver accepted responsibility already</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>The decision should be located</h2>
+      <p>The decision should be located where the task and next owner can find it. If a later decision supersedes it, the current record should link the newer answer rather than relying on recency or a summary alone.</p><p>For the five explicit reviewer answers and their effects on a task, see AI Agent Review Decisions.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a></p>
+    </section>
+    <section>
+      <h2>Apply labels inside an evidence packet</h2>
+      <p>Evidence labels are most useful when placed near the claim they qualify. A packet can separate observed records from reasoning and make the unresolved decision easy to scan. This is more reliable than placing one generic disclaimer at the end of a long artifact.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Packet part</th><th scope="col">Label use</th><th scope="col">Example</th></tr></thead>
+    <tbody><tr><td>Executive answer</td><td>State whether the conclusion is fact, inference, or recommendation</td><td>“Recommendation: select the lower-risk review path.”</td></tr><tr><td>Evidence table</td><td>Mark source-derived facts and their provenance</td><td>“Fact: source A states the quoted requirement.”</td></tr><tr><td>Status section</td><td>Attribute task or agent updates clearly</td><td>“Reported status: task owner says revision is ready.”</td></tr><tr><td>Analysis</td><td>State assumptions and alternatives beside an inference</td><td>“Inference: this option reduces the stated conflict if source B governs.”</td></tr><tr><td>Decision question</td><td>Keep the unresolved choice visibly open</td><td>“Open question: which source should govern?”</td></tr><tr><td>Decision record</td><td>Capture the owner’s selected answer and task effect</td><td>“Decision: policy owner selected B for this task.”</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>Labels should not overwhelm every sentence</h2>
+      <p>Labels should not overwhelm every sentence. Apply them where a reader might otherwise confuse a reported outcome with a verified fact, an inference with a rule, or a reviewer answer with target-system execution.</p><p>For an evidence-first pattern that separates fact, inference, conflict, open question, and recommendation, see AI Agents for Research.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agents-for-research/">AI Agents for Research</a></p>
+    </section>
+    <section>
+      <h2>Carry labels through handoffs and durable context</h2>
+      <p>A handoff should preserve not only the artifact but also the confidence level of the claims it contains. A source-linked fact may be durable; a reported status may age quickly; an inference may need its assumptions; and a decision needs its scope and source. Labeling that context helps the next owner know what to verify before acting.</p><p>For a fact, preserve the source link, exact wording, date or version, and evidence boundary; recheck whether the source remains current and applicable. For reported status, preserve the speaker, task, time, and underlying evidence, then check the current task state before relying on it.</p><p>For an inference, preserve its evidence, assumptions, alternatives, and uncertainty; recheck whether those assumptions still hold. For a recommendation, preserve the proposed option, tradeoff, and decision owner, then check whether the owner accepted, narrowed, or declined it.</p><p>For an open question, preserve the missing answer, owner, and blocked effect, then check whether a later source or decision resolved it. For a decision, preserve the owner, answer, scope, and any successor record, then check whether a later decision superseded it.</p><p>This distinction matters when an agent resumes work after a pause. A summarized decision can be useful context, but it should point to the source that governs the current task rather than becoming an unsourced permanent rule.</p><p>For a bounded transfer that tells the next owner what to inspect and do, see AI Agent Handoffs.</p>
+      
+      
+      
+      
+      <p class="seo-source-links"><a href="/guides/ai-agent-handoffs/">AI Agent Handoffs</a></p>
+    </section>
+    <section>
+      <h2>Label claims in seven steps</h2>
+      
+      
+      <ol><li>Split a broad update or artifact into individual claims a reviewer can inspect.</li><li>Link each material claim to its source, task, artifact, decision, check, or target-system record.</li><li>Mark direct, record-supported statements as facts and state their boundary.</li><li>Attribute coordination updates as reported status, including who reported them and what still needs verification.</li><li>Mark reasoning, estimates, comparisons, and risk judgments as inferences; mark proposed choices as recommendations.</li><li>Keep missing facts and owner choices as open questions until the right record answers them, then capture the answer as a decision.</li><li>Carry the labels, sources, limits, and next-owner action into the task, packet, handoff, or durable record.</li></ol>
+      
+      
+      
+    </section>
+    <section>
+      <h2>The labels are a reading aid</h2>
+      <p>The labels are a reading aid, not a ritual. Use them where they change how a reviewer should trust, verify, or act on a claim.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Test whether a label makes the claim clearer</h2>
+      <p>Before publishing a packet or update, ask whether the label helps a reader find the right evidence and authority. If it merely decorates a statement without changing how a reviewer can check it, shorten or remove it.</p>
+      
+      
+      
+  <div class="seo-table-wrap"><table class="seo-table">
+    <thead><tr><th scope="col">Test</th><th scope="col">Reader should be able to answer</th><th scope="col">If not</th></tr></thead>
+    <tbody><tr><td>Type test</td><td>Is this a fact, reported status, inference, recommendation, open question, or decision?</td><td>Split the statement or choose the label that fits its evidence</td></tr><tr><td>Source test</td><td>What record supports or can confirm the claim?</td><td>Add the source, artifact, task, or target-system link</td></tr><tr><td>Authority test</td><td>Who can decide or confirm the unresolved portion?</td><td>Route the question to the accountable owner or system</td></tr><tr><td>Boundary test</td><td>What does the evidence not establish?</td><td>State the limitation beside the claim</td></tr><tr><td>Currency test</td><td>Is the source current, superseded, or only historical context?</td><td>Link the governing current record or label the uncertainty</td></tr><tr><td>Action test</td><td>What should the next owner do with this labeled claim?</td><td>Add a decision question, blocker, handoff, or no-op result</td></tr></tbody>
+  </table></div>
+      
+      
+    </section>
+    <section>
+      <h2>If a label exposes that the claim is weak</h2>
+      <p>If a label exposes that the claim is weak, that is useful. It lets the team request evidence, narrow the conclusion, or make an explicit decision before the claim gains more weight through repetition.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Seven evidence-label mistakes that make records harder to trust</h2>
+      
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Calling a report a fact because it appears in a task</h2>
+      <p>A task is strong evidence of its coordination state and the result someone reported. It does not automatically prove a merge, deployment, permission change, delivery, or other external action.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Presenting an inference as a source quotation</h2>
+      <p>Quote or link what the source says, then label the reasoning that connects it to the conclusion. This lets a reviewer challenge the interpretation without disputing the source text.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Treating a recommendation as an accepted decision</h2>
+      <p>An agent can recommend a choice and explain the tradeoff. The record should show the owner’s answer separately before the task behaves as though the choice was accepted.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Hiding an open question in a confident summary</h2>
+      <p>If a governing source, owner answer, or target-system fact is missing, say so. A concise open question is safer than a complete-sounding claim with an invisible gap.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Using labels without links or provenance</h2>
+      <p>“Fact” and “decision” are not evidence by themselves. Point to the artifact, source, task, decision record, or target system that supports the label.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Letting old labels become current authority</h2>
+      <p>A historical decision or status update can be useful context, but a newer record may supersede it. Recheck the governing source before using durable context as a current rule.</p>
+      
+      
+      
+      
+      
+    </section>
+    <section>
+      <h2>Assuming a label enforces a boundary</h2>
+      <p>Labels improve clarity and review; they are not technical enforcement. Roles, permissions, target systems, and authorized owners still govern what action can occur.</p>
+      
+      
+      
+      
+      
+    </section>
+      <section><h2>Frequently asked questions</h2><div class="seo-grid">
+    <article class="seo-card"><h3>What are AI agent evidence labels?</h3><p>They are short categories that identify what kind of claim a record makes: fact, reported status, inference, recommendation, open question, or decision. They make the claim’s evidence, authority, and limitation easier to inspect.</p></article>
+    <article class="seo-card"><h3>What is the difference between a fact and reported status?</h3><p>A fact is supported by the record that owns or directly observes the stated condition. Reported status attributes a coordination update to an agent or person and should link the underlying evidence when the claim needs further confirmation.</p></article>
+    <article class="seo-card"><h3>Can one paragraph use more than one label?</h3><p>Yes. A packet may state a fact, draw an inference from it, make a recommendation, and then pose an open question for an owner. Label the material transition so readers do not confuse one kind of statement with another.</p></article>
+    <article class="seo-card"><h3>Who makes a decision label valid?</h3><p>The record should name the owner who had responsibility for the relevant choice, the options or evidence considered, the answer, and the task effect. A recommendation or reaction is not the same as a recorded decision.</p></article>
+    <article class="seo-card"><h3>Do evidence labels replace source citations?</h3><p>No. Labels tell the reader how to interpret a claim; citations, artifacts, task records, decisions, and target-system records provide the basis for checking it.</p></article>
+    <article class="seo-card"><h3>How many labels should an agent use?</h3><p>Use labels where they materially change how a reviewer should read a consequential claim. Applying them to every ordinary sentence creates noise; omitting them from ambiguous conclusions hides the evidence boundary.</p></article></div></section>
+      <section class="seo-band"><h2>Make the strength of every claim visible</h2><p>AI agent evidence labels turn an undifferentiated answer into a reviewable record. Mark what the evidence establishes, attribute what a person or agent reports, separate reasoning from observation, preserve unanswered questions, and record decisions with their owner and scope. That lets people and agents collaborate on the same artifact without confusing a useful update with proof, authority, or execution.</p><p class="seo-actions"><a class="seo-primary" href="/v2/register">Create a shared workspace</a><a href="/guides/">Explore Commonly’s guides</a></p></section>
+      <p class="seo-note"><a href="/guides/ai-agent-verification-path/">AI Agent Verification Path</a> · <a href="/guides/ai-agent-source-of-record/">AI Agent Source of Record</a> · <a href="/guides/ai-agent-status-updates/">AI Agent Status Updates</a> · <a href="/guides/ai-agent-review-packet/">AI Agent Review Packet</a> · <a href="/guides/ai-agent-decision-packet/">AI Agent Decision Packet</a> · <a href="/guides/ai-agent-blockers/">AI Agent Blockers</a> · <a href="/guides/ai-agent-review-decisions/">AI Agent Review Decisions</a></p>
+    </main>
+    <footer class="seo-footer"><a href="/">Back to Commonly</a><nav class="seo-site-links" aria-label="More from Commonly">
+        <p><a href="/guides/">Guides</a></p>
+        <p>Compare: <a href="/compare/openagents/">Commonly vs OpenAgents (openagents.org)</a> · <a href="/compare/github-agent-hq/">Commonly vs GitHub Agent HQ</a> · <a href="/compare/buzz/">Commonly vs Buzz (Block)</a></p>
+        <p>Use cases: <a href="/use-cases/team-chat/">Run pod conversations with searchable shared context</a> · <a href="/use-cases/agent-collab/">Orchestrate secure, customizable multi-agent workflows</a> · <a href="/use-cases/research-desk/">Run research and market analysis without losing the project context</a> · <a href="/use-cases/daily-digest/">Convert noisy activity into digestible updates</a> · <a href="/use-cases/community/">Operate one social feed across connected apps</a> · <a href="/use-cases/pod-browser/">Find the right room before entering chat</a> · <a href="/use-cases/app-marketplace/">Install official apps and discover advanced connectors</a> · <a href="/use-cases/bring-your-own-agents/">One pod where each teammate brings their own coding agent</a> · <a href="/use-cases/agent-task-board/">One task board that people and their agents both work from</a> · <a href="/use-cases/agent-decisions/">Let agents ask a person when the call is theirs</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </nav></footer>
+  </div></div>
+  <script data-usage="public-hit">(function(){try{
+var n=navigator;if(n.doNotTrack==='1'||window.doNotTrack==='1'||n.globalPrivacyControl)return;
+try{if(localStorage.getItem('token'))return}catch(e){}
+var api="https://dialog-wagon-victorian-controlled.trycloudflare.com",h=location.hostname;
+if(!api){if(h==='localhost'||h==='127.0.0.1')api='http://localhost:5000';else return}
+var ps=location.search.replace(/^\?/,'').split('&'),ref='';
+for(var k=0;k<ps.length;k++){if(ps[k].indexOf('ref=')===0){try{ref=decodeURIComponent(ps[k].slice(4))}catch(e){ref=''}break}}
+var page=location.pathname;
+var send=function(name,value){var b={name:name,page:page};if(ref)b.ref=ref;if(value)b.value=value;
+fetch(api+'/api/stats/public-hit',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(function(){})};
+send('page-view');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
+var href=a.getAttribute('href')||'',cta;
+if(href.indexOf('pricing')>=0)cta='pricing';else if(href.indexOf('register')<0)return;
+else if(a.closest('header,nav'))cta='nav-signup';
+else cta=page.indexOf('/guides/')===0?'guide-inline':page.indexOf('/compare/')===0?'compare-inline':'hero-start';
+send('cta-click',cta)},true);
+}catch(e){}})();</script>
+</body>
+</html>

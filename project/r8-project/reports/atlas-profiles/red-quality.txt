@@ -1,0 +1,37 @@
+✔ 人物与关系的身份、顺序及全部非文案字段保持不变 (20.920546ms)
+✔ 320份档案逐项具有可读案例、三段经历、两份可直接阅读的资源 (39.914595ms)
+✔ 去掉人物编号后，全部简介、长档案、经历和资源仍唯一 (3.784742ms)
+✖ 每一条经历与资源正文去编号后仍不重复，且与既有主题及真实邻接关系相符 (4.626993ms)
+✔ 378条关系都有两端人物、角色、材料与具体协作说明 (5.369821ms)
+✔ 原有预览脚本、图形、页面和样式逐字节不变 (15.714044ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 356.800289
+
+✖ failing tests:
+
+test at test/public-atlas-profiles.test.mjs:64:1
+✖ 每一条经历与资源正文去编号后仍不重复，且与既有主题及真实邻接关系相符 (4.626993ms)
+  AssertionError [ERR_ASSERTION]: experiences中的单条正文重复
+  
+  928 !== 960
+  
+      at TestContext.<anonymous> (file:///Users/wcici/Projects/gongrang-cloud-deploy/project/test/public-atlas-profiles.test.mjs:68:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 928,
+    expected: 960,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

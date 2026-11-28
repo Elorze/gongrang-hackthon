@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+const target=new URL('../deploy/public-member/service-layout.mjs',import.meta.url);
+test('board exposes real native publish and claim entry without inventing cases',async()=>{
+ assert.ok(existsSync(target),'service layout module must exist');
+ const {enhanceWorkspace}=await import(target);
+ const {workspaceMarkup}=await import('../deploy/public-member/workspace-ui.mjs');
+ const source=[{id:99,member:'fixture',body:'FIXTURE only',created:'2026-01-01'}];
+ const people=[{member:'fixture',name:'FIXTURE',agent:false}];
+ const native=workspaceMarkup(source,true,false,people,{tasks:[],hits:[],actor:'fixture'},'board');
+ const html=enhanceWorkspace(native,{section:'board',tasks:[],signed:true});
+ assert.match(html,/发布任务/); assert.match(html,/查看可领取任务/);
+ assert.match(html,/id="task-publish"[^>]*method="post" action="\/room-tasks\/create"/);
+ assert.match(html,/当前无可领取任务/); assert.match(html,/案例材料待核对/);
+ assert.doesNotMatch(html,/已质押完成|已验收成功/);
+ assert.equal((html.match(/action="\/room-tasks\/create"/g)||[]).length,1);
+ const guest=enhanceWorkspace(workspaceMarkup([],false,false,[],{tasks:[],hits:[]},'board'),{section:'board',tasks:[],signed:false});
+ assert.doesNotMatch(guest,/id="task-publish"[^>]*method="post"/);
+ assert.match(guest,/登录后使用原生表单/);
+});
