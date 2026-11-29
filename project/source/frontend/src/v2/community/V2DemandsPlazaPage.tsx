@@ -34,6 +34,7 @@ const V2DemandsPlazaPage: React.FC = () => {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState<string>('open');
   const [workModeFilter, setWorkModeFilter] = useState<'all' | DemandWorkMode>('all');
+  const [enterpriseFilter, setEnterpriseFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [demands, setDemands] = useState<EnterpriseDemandItem[]>([]);
   const [summary, setSummary] = useState<PublicDemandsSummary | null>(null);
@@ -47,7 +48,9 @@ const V2DemandsPlazaPage: React.FC = () => {
         fetchPublicDemands({
           status: statusFilter === 'all' ? undefined : statusFilter,
           workMode: workModeFilter === 'all' ? undefined : workModeFilter,
+          enterpriseId: enterpriseFilter === 'all' ? undefined : enterpriseFilter,
           q: query.trim() || undefined,
+          limit: 100,
         }),
         fetchPublicDemandsSummary(),
       ]);
@@ -59,7 +62,7 @@ const V2DemandsPlazaPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, workModeFilter, query]);
+  }, [statusFilter, workModeFilter, enterpriseFilter, query]);
 
   useEffect(() => {
     void load();
@@ -136,7 +139,7 @@ const V2DemandsPlazaPage: React.FC = () => {
           />
         </div>
 
-        <div className="brain-filter-pills" style={{ marginBottom: 20 }}>
+        <div className="brain-filter-pills" style={{ marginBottom: 12 }}>
           {WORK_MODE_FILTERS.map((w) => (
             <button
               key={w.key}
@@ -149,6 +152,31 @@ const V2DemandsPlazaPage: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {(summary?.enterprises?.length ?? 0) > 0 && (
+          <div className="brain-filter-pills" style={{ marginBottom: 20 }} data-testid="demand-enterprise-filters">
+            <button
+              type="button"
+              data-testid="demand-enterprise-filter-all"
+              className={`brain-pill${enterpriseFilter === 'all' ? ' brain-pill--active' : ''}`}
+              onClick={() => setEnterpriseFilter('all')}
+            >
+              全部企业 ({summary?.openCount ?? 0})
+            </button>
+            {summary?.enterprises?.map((ent) => (
+              <button
+                key={ent.id}
+                type="button"
+                data-testid={`demand-enterprise-filter-${ent.id}`}
+                data-enterprise-name={ent.name}
+                className={`brain-pill${enterpriseFilter === ent.id ? ' brain-pill--active' : ''}`}
+                onClick={() => setEnterpriseFilter(ent.id)}
+              >
+                {ent.name} ({ent.openCount})
+              </button>
+            ))}
+          </div>
+        )}
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>{error}</div>}
 

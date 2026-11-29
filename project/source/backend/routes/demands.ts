@@ -36,6 +36,7 @@ router.get('/', auth, async (req: Request, res: Response) => {
   try {
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
     const workMode = typeof req.query.workMode === 'string' ? req.query.workMode : undefined;
+    const enterpriseId = typeof req.query.enterpriseId === 'string' ? req.query.enterpriseId : undefined;
     const scope = typeof req.query.scope === 'string' ? req.query.scope : undefined;
     const q = typeof req.query.q === 'string' ? req.query.q : undefined;
     const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
@@ -43,6 +44,7 @@ router.get('/', auth, async (req: Request, res: Response) => {
       userId: req.userId!,
       status,
       workMode,
+      enterpriseId,
       scope,
       q,
       limit,

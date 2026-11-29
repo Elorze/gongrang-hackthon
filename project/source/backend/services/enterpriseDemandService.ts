@@ -1055,31 +1055,61 @@ export async function reviewEnterpriseDemandSubmission(
 
 /* ==================== Community Demand Plaza (/api/demands) ==================== */
 
+export interface PublicDemandEnterpriseSummary {
+  id: string;
+  name: string;
+  openCount: number;
+  totalCount: number;
+}
+
 export async function getPublicDemandsSummary(userId: string): Promise<{
   openCount: number;
   openRewardSum: number;
   completedCount: number;
   myClaimedActiveCount: number;
   mySubmittedCount: number;
+  enterprises: PublicDemandEnterpriseSummary[];
 }> {
-  const res = await pool.query(
-    `SELECT
-       COUNT(*) FILTER (WHERE d.status = 'open' AND e.status = 'approved') AS open_count,
-       COALESCE(SUM(d.reward_amount) FILTER (WHERE d.status = 'open' AND e.status = 'approved'), 0) AS open_reward_sum,
-       COUNT(*) FILTER (WHERE d.status = 'completed') AS completed_count,
-       COUNT(*) FILTER (WHERE d.claimer_id = $1 AND d.status = 'claimed') AS my_claimed_active,
-       COUNT(*) FILTER (WHERE d.claimer_id = $1 AND d.status = 'submitted') AS my_submitted
-     FROM enterprise_demands d
-     JOIN enterprise_profiles e ON e.id = d.enterprise_id`,
-    [userId],
-  );
+  const [res, entRes] = await Promise.all([
+    pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE d.status = 'open' AND e.status = 'approved') AS open_count,
+         COALESCE(SUM(d.reward_amount) FILTER (WHERE d.status = 'open' AND e.status = 'approved'), 0) AS open_reward_sum,
+         COUNT(*) FILTER (WHERE d.status = 'completed') AS completed_count,
+         COUNT(*) FILTER (WHERE d.claimer_id = $1 AND d.status = 'claimed') AS my_claimed_active,
+         COUNT(*) FILTER (WHERE d.claimer_id = $1 AND d.status = 'submitted') AS my_submitted
+       FROM enterprise_demands d
+       JOIN enterprise_profiles e ON e.id = d.enterprise_id`,
+      [userId],
+    ),
+    pool.query(
+      `SELECT
+         e.id,
+         e.name,
+         COUNT(d.id) FILTER (WHERE d.status = 'open') AS open_count,
+         COUNT(d.id) FILTER (WHERE d.status IN ('open', 'claimed', 'submitted', 'completed')) AS total_count
+       FROM enterprise_profiles e
+       LEFT JOIN enterprise_demands d ON d.enterprise_id = e.id
+       WHERE e.status = 'approved'
+       GROUP BY e.id, e.name, e.created_at
+       HAVING COUNT(d.id) FILTER (WHERE d.status IN ('open', 'claimed', 'submitted', 'completed')) > 0
+       ORDER BY open_count DESC, total_count DESC, e.created_at ASC`,
+    ),
+  ]);
   const r = res.rows[0] || {};
+  const enterprises: PublicDemandEnterpriseSummary[] = entRes.rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    openCount: toNumber(row.open_count),
+    totalCount: toNumber(row.total_count),
+  }));
   return {
     openCount: toNumber(r.open_count),
     openRewardSum: toNumber(r.open_reward_sum),
     completedCount: toNumber(r.completed_count),
     myClaimedActiveCount: toNumber(r.my_claimed_active),
     mySubmittedCount: toNumber(r.my_submitted),
+    enterprises,
   };
 }
 
@@ -1087,11 +1117,12 @@ export async function listPublicDemands(opts: {
   userId: string;
   status?: string;
   workMode?: string;
+  enterpriseId?: string;
   scope?: string;
   q?: string;
   limit?: number;
 }): Promise<EnterpriseDemandItem[]> {
-  const safeLimit = Math.min(Math.max(Number(opts.limit) || 50, 1), 100);
+  const safeLimit = Math.min(Math.max(Number(opts.limit) || 100, 1), 200);
   const conditions: string[] = [];
   const params: unknown[] = [];
 
@@ -1112,6 +1143,15 @@ export async function listPublicDemands(opts: {
   if (opts.workMode && VALID_WORK_MODES.has(opts.workMode as DemandWorkMode)) {
     params.push(opts.workMode);
     conditions.push(`d.work_mode = $${params.length}`);
+  }
+
+  if (opts.enterpriseId && opts.enterpriseId.trim()) {
+    const trimmedEntId = opts.enterpriseId.trim();
+    if (!UUID_REGEX.test(trimmedEntId)) {
+      return [];
+    }
+    params.push(trimmedEntId);
+    conditions.push(`d.enterprise_id = $${params.length}`);
   }
 
   if (opts.q && opts.q.trim()) {

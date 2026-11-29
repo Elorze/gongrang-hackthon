@@ -83,12 +83,20 @@ export interface EnterpriseDemandItem {
   updatedAt: string;
 }
 
+export interface PublicDemandEnterpriseSummary {
+  id: string;
+  name: string;
+  openCount: number;
+  totalCount: number;
+}
+
 export interface PublicDemandsSummary {
   openCount: number;
   openRewardSum: number;
   completedCount: number;
   myClaimedActiveCount: number;
   mySubmittedCount: number;
+  enterprises?: PublicDemandEnterpriseSummary[];
 }
 
 export interface EnterpriseOverviewResponse {
@@ -179,12 +187,16 @@ export async function fetchPublicDemandsSummary(): Promise<PublicDemandsSummary>
 export async function fetchPublicDemands(params?: {
   status?: string;
   workMode?: string;
+  enterpriseId?: string;
   scope?: 'all' | 'claimed';
   q?: string;
   limit?: number;
 }): Promise<EnterpriseDemandItem[]> {
   const res = await axios.get<{ demands: EnterpriseDemandItem[] }>('/api/demands', {
-    params,
+    params: {
+      limit: 100,
+      ...params,
+    },
     headers: authHeaders(),
   });
   return res.data.demands || [];
