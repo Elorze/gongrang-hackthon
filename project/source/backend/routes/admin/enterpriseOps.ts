@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { BountyServiceError, listRecentPlatformLedger } from '../../services/bountyPointsService';
+import { CctiServiceError, getAdminCctiStats } from '../../services/cctiService';
 import {
   adminFallbackReviewDemand,
   adminReviewDemand,
@@ -25,7 +26,7 @@ function requireAdmin(req: Request, res: Response): boolean {
 }
 
 function handleError(res: Response, err: unknown): void {
-  if (err instanceof BountyServiceError) {
+  if (err instanceof BountyServiceError || err instanceof CctiServiceError) {
     res.status(err.status).json({ error: err.message, code: err.code });
     return;
   }
@@ -144,6 +145,16 @@ router.get('/ledger', auth, async (req: Request, res: Response) => {
     const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 60;
     const ledger = await listRecentPlatformLedger(limit);
     res.json({ ledger });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.get('/ccti/stats', auth, async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const data = await getAdminCctiStats();
+    res.json(data);
   } catch (err) {
     handleError(res, err);
   }

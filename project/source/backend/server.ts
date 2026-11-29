@@ -238,6 +238,7 @@ app.use('/api/community/cases', require('./routes/communityCases'));
 app.use('/api/points', require('./routes/points'));
 app.use('/api/bounties', require('./routes/bounties'));
 app.use('/api/issues', require('./routes/issues'));
+app.use('/api/ccti', require('./routes/ccti'));
 app.use('/api/enterprise', require('./routes/enterprise'));
 app.use('/api/demands', require('./routes/demands'));
 app.use('/api/admin/ops', require('./routes/admin/enterpriseOps'));

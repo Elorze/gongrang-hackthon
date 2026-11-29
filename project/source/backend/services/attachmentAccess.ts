@@ -169,6 +169,12 @@ export async function canReadAttachment(
     if (member) return true;
   }
 
+  // Community bounty & enterprise demand proof screenshots are visible to
+  // authenticated community members, enterprise reviewers, and ops admins.
+  if (await isReferencedInCommunityProofs(urlFragment)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -208,5 +214,29 @@ async function findMessagePodsReferencingFile(urlFragment: string): Promise<stri
     return rows.map((r) => r.pod_id).filter(Boolean);
   } catch {
     return [];
+  }
+}
+
+async function isReferencedInCommunityProofs(urlFragment: string): Promise<boolean> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { pool } = require('../config/db-pg') as {
+      pool?: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> };
+    };
+    if (!pool?.query) return false;
+    const jsonNeedle = JSON.stringify([urlFragment]);
+    const [demandRes, bountyRes] = await Promise.all([
+      pool.query(
+        'SELECT 1 FROM enterprise_demands WHERE proof_images @> $1::jsonb LIMIT 1',
+        [jsonNeedle],
+      ).catch(() => ({ rows: [] })),
+      pool.query(
+        'SELECT 1 FROM community_bounties WHERE proof_images @> $1::jsonb LIMIT 1',
+        [jsonNeedle],
+      ).catch(() => ({ rows: [] })),
+    ]);
+    return demandRes.rows.length > 0 || bountyRes.rows.length > 0;
+  } catch {
+    return false;
   }
 }

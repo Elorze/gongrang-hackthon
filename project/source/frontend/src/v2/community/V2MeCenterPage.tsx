@@ -24,9 +24,17 @@ import {
   MyIssuesAndActionsResponse,
   fetchMyIssuesAndActions,
 } from './issueApi';
+import {
+  CCTI_UPDATED_EVENT,
+  CctiProfileRecord,
+  fetchMyCcti,
+} from '../ccti/cctiApi';
+import { LINKAGE_LABELS, LinkageKey, STAGE_LABELS, StageKey } from '../ccti/cctiData';
+import { energyLabel, getArchetypeById } from '../ccti/cctiEngine';
 import { useNavigate } from 'react-router-dom';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
+import '../ccti/ccti.css';
 
 type MeTab = 'wallet' | 'created' | 'claimed';
 type ClaimedFilter = 'all' | 'bounty' | 'demand';
@@ -50,6 +58,7 @@ const V2MeCenterPage: React.FC = () => {
     convenedIssues: [],
     claimedActions: [],
   });
+  const [cctiRecord, setCctiRecord] = useState<CctiProfileRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [riceInfoOpen, setRiceInfoOpen] = useState(false);
@@ -57,12 +66,13 @@ const V2MeCenterPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pts, created, claimedB, claimedD, myIssues] = await Promise.all([
+      const [pts, created, claimedB, claimedD, myIssues, myCcti] = await Promise.all([
         fetchMyPoints(60),
         fetchBounties({ scope: 'created' }),
         fetchBounties({ scope: 'claimed' }),
         fetchPublicDemands({ scope: 'claimed' }),
         fetchMyIssuesAndActions().catch(() => ({ convenedIssues: [], claimedActions: [] })),
+        fetchMyCcti().catch(() => ({ hasCompleted: false, record: null, history: [] })),
       ]);
       setWallet(pts.wallet);
       setLedger(pts.ledger);
@@ -70,6 +80,7 @@ const V2MeCenterPage: React.FC = () => {
       setClaimedBounties(claimedB);
       setClaimedDemands(claimedD);
       setMyIssuesData(myIssues);
+      setCctiRecord(myCcti.record);
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载个人中心失败'));
@@ -85,7 +96,11 @@ const V2MeCenterPage: React.FC = () => {
   useEffect(() => {
     const handler = () => void loadAll();
     window.addEventListener(POINTS_UPDATED_EVENT, handler);
-    return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
+    window.addEventListener(CCTI_UPDATED_EVENT, handler);
+    return () => {
+      window.removeEventListener(POINTS_UPDATED_EVENT, handler);
+      window.removeEventListener(CCTI_UPDATED_EVENT, handler);
+    };
   }, [loadAll]);
 
   const pendingReviewCount = createdBounties.filter((b) => b.status === 'submitted').length;
@@ -152,6 +167,121 @@ const V2MeCenterPage: React.FC = () => {
         </section>
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>{error}</div>}
+
+        {/* Bound CCTI Rural-Innovation Personality Card */}
+        <section className="brain-card" data-testid="me-ccti-section" style={{ marginBottom: 20 }}>
+          <div className="brain-card__head">
+            <h2>我的乡创人格名片（CCTI）</h2>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="brain-btn brain-btn--sm"
+                onClick={() => navigate('/v2/members')}
+              >
+                打开成员图 →
+              </button>
+              <button
+                type="button"
+                className="brain-btn brain-btn--sm brain-btn--sun"
+                onClick={() => navigate(cctiRecord ? '/v2/members/ccti?tab=result' : '/v2/members/ccti?tab=test')}
+              >
+                {cctiRecord ? '查看完整报告 / 编辑档案' : '去做 CCTI 测试（选填）'}
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            if (loading && !cctiRecord) {
+              return (
+                <p style={{ margin: 0, fontSize: 13.5, color: '#6b7b70', padding: '6px 0' }}>
+                  正在读取你的 CCTI 乡创人格名片…
+                </p>
+              );
+            }
+            const arch = cctiRecord
+              ? getArchetypeById(cctiRecord.personality?.primaryId || cctiRecord.personality?.primaryCode)
+              : undefined;
+            if (!cctiRecord || !arch) {
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', padding: '6px 0' }}>
+                  <p style={{ margin: 0, fontSize: 13.5, color: '#56685f', lineHeight: 1.6 }}>
+                    你尚未完成 CCTI 乡创人格测试（非强制）。完成后，你的 27 类乡创人格立绘、精神电量、适配村格与个人技能档案会自动绑定在你的账号下。
+                  </p>
+                  <button
+                    type="button"
+                    className="ccti-btn-primary"
+                    onClick={() => navigate('/v2/members/ccti?tab=test')}
+                  >
+                    立即测一测 →
+                  </button>
+                </div>
+              );
+            }
+            const stageText = cctiRecord.stage && cctiRecord.stage in STAGE_LABELS
+              ? STAGE_LABELS[cctiRecord.stage as StageKey]
+              : '—';
+            const linkageText = cctiRecord.linkage && cctiRecord.linkage in LINKAGE_LABELS
+              ? LINKAGE_LABELS[cctiRecord.linkage as LinkageKey]
+              : '—';
+            const energyVal = typeof cctiRecord.energy === 'number' ? cctiRecord.energy : null;
+
+            return (
+              <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <img
+                  src={arch.figUrl}
+                  alt={arch.name}
+                  style={{
+                    width: 96,
+                    height: 96,
+                    borderRadius: 14,
+                    objectFit: 'contain',
+                    background: '#f5f8f4',
+                    border: '1px solid rgba(36, 88, 69, 0.16)',
+                    padding: 6,
+                    flexShrink: 0,
+                  }}
+                />
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 19, color: '#163026' }}>{arch.name}</strong>
+                    <span className="member-ccti-chip">{arch.code}</span>
+                    <span className="member-ccti-chip">{arch.faction}</span>
+                    {energyVal !== null ? (
+                      <span className="member-ccti-chip is-gold">
+                        精神电量 {energyVal}%（{energyLabel(energyVal)}）
+                      </span>
+                    ) : null}
+                  </div>
+                  <p style={{ margin: '6px 0 10px', fontSize: 13.5, color: '#455950', lineHeight: 1.6 }}>
+                    {arch.tagline}
+                  </p>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                      gap: '6px 14px',
+                      fontSize: 12.5,
+                      color: '#3f534a',
+                      background: '#f7f9f7',
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                    }}
+                  >
+                    <div><strong>成长阶段：</strong>{stageText}</div>
+                    <div><strong>联结方式：</strong>{linkageText}</div>
+                    <div><strong>常驻地区：</strong>{cctiRecord.profile.city || '未填写'}</div>
+                    <div><strong>职业/年龄：</strong>{[cctiRecord.profile.occupation, cctiRecord.profile.age].filter(Boolean).join(' · ') || '未填写'}</div>
+                    <div><strong>可投入节奏：</strong>{cctiRecord.profile.availability || '未填写'}</div>
+                    <div><strong>联系方式：</strong>{cctiRecord.profile.contact || '未填写'}</div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <strong>擅长技能：</strong>{cctiRecord.profile.skills || '未填写（可在 CCTI 报告页补充）'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </section>
 
         <section className="brain-card" data-testid="me-issues-section" style={{ marginBottom: 20 }}>
           <div className="brain-card__head">

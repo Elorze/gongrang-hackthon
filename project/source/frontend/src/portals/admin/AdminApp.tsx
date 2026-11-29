@@ -34,6 +34,7 @@ import {
 } from '../../v2/community/enterpriseApi';
 import '../../v2/community/brain-shell.css';
 import '../portal-shell.css';
+import { AdminCctiDashboard } from './AdminCctiDashboard';
 
 /* ==================== Dedicated /admin/login ==================== */
 
@@ -259,7 +260,9 @@ const AdminOpsShell: React.FC = () => {
       ? 'demands'
       : location.pathname.startsWith('/admin/points')
         ? 'points'
-        : 'overview';
+        : location.pathname.startsWith('/admin/ccti')
+          ? 'ccti'
+          : 'overview';
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -388,12 +391,11 @@ const AdminOpsShell: React.FC = () => {
             </button>
             <button
               type="button"
-              className="portal-nav__item portal-nav__item--disabled"
-              disabled
-              title="下一阶段接入 CCTI 青年人才与在地数据看板"
+              data-testid="admin-nav-ccti"
+              className={`portal-nav__item${activeSection === 'ccti' ? ' portal-nav__item--active' : ''}`}
+              onClick={() => navigate('/admin/ccti')}
             >
               <span>CCTI 青年人才看板</span>
-              <span className="portal-nav__badge">下期</span>
             </button>
           </nav>
         </div>
@@ -430,6 +432,7 @@ const AdminOpsShell: React.FC = () => {
             {activeSection === 'enterprises' && '企业入驻审核与资质管理'}
             {activeSection === 'demands' && '企业需求包初审、下架与代验收'}
             {activeSection === 'points' && '稻米发放与平台账本'}
+            {activeSection === 'ccti' && 'CCTI 青年人才与乡创画像看板'}
           </div>
           <div className="portal-topbar__meta">
             <span className="portal-badge portal-badge--approved">管理员</span>
@@ -993,6 +996,8 @@ const AdminOpsShell: React.FC = () => {
               </div>
             </div>
           )}
+
+          {activeSection === 'ccti' && <AdminCctiDashboard />}
         </main>
       </div>
 

@@ -79,11 +79,15 @@ const V2AdminAnalytics = React.lazy(() => import('./components/V2AdminAnalytics'
 const V2CommunityHomePage = React.lazy(() => import('./community/V2CommunityHomePage'));
 const V2TasksPlazaPage = React.lazy(() => import('./community/V2TasksPlazaPage'));
 const V2BountyDetailPage = React.lazy(() => import('./community/V2BountyDetailPage'));
+const V2BountySubmitPage = React.lazy(() => import('./community/V2BountySubmitPage'));
 const V2DemandsPlazaPage = React.lazy(() => import('./community/V2DemandsPlazaPage'));
 const V2DemandDetailPage = React.lazy(() => import('./community/V2DemandDetailPage'));
+const V2DemandSubmitPage = React.lazy(() => import('./community/V2DemandSubmitPage'));
 const V2IssuesPlazaPage = React.lazy(() => import('./community/V2IssuesPlazaPage'));
 const V2IssueDetailPage = React.lazy(() => import('./community/V2IssueDetailPage'));
 const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
+const V2MemberAtlasPage = React.lazy(() => import('./members/V2MemberAtlasPage'));
+const V2CctiPage = React.lazy(() => import('./ccti/V2CctiPage'));
 
 export class V2ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   constructor(props: { children: React.ReactNode }) {
@@ -324,12 +328,16 @@ const V2App: React.FC = () => {
               <V2RequireAuth>
                 <Routes>
                 <Route path="home" element={<V2CommunityHomePage />} />
+                <Route path="members" element={<V2MemberAtlasPage />} />
+                <Route path="members/ccti" element={<V2CctiPage />} />
                 <Route path="issues" element={<V2IssuesPlazaPage />} />
                 <Route path="issues/:id" element={<V2IssueDetailPage />} />
                 <Route path="tasks" element={<V2TasksPlazaPage />} />
                 <Route path="tasks/:id" element={<V2BountyDetailPage />} />
+                <Route path="tasks/:id/submit" element={<V2BountySubmitPage />} />
                 <Route path="demands" element={<V2DemandsPlazaPage />} />
                 <Route path="demands/:id" element={<V2DemandDetailPage />} />
+                <Route path="demands/:id/submit" element={<V2DemandSubmitPage />} />
                 <Route path="me" element={<V2MeCenterPage />} />
                 {/* Board must precede the param routes: the static "board"
                     segment outranks both pods/:podId and pods/:podType/:roomId

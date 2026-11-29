@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
   BountyItem,
@@ -11,26 +11,35 @@ import {
   fetchBountyDetail,
   formatDateTime,
   reviewBountyTask,
-  submitBountyProof,
-  uploadProofImage,
 } from './bountyApi';
 import './brain-shell.css';
+import ProofImage, { useResolvedProofUrl } from './ProofImage';
+
+const SignedProofThumbLink: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
+  const resolved = useResolvedProofUrl(src);
+  return (
+    <a href={resolved} target="_blank" rel="noreferrer" className="brain-proof-thumb">
+      <ProofImage src={src} alt={alt} />
+    </a>
+  );
+};
 
 const V2BountyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { currentUser } = useAuth();
 
   const [bounty, setBounty] = useState<BountyItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [proofText, setProofText] = useState('');
-  const [proofLink, setProofLink] = useState('');
-  const [proofImages, setProofImages] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [reviewNote, setReviewNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { justSubmitted?: boolean } | null)?.justSubmitted
+      ? '完成凭证已提交，请等待任务发布者验收结算稻米。'
+      : null,
+  );
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -38,9 +47,6 @@ const V2BountyDetailPage: React.FC = () => {
     try {
       const data = await fetchBountyDetail(id);
       setBounty(data);
-      setProofText(data.proofText || '');
-      setProofLink(data.proofLink || '');
-      setProofImages(data.proofImages || []);
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载互助任务详情失败'));
@@ -68,39 +74,6 @@ const V2BountyDetailPage: React.FC = () => {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const url = await uploadProofImage(file);
-      setProofImages((prev) => [...prev, url].slice(0, 6));
-    } catch (err) {
-      setError(extractApiError(err, '图片上传失败'));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleSubmitProof = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bounty) return;
-    if (!proofText.trim()) {
-      setError('请填写完成说明');
-      return;
-    }
-    await handleAction(
-      () => submitBountyProof(bounty.id, {
-        proofText: proofText.trim(),
-        proofImages,
-        proofLink: proofLink.trim() || undefined,
-      }),
-      '凭证已提交，等待任务发布者审核。',
-    );
   };
 
   if (loading) {
@@ -203,9 +176,7 @@ const V2BountyDetailPage: React.FC = () => {
                 {bounty.proofImages.length > 0 && (
                   <div className="brain-proof-images">
                     {bounty.proofImages.map((src) => (
-                      <a key={src} href={src} target="_blank" rel="noreferrer" className="brain-proof-thumb">
-                        <img src={src} alt="完成凭证截图" />
-                      </a>
+                      <SignedProofThumbLink key={src} src={src} alt="完成凭证截图" />
                     ))}
                   </div>
                 )}
@@ -274,7 +245,7 @@ const V2BountyDetailPage: React.FC = () => {
                     style={{ width: '100%', justifyContent: 'center' }}
                     disabled={busy}
                     data-testid="claim-bounty-btn"
-                    onClick={() => handleAction(() => claimBountyTask(bounty.id), '已成功领取任务，完成后记得在此提交凭证')}
+                    onClick={() => handleAction(() => claimBountyTask(bounty.id), '已成功领取任务！完成后点击右侧「前往提交完成凭证」即可交稿')}
                   >
                     {busy ? '处理中...' : `立即领取此任务（${bounty.rewardAmount} 稻米）`}
                   </button>
@@ -303,64 +274,22 @@ const V2BountyDetailPage: React.FC = () => {
               )}
 
               {bounty.status === 'claimed' && isClaimer && (
-                <form onSubmit={handleSubmitProof}>
-                  <div className="brain-form-field">
-                    <label htmlFor="bounty-proof-text">完成说明 *</label>
-                    <textarea
-                      id="bounty-proof-text"
-                      data-testid="proof-text-input"
-                      rows={4}
-                      value={proofText}
-                      onChange={(e) => setProofText(e.target.value)}
-                      placeholder="描述你完成的工作内容与交付成果..."
-                      required
-                    />
-                  </div>
-                  <div className="brain-form-field">
-                    <label htmlFor="bounty-proof-link">成果链接（选填）</label>
-                    <input
-                      id="bounty-proof-link"
-                      data-testid="proof-link-input"
-                      value={proofLink}
-                      onChange={(e) => setProofLink(e.target.value)}
-                      placeholder="https://..."
-                    />
-                  </div>
-                  <div className="brain-form-field">
-                    <label htmlFor="bounty-proof-upload">完成截图（选填，最多 6 张）</label>
-                    <input
-                      id="bounty-proof-upload"
-                      type="file"
-                      accept="image/*"
-                      disabled={uploading || proofImages.length >= 6}
-                      onChange={handleFileChange}
-                    />
-                    {proofImages.length > 0 && (
-                      <div className="brain-proof-images">
-                        {proofImages.map((src, idx) => (
-                          <div key={src} className="brain-proof-thumb" style={{ width: 72, height: 72 }}>
-                            <img src={src} alt={`凭证图 ${idx + 1}`} />
-                            <button
-                              type="button"
-                              className="brain-proof-thumb__remove"
-                              onClick={() => setProofImages((prev) => prev.filter((u) => u !== src))}
-                            >
-                              ×
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                <div>
+                  <p style={{ margin: '0 0 12px', fontSize: 13, color: '#53685c', lineHeight: 1.6 }}>
+                    {bounty.reviewNote
+                      ? '任务发布者已退回修改，请进入独立提交页查看反馈意见并重新提交完成凭证。'
+                      : '你已领取该互助任务，完成后点击下方按钮进入独立提交页上传说明、链接或截图。'}
+                  </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <button
-                      type="submit"
+                      type="button"
                       className="brain-btn brain-btn--primary"
                       style={{ width: '100%', justifyContent: 'center' }}
-                      disabled={busy || uploading}
-                      data-testid="submit-proof-btn"
+                      disabled={busy}
+                      data-testid="goto-submit-bounty-btn"
+                      onClick={() => navigate(`/v2/tasks/${bounty.id}/submit`)}
                     >
-                      {busy ? '提交中...' : '提交完成凭证'}
+                      {bounty.reviewNote ? '去修改并重新提交凭证' : '前往提交完成凭证'}
                     </button>
                     <button
                       type="button"
@@ -370,10 +299,10 @@ const V2BountyDetailPage: React.FC = () => {
                       data-testid="abandon-bounty-btn"
                       onClick={() => handleAction(() => abandonBountyTask(bounty.id), '已放弃该任务，任务已重新开放')}
                     >
-                      放弃领取
+                      {busy ? '处理中...' : '放弃领取'}
                     </button>
                   </div>
-                </form>
+                </div>
               )}
 
               {bounty.status === 'claimed' && !isClaimer && (
