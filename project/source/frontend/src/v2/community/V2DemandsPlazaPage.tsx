@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { POINTS_UPDATED_EVENT, extractApiError } from './bountyApi';
 import {
   DEMAND_STATUS_LABELS,
@@ -12,7 +12,6 @@ import {
   formatShortDate,
   isDeadlineOverdue,
 } from './enterpriseApi';
-import DemandDetailDrawer from './DemandDetailDrawer';
 import './brain-shell.css';
 
 const STATUS_FILTERS = [
@@ -31,7 +30,7 @@ const WORK_MODE_FILTERS: Array<{ key: 'all' | DemandWorkMode; label: string }> =
 ];
 
 const V2DemandsPlazaPage: React.FC = () => {
-  const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState<string>('open');
   const [workModeFilter, setWorkModeFilter] = useState<'all' | DemandWorkMode>('all');
   const [query, setQuery] = useState('');
@@ -39,7 +38,6 @@ const V2DemandsPlazaPage: React.FC = () => {
   const [summary, setSummary] = useState<PublicDemandsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<EnterpriseDemandItem | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,8 +70,6 @@ const V2DemandsPlazaPage: React.FC = () => {
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
   }, [load]);
 
-  const userId = currentUser?._id || currentUser?.id || '';
-
   return (
     <div className="brain-page" data-testid="demands-plaza-page">
       <div className="brain-container">
@@ -82,7 +78,7 @@ const V2DemandsPlazaPage: React.FC = () => {
             <div className="brain-eyebrow">ENTERPRISE DEMANDS · 企业需求池</div>
             <h1>在地商户与合作企业共创需求</h1>
             <p>
-              所有上架需求包均已由平台初审并全额托管稻米悬赏。社区成员可直接查看验收联系方式并抢单承接，验收通过即实时结算。
+              所有上架需求包均已由平台初审并全额托管稻米悬赏。点开任意需求包进入独立详情页即可查看验收联系方式并直接抢单承接。
             </p>
           </div>
         </div>
@@ -167,7 +163,7 @@ const V2DemandsPlazaPage: React.FC = () => {
                   type="button"
                   className="brain-task-card"
                   data-testid={`demand-card-${d.id}`}
-                  onClick={() => setSelected(d)}
+                  onClick={() => navigate(`/v2/demands/${d.id}`)}
                 >
                   <div className="brain-task-card__top">
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -207,16 +203,6 @@ const V2DemandsPlazaPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      <DemandDetailDrawer
-        demand={selected}
-        currentUserId={userId}
-        onClose={() => setSelected(null)}
-        onUpdated={(updated) => {
-          setSelected(updated);
-          void load();
-        }}
-      />
     </div>
   );
 };

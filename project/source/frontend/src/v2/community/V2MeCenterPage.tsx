@@ -18,8 +18,7 @@ import {
   WORK_MODE_LABELS,
   fetchPublicDemands,
 } from './enterpriseApi';
-import BountyDetailDrawer from './BountyDetailDrawer';
-import DemandDetailDrawer from './DemandDetailDrawer';
+import { useNavigate } from 'react-router-dom';
 import './brain-shell.css';
 
 type MeTab = 'wallet' | 'created' | 'claimed';
@@ -27,6 +26,7 @@ type ClaimedFilter = 'all' | 'bounty' | 'demand';
 
 const V2MeCenterPage: React.FC = () => {
   const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<MeTab>('wallet');
   const [claimedFilter, setClaimedFilter] = useState<ClaimedFilter>('all');
   const [wallet, setWallet] = useState<WalletSnapshot>({
@@ -39,8 +39,6 @@ const V2MeCenterPage: React.FC = () => {
   const [createdBounties, setCreatedBounties] = useState<BountyItem[]>([]);
   const [claimedBounties, setClaimedBounties] = useState<BountyItem[]>([]);
   const [claimedDemands, setClaimedDemands] = useState<EnterpriseDemandItem[]>([]);
-  const [selectedBounty, setSelectedBounty] = useState<BountyItem | null>(null);
-  const [selectedDemand, setSelectedDemand] = useState<EnterpriseDemandItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [riceInfoOpen, setRiceInfoOpen] = useState(false);
@@ -77,7 +75,6 @@ const V2MeCenterPage: React.FC = () => {
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
   }, [loadAll]);
 
-  const userId = currentUser?._id || currentUser?.id || '';
   const pendingReviewCount = createdBounties.filter((b) => b.status === 'submitted').length;
   const pendingSubmitCount =
     claimedBounties.filter((b) => b.status === 'claimed').length
@@ -220,7 +217,7 @@ const V2MeCenterPage: React.FC = () => {
                     type="button"
                     className="brain-task-card"
                     data-testid={`created-bounty-card-${b.id}`}
-                    onClick={() => setSelectedBounty(b)}
+                    onClick={() => navigate(`/v2/tasks/${b.id}`)}
                   >
                     <div className="brain-task-card__top">
                       <span className={`brain-status-badge brain-status-badge--${b.status}`}>
@@ -271,7 +268,7 @@ const V2MeCenterPage: React.FC = () => {
                     type="button"
                     className="brain-task-card"
                     data-testid={`claimed-demand-card-${d.id}`}
-                    onClick={() => setSelectedDemand(d)}
+                    onClick={() => navigate(`/v2/demands/${d.id}`)}
                   >
                     <div className="brain-task-card__top">
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -300,7 +297,7 @@ const V2MeCenterPage: React.FC = () => {
                     type="button"
                     className="brain-task-card"
                     data-testid={`claimed-bounty-card-${b.id}`}
-                    onClick={() => setSelectedBounty(b)}
+                    onClick={() => navigate(`/v2/tasks/${b.id}`)}
                   >
                     <div className="brain-task-card__top">
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -324,26 +321,6 @@ const V2MeCenterPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      <BountyDetailDrawer
-        bounty={selectedBounty}
-        currentUserId={userId}
-        onClose={() => setSelectedBounty(null)}
-        onUpdated={(updated) => {
-          setSelectedBounty(updated);
-          void loadAll();
-        }}
-      />
-
-      <DemandDetailDrawer
-        demand={selectedDemand}
-        currentUserId={userId}
-        onClose={() => setSelectedDemand(null)}
-        onUpdated={(updated) => {
-          setSelectedDemand(updated);
-          void loadAll();
-        }}
-      />
     </div>
   );
 };

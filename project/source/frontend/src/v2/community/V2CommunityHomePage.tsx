@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
-  BountyItem,
   BountySummaryResponse,
   POINTS_UPDATED_EVENT,
   STATUS_LABELS,
@@ -18,9 +17,7 @@ import {
   fetchPublicDemands,
   fetchPublicDemandsSummary,
 } from './enterpriseApi';
-import BountyDetailDrawer from './BountyDetailDrawer';
 import CreateBountyModal from './CreateBountyModal';
-import DemandDetailDrawer from './DemandDetailDrawer';
 import './brain-shell.css';
 
 const V2CommunityHomePage: React.FC = () => {
@@ -31,8 +28,6 @@ const V2CommunityHomePage: React.FC = () => {
   const [openDemands, setOpenDemands] = useState<EnterpriseDemandItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedBounty, setSelectedBounty] = useState<BountyItem | null>(null);
-  const [selectedDemand, setSelectedDemand] = useState<EnterpriseDemandItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -60,7 +55,6 @@ const V2CommunityHomePage: React.FC = () => {
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
   }, [load]);
 
-  const userId = currentUser?._id || currentUser?.id || '';
   const displayName = (currentUser?.displayName as string) || currentUser?.username || '共创者';
 
   return (
@@ -192,7 +186,7 @@ const V2CommunityHomePage: React.FC = () => {
                     type="button"
                     className="brain-task-card"
                     style={{ padding: 16 }}
-                    onClick={() => setSelectedDemand(d)}
+                    onClick={() => navigate(`/v2/demands/${d.id}`)}
                   >
                     <div className="brain-task-card__top">
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -243,7 +237,7 @@ const V2CommunityHomePage: React.FC = () => {
                       type="button"
                       className="brain-task-card"
                       style={{ padding: 14 }}
-                      onClick={() => setSelectedBounty(item)}
+                      onClick={() => navigate(`/v2/tasks/${item.id}`)}
                     >
                       <div className="brain-task-card__top">
                         <span className={`brain-status-badge brain-status-badge--${item.status}`}>
@@ -289,28 +283,9 @@ const V2CommunityHomePage: React.FC = () => {
         open={createOpen}
         availableBalance={summary?.wallet.availableBalance ?? 0}
         onClose={() => setCreateOpen(false)}
-        onCreated={() => {
+        onCreated={(created) => {
           void load();
-        }}
-      />
-
-      <BountyDetailDrawer
-        bounty={selectedBounty}
-        currentUserId={userId}
-        onClose={() => setSelectedBounty(null)}
-        onUpdated={(updated) => {
-          setSelectedBounty(updated);
-          void load();
-        }}
-      />
-
-      <DemandDetailDrawer
-        demand={selectedDemand}
-        currentUserId={userId}
-        onClose={() => setSelectedDemand(null)}
-        onUpdated={(updated) => {
-          setSelectedDemand(updated);
-          void load();
+          navigate(`/v2/tasks/${created.id}`);
         }}
       />
     </div>

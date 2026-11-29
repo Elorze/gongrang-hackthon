@@ -190,6 +190,14 @@ export async function fetchPublicDemands(params?: {
   return res.data.demands || [];
 }
 
+export async function fetchPublicDemandDetail(id: string): Promise<EnterpriseDemandItem> {
+  const res = await axios.get<{ demand: EnterpriseDemandItem }>(
+    `/api/demands/${encodeURIComponent(id)}`,
+    { headers: authHeaders() },
+  );
+  return res.data.demand;
+}
+
 export async function claimDemand(id: string): Promise<EnterpriseDemandItem> {
   const res = await axios.post<{ demand: EnterpriseDemandItem }>(
     `/api/demands/${encodeURIComponent(id)}/claim`,

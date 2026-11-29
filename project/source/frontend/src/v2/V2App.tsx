@@ -77,7 +77,9 @@ const V2AdminUsers = React.lazy(() => import('./components/V2AdminUsers'));
 const V2AdminAnalytics = React.lazy(() => import('./components/V2AdminAnalytics'));
 const V2CommunityHomePage = React.lazy(() => import('./community/V2CommunityHomePage'));
 const V2TasksPlazaPage = React.lazy(() => import('./community/V2TasksPlazaPage'));
+const V2BountyDetailPage = React.lazy(() => import('./community/V2BountyDetailPage'));
 const V2DemandsPlazaPage = React.lazy(() => import('./community/V2DemandsPlazaPage'));
+const V2DemandDetailPage = React.lazy(() => import('./community/V2DemandDetailPage'));
 const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
 
 export class V2ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
@@ -318,7 +320,9 @@ const V2App: React.FC = () => {
                 <Routes>
                 <Route path="home" element={<V2CommunityHomePage />} />
                 <Route path="tasks" element={<V2TasksPlazaPage />} />
+                <Route path="tasks/:id" element={<V2BountyDetailPage />} />
                 <Route path="demands" element={<V2DemandsPlazaPage />} />
+                <Route path="demands/:id" element={<V2DemandDetailPage />} />
                 <Route path="me" element={<V2MeCenterPage />} />
                 {/* Board must precede the param routes: the static "board"
                     segment outranks both pods/:podId and pods/:podType/:roomId

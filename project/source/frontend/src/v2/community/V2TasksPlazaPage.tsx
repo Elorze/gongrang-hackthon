@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import {
   BountyItem,
   POINTS_UPDATED_EVENT,
@@ -9,7 +9,6 @@ import {
   fetchMyPoints,
   formatDateTime,
 } from './bountyApi';
-import BountyDetailDrawer from './BountyDetailDrawer';
 import CreateBountyModal from './CreateBountyModal';
 import './brain-shell.css';
 
@@ -23,14 +22,13 @@ const FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 const V2TasksPlazaPage: React.FC = () => {
-  const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [bounties, setBounties] = useState<BountyItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [availableBalance, setAvailableBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedBounty, setSelectedBounty] = useState<BountyItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -63,8 +61,6 @@ const V2TasksPlazaPage: React.FC = () => {
     window.addEventListener(POINTS_UPDATED_EVENT, handler);
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
   }, [loadData]);
-
-  const userId = currentUser?._id || currentUser?.id || '';
 
   return (
     <div className="brain-page" data-testid="tasks-plaza-page">
@@ -131,7 +127,7 @@ const V2TasksPlazaPage: React.FC = () => {
                 type="button"
                 className="brain-task-card"
                 data-testid={`bounty-card-${bounty.id}`}
-                onClick={() => setSelectedBounty(bounty)}
+                onClick={() => navigate(`/v2/tasks/${bounty.id}`)}
               >
                 <div className="brain-task-card__top">
                   <span className={`brain-status-badge brain-status-badge--${bounty.status}`}>
@@ -165,18 +161,9 @@ const V2TasksPlazaPage: React.FC = () => {
         open={createOpen}
         availableBalance={availableBalance}
         onClose={() => setCreateOpen(false)}
-        onCreated={() => {
+        onCreated={(created) => {
           void loadData();
-        }}
-      />
-
-      <BountyDetailDrawer
-        bounty={selectedBounty}
-        currentUserId={userId}
-        onClose={() => setSelectedBounty(null)}
-        onUpdated={(updated) => {
-          setSelectedBounty(updated);
-          void loadData();
+          navigate(`/v2/tasks/${created.id}`);
         }}
       />
     </div>
