@@ -1038,11 +1038,20 @@ const AdminPortalGuard: React.FC = () => {
   return <AdminOpsShell />;
 };
 
-const AdminApp: React.FC = () => (
-  <Routes>
-    <Route path="login" element={<AdminLoginPage />} />
-    <Route path="*" element={<AdminPortalGuard />} />
-  </Routes>
-);
+const AdminApp: React.FC = () => {
+  useEffect(() => {
+    document.body.classList.add('v2-canvas');
+    return () => {
+      document.body.classList.remove('v2-canvas');
+    };
+  }, []);
+
+  return (
+    <Routes>
+      <Route path="login" element={<AdminLoginPage />} />
+      <Route path="*" element={<AdminPortalGuard />} />
+    </Routes>
+  );
+};
 
 export default AdminApp;

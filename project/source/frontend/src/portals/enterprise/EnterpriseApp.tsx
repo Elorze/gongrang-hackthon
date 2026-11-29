@@ -1378,11 +1378,20 @@ const EnterprisePortalGuard: React.FC = () => {
   );
 };
 
-const EnterpriseApp: React.FC = () => (
-  <Routes>
-    <Route path="login" element={<EnterpriseLoginPage />} />
-    <Route path="*" element={<EnterprisePortalGuard />} />
-  </Routes>
-);
+const EnterpriseApp: React.FC = () => {
+  useEffect(() => {
+    document.body.classList.add('v2-canvas');
+    return () => {
+      document.body.classList.remove('v2-canvas');
+    };
+  }, []);
+
+  return (
+    <Routes>
+      <Route path="login" element={<EnterpriseLoginPage />} />
+      <Route path="*" element={<EnterprisePortalGuard />} />
+    </Routes>
+  );
+};
 
 export default EnterpriseApp;
