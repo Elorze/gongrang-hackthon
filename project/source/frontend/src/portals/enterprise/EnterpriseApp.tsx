@@ -35,6 +35,7 @@ import {
   fetchMyEnterprise,
   formatShortDate,
   isDeadlineOverdue,
+  issueEnterpriseDemandBonusApi,
   reviewEnterpriseDemandApi,
   submitDemandForReviewApi,
   updateEnterpriseDemandApi,
@@ -48,6 +49,7 @@ import {
   ContractStatusBadge,
   ContractToolboxButton,
 } from '../../v2/community/ContractWidgets';
+import RicePayoutReceiptCard from '../../v2/community/RicePayoutReceiptCard';
 import '../../v2/community/brain-shell.css';
 import '../portal-shell.css';
 
@@ -393,9 +395,11 @@ const DemandEditorModal: React.FC<{
   editing: EnterpriseDemandItem | null;
   enterprise: EnterpriseProfileItem;
   availableBalance: number;
+  riceMode?: boolean;
+  poolAvailable?: number | null;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ open, editing, enterprise, availableBalance, onClose, onSaved }) => {
+}> = ({ open, editing, enterprise, availableBalance, riceMode = false, poolAvailable = null, onClose, onSaved }) => {
   const [title, setTitle] = useState('');
   const [background, setBackground] = useState('');
   const [workMode, setWorkMode] = useState<DemandWorkMode>('remote');
@@ -520,7 +524,17 @@ const DemandEditorModal: React.FC<{
         </div>
 
         <div className="brain-alert brain-alert--info" style={{ marginBottom: 14 }}>
-          当前可用稻米：<strong>{availableBalance} 稻米</strong>。保存为草稿不冻结稻米；提交运营审核时将冻结对应悬赏额，退回或撤回自动原路退还。
+          {riceMode ? (
+            <>
+              <strong>共壤稻米发奖池已启用：</strong>
+              提交运营审核无需冻结企业余额；验收通过时由共壤发奖池实时发放真实稻米（当前发奖池可用{' '}
+              <strong>{poolAvailable ?? 0} 稻米</strong>，支持验收时动态调额及追加发奖）。
+            </>
+          ) : (
+            <>
+              当前可用稻米：<strong>{availableBalance} 稻米</strong>。保存为草稿不冻结稻米；提交运营审核时将冻结对应悬赏额，退回或撤回自动原路退还。
+            </>
+          )}
         </div>
 
         {err && <div className="brain-alert brain-alert--error" style={{ marginBottom: 14 }}>{err}</div>}
@@ -700,7 +714,7 @@ const DemandEditorModal: React.FC<{
             data-testid="demand-submit-review-btn"
             onClick={() => handleSave(true)}
           >
-            {busy ? '处理中...' : '保存并提交审核（冻结稻米）'}
+            {busy ? '处理中...' : (riceMode ? '保存并提交运营审核' : '保存并提交审核（冻结稻米）')}
           </button>
         </div>
       </div>
@@ -712,26 +726,44 @@ const DemandEditorModal: React.FC<{
 
 const AcceptanceReviewModal: React.FC<{
   demand: EnterpriseDemandItem | null;
+  riceMode?: boolean;
   onClose: () => void;
-  onDone: () => void;
-}> = ({ demand, onClose, onDone }) => {
+  onDone: (msg?: string) => void;
+}> = ({ demand, riceMode = false, onClose, onDone }) => {
   const [note, setNote] = useState('');
+  const [payoutAmountInput, setPayoutAmountInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     setNote('');
+    setPayoutAmountInput(demand ? String(demand.rewardAmount) : '');
     setErr(null);
-  }, [demand?.id]);
+  }, [demand?.id, demand?.rewardAmount]);
 
   if (!demand) return null;
+
+  const parsedPayoutAmount = /^[1-9]\d*$/.test(payoutAmountInput.trim())
+    ? Number(payoutAmountInput.trim())
+    : demand.rewardAmount;
 
   const act = async (action: ReviewAction) => {
     setErr(null);
     setBusy(true);
     try {
-      await reviewEnterpriseDemandApi(demand.id, { action, reviewNote: note.trim() || undefined });
-      onDone();
+      const res = await reviewEnterpriseDemandApi(demand.id, {
+        action,
+        reviewNote: note.trim() || undefined,
+        ...(action === 'approve' && riceMode ? { payoutAmount: parsedPayoutAmount } : {}),
+      });
+      if (action === 'approve' && res.payout) {
+        const msg = res.payout.status === 'succeeded'
+          ? `验收通过！已由共壤发奖池实发 ${res.payout.amount} 稻米（Rice 交易号 ${res.payout.riceTxId || ''}）`
+          : `验收通过！已登记 ${res.payout.amount} 稻米待领取（等待承接人绑定 Rice/Semi 账户后一键领取）`;
+        onDone(msg);
+      } else {
+        onDone();
+      }
       onClose();
     } catch (e) {
       setErr(extractApiError(e, '验收操作失败'));
@@ -815,6 +847,21 @@ const AcceptanceReviewModal: React.FC<{
           )}
         </div>
 
+        {riceMode && (
+          <div className="brain-form-field">
+            <label htmlFor="ent-review-payout-amount">实发稻米金额（默认按需求悬赏额，可按实际交付动态调整）</label>
+            <input
+              id="ent-review-payout-amount"
+              data-testid="enterprise-review-payout-amount"
+              type="number"
+              min={1}
+              step={1}
+              value={payoutAmountInput}
+              onChange={(e) => setPayoutAmountInput(e.target.value)}
+            />
+          </div>
+        )}
+
         <div className="brain-form-field">
           <label htmlFor="ent-review-note">验收意见（退回修改或驳回释放时必填）</label>
           <textarea
@@ -853,7 +900,7 @@ const AcceptanceReviewModal: React.FC<{
             data-testid="enterprise-review-approve"
             onClick={() => act('approve')}
           >
-            {busy ? '结算中...' : `验收通过并划转 ${demand.rewardAmount} 稻米`}
+            {busy ? '结算中...' : `验收通过并实发 ${riceMode ? parsedPayoutAmount : demand.rewardAmount} 稻米`}
           </button>
         </div>
       </div>
@@ -1064,9 +1111,17 @@ const EnterpriseWorkbench: React.FC<{
             <div data-testid="enterprise-overview-section">
               <div className="portal-kpi-grid">
                 <div className="portal-kpi">
-                  <div className="portal-kpi__label">可用稻米余额</div>
-                  <div className="portal-kpi__value" data-testid="enterprise-available-balance">{wallet.availableBalance}</div>
-                  <div className="portal-kpi__sub">可直接用于提交新需求包审核</div>
+                  <div className="portal-kpi__label">
+                    {overview?.riceMode ? '共壤发奖池可用预算' : '可用稻米余额'}
+                  </div>
+                  <div className="portal-kpi__value" data-testid="enterprise-available-balance">
+                    {overview?.riceMode ? (overview.ricePool?.available ?? 0) : wallet.availableBalance}
+                  </div>
+                  <div className="portal-kpi__sub">
+                    {overview?.riceMode
+                      ? `单笔上限 ${overview.ricePool?.maxPerPayout ?? '不限'} 稻米 · 提交审核免冻结`
+                      : '可直接用于提交新需求包审核'}
+                  </div>
                 </div>
                 <div className="portal-kpi">
                   <div className="portal-kpi__label">托管冻结中</div>
@@ -1276,7 +1331,7 @@ const EnterpriseWorkbench: React.FC<{
                                   data-testid={`ent-submit-review-${d.id}`}
                                   onClick={() => handleSubmitReview(d)}
                                 >
-                                  提交运营审核（冻结 {d.rewardAmount} 稻米）
+                                  {overview?.riceMode ? '提交运营审核' : `提交运营审核（冻结 ${d.rewardAmount} 稻米）`}
                                 </button>
                                 <button
                                   type="button"
@@ -1309,6 +1364,33 @@ const EnterpriseWorkbench: React.FC<{
                               </button>
                             )}
                           </div>
+
+                          {d.status === 'completed' && (overview?.riceMode || (d.payouts && d.payouts.length > 0)) && (
+                            <RicePayoutReceiptCard
+                              compact
+                              payouts={d.payouts || []}
+                              semiUrls={
+                                overview?.ricePool
+                                  ? {
+                                      baseUrl: overview.ricePool.semiDetailUrl || '',
+                                      detailUrl: overview.ricePool.semiDetailUrl,
+                                      transferUrl: overview.ricePool.semiTransferUrl,
+                                    }
+                                  : null
+                              }
+                              canBonus={Boolean(overview?.riceMode)}
+                              onIssueBonus={async (amount, bonusNote) => {
+                                const res = await issueEnterpriseDemandBonusApi(d.id, { amount, note: bonusNote });
+                                setNotice(
+                                  res.payout.status === 'succeeded'
+                                    ? `已追加发放 ${res.payout.amount} 稻米给承接人（Rice 交易号 ${res.payout.riceTxId || ''}）`
+                                    : `已登记追加奖励 ${res.payout.amount} 稻米，等待承接人绑定稻米账户后领取`,
+                                );
+                                await loadData();
+                              }}
+                              onRefresh={loadData}
+                            />
+                          )}
                         </div>
                       );
                     })}
@@ -1344,6 +1426,8 @@ const EnterpriseWorkbench: React.FC<{
         editing={editingDemand}
         enterprise={enterprise}
         availableBalance={wallet.availableBalance}
+        riceMode={Boolean(overview?.riceMode)}
+        poolAvailable={overview?.ricePool?.available ?? null}
         onClose={() => setEditorOpen(false)}
         onSaved={() => {
           setNotice(editingDemand ? '需求包已更新。' : '需求包已创建。');
@@ -1353,9 +1437,10 @@ const EnterpriseWorkbench: React.FC<{
 
       <AcceptanceReviewModal
         demand={reviewingDemand}
+        riceMode={Boolean(overview?.riceMode)}
         onClose={() => setReviewingDemand(null)}
-        onDone={() => {
-          setNotice('已完成交付验收操作。');
+        onDone={(msg) => {
+          setNotice(msg || '已完成交付验收操作。');
           void loadData();
         }}
       />

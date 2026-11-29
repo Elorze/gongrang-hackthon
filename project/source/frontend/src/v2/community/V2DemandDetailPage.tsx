@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { extractApiError, formatDateTime } from './bountyApi';
+import { SemiJumpUrls, extractApiError, formatDateTime } from './bountyApi';
 import {
   CONTRACT_TEMPLATE_FILENAMES,
   ContractAttachment,
@@ -13,9 +13,10 @@ import {
   claimDemand,
   downloadContractTemplate,
   downloadDemandContract,
-  fetchPublicDemandDetail,
+  fetchPublicDemandDetailFull,
   formatShortDate,
   isDeadlineOverdue,
+  issueEnterpriseDemandBonusApi,
 } from './enterpriseApi';
 import {
   ContractDownloadRow,
@@ -26,6 +27,7 @@ import {
 } from './ContractWidgets';
 import './brain-shell.css';
 import ProofImage, { useResolvedProofUrl } from './ProofImage';
+import RicePayoutReceiptCard from './RicePayoutReceiptCard';
 
 const SignedProofThumbLink: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
   const resolved = useResolvedProofUrl(src);
@@ -364,6 +366,8 @@ const V2DemandDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
 
   const [demand, setDemand] = useState<EnterpriseDemandItem | null>(null);
+  const [riceMode, setRiceMode] = useState(false);
+  const [semiUrls, setSemiUrls] = useState<SemiJumpUrls | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -378,8 +382,10 @@ const V2DemandDetailPage: React.FC = () => {
     if (!id) return;
     setLoading(true);
     try {
-      const data = await fetchPublicDemandDetail(id);
-      setDemand(data);
+      const data = await fetchPublicDemandDetailFull(id);
+      setDemand(data.demand);
+      setRiceMode(data.riceMode);
+      setSemiUrls(data.semiUrls);
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载企业需求包详情失败'));
@@ -614,18 +620,43 @@ const V2DemandDetailPage: React.FC = () => {
                 )}
               </section>
             )}
+
+            {demand.status === 'completed' && (riceMode || (demand.payouts && demand.payouts.length > 0)) && (
+              <section className="brain-detail-card">
+                <RicePayoutReceiptCard
+                  payouts={demand.payouts || []}
+                  semiUrls={semiUrls}
+                  canBonus={riceMode && (isOwner || currentUser?.role === 'admin')}
+                  isClaimer={isClaimer}
+                  onIssueBonus={async (amount, note) => {
+                    const res = await issueEnterpriseDemandBonusApi(demand.id, { amount, note });
+                    setDemand(res.demand);
+                    setNotice(
+                      res.payout.status === 'succeeded'
+                        ? `追加发奖成功！已向承接人发放 ${res.payout.amount} 稻米（交易号 ${res.payout.riceTxId || ''}）`
+                        : `已登记追加奖励 ${res.payout.amount} 稻米，等待承接人绑定稻米账户后领取`,
+                    );
+                  }}
+                  onRefresh={load}
+                />
+              </section>
+            )}
           </div>
 
           {/* Right Sticky Summary & Action Column */}
           <aside className="brain-detail-aside">
             <div className="brain-detail-reward-box">
-              <div className="brain-detail-reward-box__label">企业全额托管悬赏</div>
+              <div className="brain-detail-reward-box__label">
+                {riceMode ? '共壤稻米发奖池 · 需求赏金' : '企业全额托管悬赏'}
+              </div>
               <div className="brain-detail-reward-box__amount">
                 {demand.rewardAmount}
                 <span style={{ fontSize: 15, fontWeight: 500, marginLeft: 6, color: '#f5f3e9' }}>稻米</span>
               </div>
               <div style={{ fontSize: 12.5, color: '#d0ded0', marginTop: 6 }}>
-                验收通过后由平台托管账本实时划转至承接人余额
+                {riceMode
+                  ? '验收通过后由共壤发奖池实时发往承接人 Rice / Semi 钱包（支持动态调额与追加发奖）'
+                  : '验收通过后由平台托管账本实时划转至承接人余额'}
               </div>
             </div>
 

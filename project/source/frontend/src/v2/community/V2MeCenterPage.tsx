@@ -4,13 +4,20 @@ import {
   BountyItem,
   LEDGER_KIND_LABELS,
   LedgerItem,
+  LiveRiceWalletInfo,
   POINTS_UPDATED_EVENT,
+  RicePayoutRecord,
+  RiceRecipientPreview,
   STATUS_LABELS,
   WalletSnapshot,
+  claimPendingPayoutApi,
   extractApiError,
   fetchBounties,
   fetchMyPoints,
   formatDateTime,
+  previewRiceBindingApi,
+  saveRiceBindingApi,
+  startSemiAccountLink,
 } from './bountyApi';
 import {
   DEMAND_STATUS_LABELS,
@@ -38,7 +45,7 @@ import {
 } from './memberSkillApi';
 import { LINKAGE_LABELS, LinkageKey, STAGE_LABELS, StageKey } from '../ccti/cctiData';
 import { energyLabel, getArchetypeById } from '../ccti/cctiEngine';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 import '../ccti/ccti.css';
@@ -49,6 +56,7 @@ type ClaimedFilter = 'all' | 'bounty' | 'demand';
 const V2MeCenterPage: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<MeTab>('wallet');
   const [claimedFilter, setClaimedFilter] = useState<ClaimedFilter>('all');
   const [wallet, setWallet] = useState<WalletSnapshot>({
@@ -57,6 +65,17 @@ const V2MeCenterPage: React.FC = () => {
     frozenBalance: 0,
     updatedAt: null,
   });
+  const [riceMode, setRiceMode] = useState(false);
+  const [riceWallet, setRiceWallet] = useState<LiveRiceWalletInfo | null>(null);
+  const [bindInput, setBindInput] = useState('');
+  const [bindPreview, setBindPreview] = useState<RiceRecipientPreview | null>(null);
+  const [bindBusy, setBindBusy] = useState(false);
+  const [bindErr, setBindErr] = useState<string | null>(null);
+  const [bindNotice, setBindNotice] = useState<string | null>(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('semiLinked') === '1' ? 'Semi 账号已成功关联，真实稻米余额已同步！' : null;
+  });
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [ledger, setLedger] = useState<LedgerItem[]>([]);
   const [createdBounties, setCreatedBounties] = useState<BountyItem[]>([]);
   const [claimedBounties, setClaimedBounties] = useState<BountyItem[]>([]);
@@ -84,6 +103,8 @@ const V2MeCenterPage: React.FC = () => {
         fetchMyMemberSkill().catch(() => null),
       ]);
       setWallet(pts.wallet);
+      setRiceMode(Boolean(pts.riceMode));
+      setRiceWallet(pts.riceWallet || null);
       setLedger(pts.ledger);
       setCreatedBounties(created);
       setClaimedBounties(claimedB);
@@ -98,6 +119,71 @@ const V2MeCenterPage: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  const handlePreviewBinding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBindErr(null);
+    setBindNotice(null);
+    setBindPreview(null);
+    if (!bindInput.trim()) {
+      setBindErr('请输入 Rice 用户名（如 xiaobo.web5.together.li）或手机号');
+      return;
+    }
+    setBindBusy(true);
+    try {
+      const preview = await previewRiceBindingApi(bindInput.trim());
+      setBindPreview(preview);
+    } catch (err) {
+      setBindErr(extractApiError(err, '未找到对应的 Rice 稻米账户，请检查输入'));
+    } finally {
+      setBindBusy(false);
+    }
+  };
+
+  const handleConfirmBinding = async () => {
+    if (!bindInput.trim()) return;
+    setBindErr(null);
+    setBindNotice(null);
+    setBindBusy(true);
+    try {
+      const res = await saveRiceBindingApi(bindInput.trim());
+      setBindNotice(`已绑定稻米账户：${res.preview.displayName}${res.preview.handle ? ` (@${res.preview.handle})` : ''}，当前可用 ${res.preview.available} 稻米！`);
+      setBindPreview(null);
+      setBindInput('');
+      await loadAll();
+    } catch (err) {
+      setBindErr(extractApiError(err, '保存绑定失败'));
+    } finally {
+      setBindBusy(false);
+    }
+  };
+
+  const handleStartSemiLink = async () => {
+    setBindErr(null);
+    setBindBusy(true);
+    try {
+      const authorizeUrl = await startSemiAccountLink('/v2/me');
+      window.location.href = authorizeUrl;
+    } catch (err) {
+      setBindErr(extractApiError(err, '当前环境未开启 Semi OAuth 关联'));
+      setBindBusy(false);
+    }
+  };
+
+  const handleClaimPending = async (p: RicePayoutRecord) => {
+    setBindErr(null);
+    setBindNotice(null);
+    setClaimingId(p.id);
+    try {
+      const res = await claimPendingPayoutApi(p.id);
+      setBindNotice(`领取成功！+${res.payout.amount} 稻米已实时到账（Rice 交易号：${res.payout.riceTxId || '已确认'}）`);
+      await loadAll();
+    } catch (err) {
+      setBindErr(extractApiError(err, '领取失败，请先确认已绑定稻米账户'));
+    } finally {
+      setClaimingId(null);
+    }
+  };
 
   useEffect(() => {
     void loadAll();
@@ -139,14 +225,41 @@ const V2MeCenterPage: React.FC = () => {
               <StickerBadge name="mycelium-root" width={62} rotate={-6} title="菌丝根系" />
               <StickerBadge name="symsoil-stamp" width={74} rotate={4} title="SYMSOIL" />
             </div>
-            <button
-              type="button"
-              className="brain-btn brain-btn--sun"
-              data-testid="rice-deposit-btn"
-              onClick={() => setRiceInfoOpen((v) => !v)}
-            >
-              真稻米充值（即将接入 xjdao.net）
-            </button>
+            {riceMode && riceWallet?.semiUrls?.detailUrl ? (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <a
+                  href={riceWallet.semiUrls.detailUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="brain-btn brain-btn--sm"
+                  data-testid="me-semi-detail-link"
+                  style={{ textDecoration: 'none' }}
+                >
+                  去 Semi 查明细 →
+                </a>
+                {riceWallet.semiUrls.transferUrl && (
+                  <a
+                    href={riceWallet.semiUrls.transferUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="brain-btn brain-btn--sun brain-btn--sm"
+                    data-testid="me-semi-transfer-link"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    去 Semi 转稻米 →
+                  </a>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="brain-btn brain-btn--sun"
+                data-testid="rice-deposit-btn"
+                onClick={() => setRiceInfoOpen((v) => !v)}
+              >
+                真稻米充值（即将接入 xjdao.net）
+              </button>
+            )}
           </div>
         </div>
 
@@ -159,15 +272,22 @@ const V2MeCenterPage: React.FC = () => {
 
         <section className="brain-stat-row" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
           <div className="brain-stat-box">
-            <div className="brain-stat-box__label">可用余额</div>
+            <div className="brain-stat-box__label">
+              {riceMode ? '实时可用稻米（Rice 钱包）' : '可用余额'}
+            </div>
             <div className="brain-stat-box__value" data-testid="me-available-balance">
               {wallet.availableBalance} <span style={{ fontSize: 14, fontWeight: 500 }}>稻米</span>
             </div>
           </div>
           <div className="brain-stat-box">
-            <div className="brain-stat-box__label">任务托管冻结中</div>
+            <div className="brain-stat-box__label">
+              {riceMode ? 'Rice 冻结中 / 待领取' : '任务托管冻结中'}
+            </div>
             <div className="brain-stat-box__value" data-testid="me-frozen-balance">
-              {wallet.frozenBalance} <span style={{ fontSize: 14, fontWeight: 500 }}>稻米</span>
+              {riceMode && (riceWallet?.pendingPayouts?.length || 0) > 0
+                ? `${wallet.frozenBalance} / 待领 ${riceWallet!.pendingPayouts.reduce((s, p) => s + p.amount, 0)}`
+                : wallet.frozenBalance}{' '}
+              <span style={{ fontSize: 14, fontWeight: 500 }}>稻米</span>
             </div>
           </div>
           <div className="brain-stat-box">
@@ -179,6 +299,217 @@ const V2MeCenterPage: React.FC = () => {
         </section>
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>{error}</div>}
+        {bindErr && <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>{bindErr}</div>}
+        {bindNotice && <div className="brain-alert brain-alert--info" style={{ marginBottom: 16 }} data-testid="rice-bind-notice">{bindNotice}</div>}
+
+        {/* Pending Rice Payout Claims Banner */}
+        {riceMode && riceWallet && riceWallet.pendingPayouts.length > 0 && (
+          <section
+            className="brain-card"
+            data-testid="me-pending-payouts-banner"
+            style={{
+              marginBottom: 20,
+              background: '#fffaf0',
+              border: '1px solid #e6c675',
+            }}
+          >
+            <div className="brain-card__head">
+              <h2 style={{ color: '#7a4b00' }}>
+                你有 {riceWallet.pendingPayouts.length} 笔待领取稻米奖励（共{' '}
+                {riceWallet.pendingPayouts.reduce((s, p) => s + p.amount, 0)} 稻米）
+              </h2>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 13.5, color: '#6b4f1d', lineHeight: 1.6 }}>
+              {riceWallet.riceLinked
+                ? '你的稻米账户已绑定，点击下方按钮即可实时领取到你的 Rice / Semi 钱包：'
+                : '请先在下方绑定你的 Rice 用户名/手机号或关联 Semi 账号，绑定完成后一键领取：'}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {riceWallet.pendingPayouts.map((p) => (
+                <div
+                  key={p.id}
+                  data-testid={`pending-payout-row-${p.id}`}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #eed9a2',
+                    borderRadius: 10,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: 15, color: '#7a4b00' }}>+{p.amount} 稻米</strong>
+                    <span style={{ fontSize: 13, color: '#53685c', marginLeft: 10 }}>
+                      {p.note || '任务验收奖励'}
+                    </span>
+                    <div style={{ fontSize: 12, color: '#8a6d3b', marginTop: 2 }}>
+                      {formatDateTime(p.createdAt)} · {p.errorMessage || '等待收款人绑定并领取'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="brain-btn brain-btn--primary brain-btn--sm"
+                    data-testid={`claim-pending-payout-btn-${p.id}`}
+                    disabled={claimingId === p.id || !riceWallet.riceLinked}
+                    onClick={() => handleClaimPending(p)}
+                  >
+                    {claimingId === p.id ? '领取中...' : `领取 ${p.amount} 稻米`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Rice / Semi Account Binding Card */}
+        {riceMode && (
+          <section className="brain-card" data-testid="rice-binding-card" style={{ marginBottom: 20 }}>
+            <div className="brain-card__head">
+              <h2>稻米收款账户（Rice / Semi 钱包互通）</h2>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="brain-btn brain-btn--sm"
+                  data-testid="rice-link-semi-btn"
+                  disabled={bindBusy}
+                  onClick={handleStartSemiLink}
+                >
+                  {riceWallet?.binding?.semiSub ? '重新关联 Semi 账号' : '一键关联 Semi 账号'}
+                </button>
+              </div>
+            </div>
+
+            {riceWallet?.riceLinked && riceWallet.binding ? (
+              <div
+                data-testid="rice-bound-status"
+                style={{
+                  background: '#f2faf5',
+                  border: '1px solid #b8dec5',
+                  borderRadius: 10,
+                  padding: '12px 14px',
+                  marginBottom: 14,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#14492f' }}>
+                    已绑定稻米账户：{riceWallet.binding.riceDisplayName || '稻米用户'}
+                    {riceWallet.binding.riceHandle ? ` (@${riceWallet.binding.riceHandle})` : ''}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#476b58', marginTop: 3 }}>
+                    绑定方式：{riceWallet.binding.boundVia === 'semi_oauth' ? 'Semi OAuth 自动互通' : '手动绑定 Rice 账户'}
+                    {' · '}当前 Rice 实时余额：<strong>{riceWallet.availableBalance} 稻米</strong>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {riceWallet.semiUrls.detailUrl && (
+                    <a
+                      href={riceWallet.semiUrls.detailUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="brain-btn brain-btn--sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      去 Semi 查明细
+                    </a>
+                  )}
+                  {riceWallet.semiUrls.transferUrl && (
+                    <a
+                      href={riceWallet.semiUrls.transferUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="brain-btn brain-btn--sun brain-btn--sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      去 Semi 转稻米
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p style={{ margin: '0 0 12px', fontSize: 13.5, color: '#56685f', lineHeight: 1.6 }}>
+                尚未绑定稻米收款账户。输入你的 Rice 用户名（如 <code>xiaobo.web5.together.li</code>）或手机号查询确认，或直接关联 Semi 账号，即可实时接收共壤任务发奖池的真稻米。
+              </p>
+            )}
+
+            <form
+              onSubmit={handlePreviewBinding}
+              style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              <input
+                type="text"
+                data-testid="rice-bind-identifier-input"
+                value={bindInput}
+                onChange={(e) => {
+                  setBindInput(e.target.value);
+                  setBindPreview(null);
+                }}
+                placeholder="输入 Rice 用户名或手机号（例如 xiaobo.web5.together.li 或 13800138002）"
+                style={{
+                  flex: 1,
+                  minWidth: 260,
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #cbd7cf',
+                  fontSize: 13.5,
+                }}
+              />
+              <button
+                type="submit"
+                className="brain-btn brain-btn--sm"
+                data-testid="rice-bind-preview-btn"
+                disabled={bindBusy}
+              >
+                {bindBusy ? '查询中...' : '查询并预览'}
+              </button>
+            </form>
+
+            {bindPreview && (
+              <div
+                data-testid="rice-bind-preview-box"
+                style={{
+                  marginTop: 12,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid #b5d5c1',
+                  background: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#143829' }}>
+                    查找到稻米账户：{bindPreview.displayName}
+                    {bindPreview.handle ? ` (@${bindPreview.handle})` : ''}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#53685c', marginTop: 2 }}>
+                    当前 Rice 钱包可用余额：{bindPreview.available} {bindPreview.pointName}（确认后任务奖励将直接发放至此账户）
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="brain-btn brain-btn--primary brain-btn--sm"
+                  data-testid="rice-bind-confirm-btn"
+                  disabled={bindBusy}
+                  onClick={handleConfirmBinding}
+                >
+                  {bindBusy ? '绑定中...' : '确认绑定此账户'}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Bound CCTI Rural-Innovation Personality Card */}
         <section className="brain-card" data-testid="me-ccti-section" style={{ marginBottom: 20 }}>
@@ -486,7 +817,20 @@ const V2MeCenterPage: React.FC = () => {
                         {row.amount >= 0 ? `+${row.amount}` : row.amount} 稻米
                       </td>
                       <td>{row.note || row.demandTitle || row.bountyTitle || '—'}</td>
-                      <td>{row.provider === 'local_db' ? '站内账本' : row.provider}</td>
+                      <td>
+                        {row.provider === 'rice_payout' ? (
+                          <span>
+                            Rice 发奖池
+                            {row.providerTxId ? (
+                              <code style={{ marginLeft: 6, fontSize: 11.5 }}>{row.providerTxId}</code>
+                            ) : null}
+                          </span>
+                        ) : row.provider === 'local_db' ? (
+                          '站内账本'
+                        ) : (
+                          row.provider
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

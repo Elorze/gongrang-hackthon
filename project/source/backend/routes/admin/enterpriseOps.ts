@@ -8,6 +8,7 @@ import {
   adminTakedownDemand,
   adminUpdateEnterpriseStatus,
   getAdminOpsOverview,
+  issueDemandBonus,
   listAdminDemands,
   listAdminEnterprises,
 } from '../../services/enterpriseDemandService';
@@ -127,13 +128,30 @@ router.post('/demands/:id/takedown', auth, async (req: Request, res: Response) =
 router.post('/demands/:id/fallback-review', auth, async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
   try {
-    const { action, reviewNote } = req.body || {};
+    const { action, reviewNote, payoutAmount } = req.body || {};
     if (action !== 'approve' && action !== 'reject_resubmit') {
       res.status(400).json({ error: '无效的代验收动作', code: 'INVALID_ACTION' });
       return;
     }
-    const demand = await adminFallbackReviewDemand(req.userId!, req.params.id, action, reviewNote);
+    const demand = await adminFallbackReviewDemand(req.userId!, req.params.id, action, reviewNote, payoutAmount);
     res.json({ demand });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/demands/:id/bonus', auth, async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const { amount, note } = req.body || {};
+    const result = await issueDemandBonus({
+      userId: req.userId!,
+      isAdmin: true,
+      demandId: req.params.id,
+      amount,
+      note,
+    });
+    res.status(201).json(result);
   } catch (err) {
     handleError(res, err);
   }

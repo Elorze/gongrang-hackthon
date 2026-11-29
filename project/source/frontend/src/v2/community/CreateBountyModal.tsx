@@ -4,6 +4,7 @@ import { BountyItem, createBountyTask, extractApiError } from './bountyApi';
 interface CreateBountyModalProps {
   open: boolean;
   availableBalance: number;
+  riceMode?: boolean;
   onClose: () => void;
   onCreated: (bounty: BountyItem) => void;
 }
@@ -11,6 +12,7 @@ interface CreateBountyModalProps {
 const CreateBountyModal: React.FC<CreateBountyModalProps> = ({
   open,
   availableBalance,
+  riceMode = false,
   onClose,
   onCreated,
 }) => {
@@ -24,7 +26,7 @@ const CreateBountyModal: React.FC<CreateBountyModalProps> = ({
   if (!open) return null;
 
   const parsedAmount = /^[1-9]\d*$/.test(rewardAmount.trim()) ? Number(rewardAmount.trim()) : 0;
-  const insufficient = parsedAmount > availableBalance;
+  const insufficient = !riceMode && parsedAmount > availableBalance;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,7 +91,15 @@ const CreateBountyModal: React.FC<CreateBountyModalProps> = ({
         </div>
 
         <div className="brain-alert brain-alert--info" style={{ marginBottom: 14 }}>
-          当前可用余额：<strong>{availableBalance} 稻米</strong>。发布后将立即冻结对应赏金，待审核通过后自动转给完成者；未领取前取消将全额退回。
+          {riceMode ? (
+            <>
+              <strong>共壤稻米发奖池已启用：</strong>发布互助任务无需预扣个人余额，验收通过时可按建议赏金或实际贡献动态发放真实稻米至完成者 Rice / Semi 钱包。
+            </>
+          ) : (
+            <>
+              当前可用余额：<strong>{availableBalance} 稻米</strong>。发布后将立即冻结对应赏金，待审核通过后自动转给完成者；未领取前取消将全额退回。
+            </>
+          )}
         </div>
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 14 }}>{error}</div>}
@@ -158,7 +168,11 @@ const CreateBountyModal: React.FC<CreateBountyModalProps> = ({
             disabled={busy || insufficient}
             data-testid="create-bounty-submit"
           >
-            {busy ? '发布并冻结中...' : `发布并托管 ${parsedAmount || 0} 稻米`}
+            {busy
+              ? '发布中...'
+              : riceMode
+                ? `发布任务（参考赏金 ${parsedAmount || 0} 稻米）`
+                : `发布并托管 ${parsedAmount || 0} 稻米`}
           </button>
         </div>
       </form>

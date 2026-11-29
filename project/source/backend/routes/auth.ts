@@ -257,11 +257,12 @@ const verifyEmailLimit = platformIpRateLimit({
 
 const router: ReturnType<typeof express.Router> = express.Router();
 
-// Semi OAuth2 (production api.semi.im) — preferred over the legacy HMAC bridge.
+// Semi OAuth2 (production api.semi.im or local semi-backend) — preferred over the legacy HMAC bridge.
 {
   const {
     semiOauthAvailable,
     semiOauthLogin,
+    semiOauthLinkStart,
     semiOauthCallback,
     semiOauthExchange,
     isSemiOauthConfigured,
@@ -269,6 +270,7 @@ const router: ReturnType<typeof express.Router> = express.Router();
   if (isSemiOauthConfigured()) {
     router.get('/semi/available', oauthLimiter, semiOauthAvailable);
     router.get('/semi/login', oauthLimiter, semiOauthLogin);
+    router.post('/semi/link-start', oauthLimiter, auth, semiOauthLinkStart);
     router.get('/semi/callback', oauthLimiter, semiOauthCallback);
     router.post('/semi/exchange', oauthLimiter, semiOauthExchange);
   }

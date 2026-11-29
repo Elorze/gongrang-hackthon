@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { Pool, PoolClient } from 'pg';
@@ -16,6 +17,15 @@ import {
   toNumber,
   withTransaction,
 } from './bountyPointsService';
+import {
+  RicePayoutRecord,
+  RicePoolStatus,
+  executeRicePayout,
+  getLiveRiceWalletForUser,
+  getPoolStatus,
+  isRicePayoutConfigured,
+  listPayoutsForSources,
+} from './ricePayoutService';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { pool } = require('../config/db-pg') as { pool: Pool };
@@ -154,6 +164,7 @@ export interface EnterpriseDemandItem {
   hasClaimerContracts: boolean;
   createdAt: string;
   updatedAt: string;
+  payouts?: RicePayoutRecord[];
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -450,12 +461,21 @@ async function enrichDemands(
 ): Promise<EnterpriseDemandItem[]> {
   if (rows.length === 0) return [];
   const ids: Array<string | null> = [];
+  const demandIds: string[] = [];
   for (const r of rows) {
+    demandIds.push(String(r.id));
     ids.push(String(r.owner_user_id));
     if (r.claimer_id) ids.push(String(r.claimer_id));
   }
-  const usersMap = await loadUsersMap(ids);
-  return rows.map((r) => formatDemandRow(r, usersMap, viewer));
+  const [usersMap, payoutsMap] = await Promise.all([
+    loadUsersMap(ids),
+    listPayoutsForSources('demand', demandIds).catch(() => new Map<string, RicePayoutRecord[]>()),
+  ]);
+  return rows.map((r) => {
+    const item = formatDemandRow(r, usersMap, viewer);
+    item.payouts = payoutsMap.get(item.id) || [];
+    return item;
+  });
 }
 
 async function fetchDemandByIdWithJoin(clientOrPool: Pool | PoolClient, id: string): Promise<Record<string, unknown> | null> {
@@ -726,6 +746,8 @@ export async function getEnterpriseOverview(userId: string): Promise<{
   enterprise: EnterpriseProfileItem;
   wallet: WalletSnapshot;
   ledger: LedgerItem[];
+  riceMode: boolean;
+  ricePool: RicePoolStatus | null;
   counts: {
     draft: number;
     pendingReview: number;
@@ -742,8 +764,10 @@ export async function getEnterpriseOverview(userId: string): Promise<{
   if (!prof) {
     throw new BountyServiceError(403, 'ENTERPRISE_NOT_FOUND', '您尚未提交企业入驻申请');
   }
-  const [{ wallet, ledger }, countRes, usersMap] = await Promise.all([
+  const riceMode = isRicePayoutConfigured();
+  const [{ wallet, ledger }, ricePool, countRes, usersMap] = await Promise.all([
     getMyPoints(userId, 20),
+    riceMode ? getPoolStatus().catch(() => null) : Promise.resolve(null),
     pool.query(
       `SELECT
          COUNT(*) FILTER (WHERE status = 'draft') AS draft_count,
@@ -765,6 +789,8 @@ export async function getEnterpriseOverview(userId: string): Promise<{
     enterprise: formatEnterpriseRow(prof, usersMap),
     wallet,
     ledger,
+    riceMode,
+    ricePool,
     counts: {
       draft: toNumber(row.draft_count),
       pendingReview: toNumber(row.pending_count),
@@ -829,8 +855,14 @@ export async function createEnterpriseDemand(
     let walletSnapshot: WalletSnapshot;
     let status: EnterpriseDemandStatus = 'draft';
     let escrowAmount = 0;
+    const riceMode = isRicePayoutConfigured();
 
-    if (submitForReview) {
+    if (submitForReview && riceMode) {
+      // Pure Budget Pool Mode (1A): no local virtual balance freeze required.
+      walletSnapshot = await ensureAndLockWallet(client, userId);
+      status = 'pending_review';
+      escrowAmount = 0;
+    } else if (submitForReview) {
       const currentWallet = await ensureAndLockWallet(client, userId);
       if (currentWallet.availableBalance < clean.rewardAmount) {
         throw new BountyServiceError(
@@ -882,7 +914,7 @@ export async function createEnterpriseDemand(
     );
     const demandId = String(inserted.rows[0].id);
 
-    if (submitForReview) {
+    if (submitForReview && escrowAmount > 0) {
       await client.query(
         `INSERT INTO point_ledger (user_id, amount, kind, demand_id, operator_id, note)
          VALUES ($1, $2, 'enterprise_escrow_lock', $3, $1, $4)`,
@@ -1020,6 +1052,23 @@ export async function submitEnterpriseDemandForReview(
     }
 
     const rewardAmount = toNumber(existing.reward_amount);
+    if (isRicePayoutConfigured()) {
+      const currentWallet = await ensureAndLockWallet(client, userId);
+      await client.query(
+        `UPDATE enterprise_demands
+         SET status = 'pending_review',
+             escrow_amount = 0,
+             admin_review_note = NULL,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [id],
+      );
+      return {
+        demandRow: (await fetchDemandByIdWithJoin(client, id))!,
+        wallet: currentWallet,
+      };
+    }
+
     const currentWallet = await ensureAndLockWallet(client, userId);
     if (currentWallet.availableBalance < rewardAmount) {
       throw new BountyServiceError(
@@ -1135,7 +1184,13 @@ export async function reviewEnterpriseDemandSubmission(
   demandId: string,
   action: ReviewAction,
   reviewNote?: string,
-): Promise<{ demand: EnterpriseDemandItem; wallet: WalletSnapshot }> {
+  payoutAmount?: unknown,
+): Promise<{
+  demand: EnterpriseDemandItem;
+  wallet: WalletSnapshot;
+  payout?: RicePayoutRecord;
+  poolAvailable?: number | null;
+}> {
   const id = assertUuid(demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
   if (action !== 'approve' && action !== 'reject_resubmit' && action !== 'reject_release') {
     throw new BountyServiceError(400, 'INVALID_ACTION', '无效的验收操作');
@@ -1145,6 +1200,92 @@ export async function reviewEnterpriseDemandSubmission(
     : null;
   if (action !== 'approve' && !cleanNote) {
     throw new BountyServiceError(400, 'NOTE_REQUIRED', '退回修改或驳回释放时请填写明确说明');
+  }
+
+  if (action === 'approve' && isRicePayoutConfigured()) {
+    const preCheck = await pool.query(
+      `SELECT d.*, e.status AS ent_status
+       FROM enterprise_demands d
+       JOIN enterprise_profiles e ON e.id = d.enterprise_id
+       WHERE d.id = $1`,
+      [id],
+    );
+    const existing = preCheck.rows[0];
+    if (!existing || String(existing.owner_user_id) !== userId) {
+      throw new BountyServiceError(404, 'DEMAND_NOT_FOUND', '需求包不存在');
+    }
+    if (existing.ent_status === 'disabled') {
+      throw new BountyServiceError(403, 'ENTERPRISE_DISABLED', '您的企业资质已被平台停用，暂无法执行验收操作');
+    }
+    if (existing.ent_status !== 'approved') {
+      throw new BountyServiceError(403, 'ENTERPRISE_NOT_APPROVED', '企业入驻审核通过后方可使用工作台');
+    }
+    if (existing.status !== 'submitted' || !existing.claimer_id) {
+      throw new BountyServiceError(409, 'NOT_SUBMITTED', '当前需求包不在待验收状态');
+    }
+
+    const claimerId = String(existing.claimer_id);
+    const defaultAmount = toNumber(existing.reward_amount);
+    const hasCustomAmount = payoutAmount !== undefined && payoutAmount !== null && payoutAmount !== '';
+    const actualAmount = hasCustomAmount
+      ? parsePositiveIntAmount(payoutAmount, '实发稻米金额')
+      : defaultAmount;
+
+    const note = cleanNote
+      ? `企业需求验收通过：${String(existing.title)}（${cleanNote}）`
+      : `企业需求验收通过：${String(existing.title)}`;
+
+    const { payout, poolAvailable } = await executeRicePayout({
+      externalPayoutId: `demand:${id}:approve`,
+      sourceType: 'demand',
+      sourceId: id,
+      referenceId: `demand:${id}`,
+      recipientUserId: claimerId,
+      operatorId: userId,
+      amount: actualAmount,
+      publicNote: note,
+      ledgerKind: 'enterprise_task_reward',
+      demandId: id,
+    });
+
+    const demandRow = await withTransaction(async (client) => {
+      const legacyEscrow = toNumber(existing.escrow_amount);
+      if (legacyEscrow > 0) {
+        await client.query(
+          `UPDATE point_wallets
+           SET frozen_balance = GREATEST(frozen_balance - $2, 0),
+               available_balance = available_balance + $2,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [userId, legacyEscrow],
+        );
+      }
+      await client.query(
+        `UPDATE enterprise_demands
+         SET status = 'completed',
+             escrow_amount = 0,
+             review_note = $2,
+             completed_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [id, cleanNote],
+      );
+      return (await fetchDemandByIdWithJoin(client, id))!;
+    });
+
+    const [demand] = await enrichDemands([demandRow], { userId });
+    const liveWallet = await getLiveRiceWalletForUser(userId).catch(() => null);
+    return {
+      demand,
+      wallet: {
+        userId,
+        availableBalance: liveWallet?.riceLinked ? liveWallet.availableBalance : 0,
+        frozenBalance: liveWallet?.riceLinked ? liveWallet.frozenBalance : 0,
+        updatedAt: liveWallet?.binding?.updatedAt || null,
+      },
+      payout,
+      poolAvailable,
+    };
   }
 
   const { demandRow, wallet } = await withTransaction(async (client) => {
@@ -1248,6 +1389,56 @@ export async function reviewEnterpriseDemandSubmission(
 
   const [demand] = await enrichDemands([demandRow], { userId });
   return { demand, wallet };
+}
+
+export async function issueDemandBonus(params: {
+  userId: string;
+  isAdmin?: boolean;
+  demandId: string;
+  amount: unknown;
+  note?: string | null;
+}): Promise<{
+  demand: EnterpriseDemandItem;
+  payout: RicePayoutRecord;
+  poolAvailable: number | null;
+}> {
+  if (!isRicePayoutConfigured()) {
+    throw new BountyServiceError(400, 'RICE_NOT_CONFIGURED', '当前环境未启用 Rice 稻米发奖池');
+  }
+  const id = assertUuid(params.demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
+  const amount = parsePositiveIntAmount(params.amount, '追加稻米金额');
+  const noteText = typeof params.note === 'string' ? params.note.trim().slice(0, 200) : '';
+
+  const row = await fetchDemandByIdWithJoin(pool, id);
+  if (!row) {
+    throw new BountyServiceError(404, 'DEMAND_NOT_FOUND', '需求包不存在');
+  }
+  if (!params.isAdmin && String(row.owner_user_id) !== params.userId) {
+    throw new BountyServiceError(403, 'FORBIDDEN', '仅该需求发包企业或平台管理员可追加发奖');
+  }
+  if (row.status !== 'completed' || !row.claimer_id) {
+    throw new BountyServiceError(409, 'INVALID_STATUS', '仅已完成且有承接人的需求包支持追加发奖');
+  }
+
+  const publicNote = noteText
+    ? `企业需求追加奖励：${String(row.title)}（${noteText}）`
+    : `企业需求追加奖励：${String(row.title)}`;
+
+  const { payout, poolAvailable } = await executeRicePayout({
+    externalPayoutId: `demand:${id}:bonus:${crypto.randomUUID().slice(0, 12)}`,
+    sourceType: 'demand',
+    sourceId: id,
+    referenceId: `demand:${id}`,
+    recipientUserId: String(row.claimer_id),
+    operatorId: params.userId,
+    amount,
+    publicNote,
+    ledgerKind: 'enterprise_task_bonus',
+    demandId: id,
+  });
+
+  const [demand] = await enrichDemands([row], { userId: params.userId, isAdmin: params.isAdmin });
+  return { demand, payout, poolAvailable };
 }
 
 /* ==================== Community Demand Plaza (/api/demands) ==================== */
@@ -1626,8 +1817,9 @@ export async function getAdminOpsOverview(): Promise<{
   fallbackPendingDemands: number;
   totalGrantedPoints: number;
   totalEscrowFrozen: number;
+  ricePool: RicePoolStatus;
 }> {
-  const [entRes, demRes, ptsRes] = await Promise.all([
+  const [entRes, demRes, ptsRes, ricePool] = await Promise.all([
     pool.query(
       `SELECT
          COUNT(*) FILTER (WHERE status = 'pending') AS pending_ent,
@@ -1650,6 +1842,7 @@ export async function getAdminOpsOverview(): Promise<{
          COALESCE((SELECT SUM(amount) FROM point_ledger WHERE kind = 'admin_grant'), 0) AS total_granted,
          COALESCE((SELECT SUM(frozen_balance) FROM point_wallets), 0) AS total_frozen`,
     ),
+    getPoolStatus(),
   ]);
   const e = entRes.rows[0] || {};
   const d = demRes.rows[0] || {};
@@ -1665,6 +1858,7 @@ export async function getAdminOpsOverview(): Promise<{
     fallbackPendingDemands: toNumber(d.fallback_dem),
     totalGrantedPoints: toNumber(p.total_granted),
     totalEscrowFrozen: toNumber(p.total_frozen),
+    ricePool,
   };
 }
 
@@ -2094,11 +2288,79 @@ export async function adminFallbackReviewDemand(
   demandId: string,
   action: 'approve' | 'reject_resubmit',
   note?: string,
+  payoutAmount?: unknown,
 ): Promise<EnterpriseDemandItem> {
   const id = assertUuid(demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
   const cleanNote = typeof note === 'string' && note.trim() ? note.trim().slice(0, 1000) : null;
   if (action === 'reject_resubmit' && !cleanNote) {
     throw new BountyServiceError(400, 'NOTE_REQUIRED', '退回修改时请填写明确说明');
+  }
+
+  if (action === 'approve' && isRicePayoutConfigured()) {
+    const preRes = await pool.query(
+      `SELECT d.*, e.status AS ent_status
+       FROM enterprise_demands d
+       JOIN enterprise_profiles e ON e.id = d.enterprise_id
+       WHERE d.id = $1`,
+      [id],
+    );
+    const row = preRes.rows[0];
+    if (!row) {
+      throw new BountyServiceError(404, 'DEMAND_NOT_FOUND', '需求包不存在');
+    }
+    if (row.ent_status !== 'disabled') {
+      throw new BountyServiceError(409, 'ENTERPRISE_NOT_DISABLED', '仅所属企业已停用的待验收需求包支持平台代验收');
+    }
+    if (row.status !== 'submitted' || !row.claimer_id) {
+      throw new BountyServiceError(409, 'NOT_SUBMITTED', '当前需求包不在待验收状态');
+    }
+
+    const defaultAmount = toNumber(row.reward_amount);
+    const hasCustomAmount = payoutAmount !== undefined && payoutAmount !== null && payoutAmount !== '';
+    const actualAmount = hasCustomAmount
+      ? parsePositiveIntAmount(payoutAmount, '实发稻米金额')
+      : defaultAmount;
+
+    await executeRicePayout({
+      externalPayoutId: `demand:${id}:approve`,
+      sourceType: 'demand',
+      sourceId: id,
+      referenceId: `demand:${id}`,
+      recipientUserId: String(row.claimer_id),
+      operatorId: adminUserId,
+      amount: actualAmount,
+      publicNote: cleanNote || `企业停用期间平台代验收结算：${String(row.title)}`,
+      ledgerKind: 'enterprise_task_reward',
+      demandId: id,
+    });
+
+    const demandRow = await withTransaction(async (client) => {
+      const legacyEscrow = toNumber(row.escrow_amount);
+      if (legacyEscrow > 0) {
+        await client.query(
+          `UPDATE point_wallets
+           SET frozen_balance = GREATEST(frozen_balance - $2, 0),
+               available_balance = available_balance + $2,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [String(row.owner_user_id), legacyEscrow],
+        );
+      }
+      await client.query(
+        `UPDATE enterprise_demands
+         SET status = 'completed',
+             escrow_amount = 0,
+             review_note = $2,
+             completed_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [id, cleanNote || '平台代验收通过'],
+      );
+      return (await fetchDemandByIdWithJoin(client, id))!;
+    });
+
+    const [demand] = await enrichDemands([demandRow], { isAdmin: true });
+    return demand;
   }
 
   const demandRow = await withTransaction(async (client) => {

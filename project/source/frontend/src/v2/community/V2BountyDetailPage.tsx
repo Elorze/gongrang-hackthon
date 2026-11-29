@@ -4,16 +4,19 @@ import { useAuth } from '../../context/AuthContext';
 import {
   BountyItem,
   STATUS_LABELS,
+  SemiJumpUrls,
   abandonBountyTask,
   cancelBountyTask,
   claimBountyTask,
   extractApiError,
-  fetchBountyDetail,
+  fetchBountyDetailFull,
   formatDateTime,
+  issueBountyBonusApi,
   reviewBountyTask,
 } from './bountyApi';
 import './brain-shell.css';
 import ProofImage, { useResolvedProofUrl } from './ProofImage';
+import RicePayoutReceiptCard from './RicePayoutReceiptCard';
 
 const SignedProofThumbLink: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
   const resolved = useResolvedProofUrl(src);
@@ -31,8 +34,11 @@ const V2BountyDetailPage: React.FC = () => {
   const { currentUser } = useAuth();
 
   const [bounty, setBounty] = useState<BountyItem | null>(null);
+  const [riceMode, setRiceMode] = useState(false);
+  const [semiUrls, setSemiUrls] = useState<SemiJumpUrls | null>(null);
   const [loading, setLoading] = useState(true);
   const [reviewNote, setReviewNote] = useState('');
+  const [payoutAmountInput, setPayoutAmountInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -45,8 +51,11 @@ const V2BountyDetailPage: React.FC = () => {
     if (!id) return;
     setLoading(true);
     try {
-      const data = await fetchBountyDetail(id);
-      setBounty(data);
+      const data = await fetchBountyDetailFull(id);
+      setBounty(data.bounty);
+      setRiceMode(data.riceMode);
+      setSemiUrls(data.semiUrls);
+      setPayoutAmountInput(String(data.bounty.rewardAmount));
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载互助任务详情失败'));
@@ -104,6 +113,10 @@ const V2BountyDetailPage: React.FC = () => {
 
   const isCreator = bounty.creatorId === currentUserId;
   const isClaimer = bounty.claimerId === currentUserId;
+  const isAdmin = currentUser?.role === 'admin';
+  const parsedPayoutAmount = /^[1-9]\d*$/.test(payoutAmountInput.trim())
+    ? Number(payoutAmountInput.trim())
+    : bounty.rewardAmount;
 
   return (
     <div className="brain-page" data-testid="bounty-detail-page">
@@ -182,18 +195,43 @@ const V2BountyDetailPage: React.FC = () => {
                 )}
               </section>
             )}
+
+            {bounty.status === 'completed' && (riceMode || (bounty.payouts && bounty.payouts.length > 0)) && (
+              <section className="brain-detail-card">
+                <RicePayoutReceiptCard
+                  payouts={bounty.payouts || []}
+                  semiUrls={semiUrls}
+                  canBonus={riceMode && (isCreator || isAdmin)}
+                  isClaimer={isClaimer}
+                  onIssueBonus={async (amount, note) => {
+                    const res = await issueBountyBonusApi(bounty.id, { amount, note });
+                    setBounty(res.bounty);
+                    setNotice(
+                      res.payout.status === 'succeeded'
+                        ? `追加发奖成功！已向承接人发放 ${res.payout.amount} 稻米（交易号 ${res.payout.riceTxId || ''}）`
+                        : `已登记追加奖励 ${res.payout.amount} 稻米，等待承接人绑定稻米账户后领取`,
+                    );
+                  }}
+                  onRefresh={load}
+                />
+              </section>
+            )}
           </div>
 
           {/* Right Sticky Summary & Action Column */}
           <aside className="brain-detail-aside">
             <div className="brain-detail-reward-box">
-              <div className="brain-detail-reward-box__label">发布者托管互助赏金</div>
+              <div className="brain-detail-reward-box__label">
+                {riceMode ? '共壤稻米发奖池 · 任务赏金' : '发布者托管互助赏金'}
+              </div>
               <div className="brain-detail-reward-box__amount">
                 {bounty.rewardAmount}
                 <span style={{ fontSize: 15, fontWeight: 500, marginLeft: 6, color: '#f5f3e9' }}>稻米</span>
               </div>
               <div style={{ fontSize: 12.5, color: '#d0ded0', marginTop: 6 }}>
-                赏金已冻结托管，发布者验收通过后实时转入完成者账本
+                {riceMode
+                  ? '验收通过后由共壤发奖池实时发往完成者 Rice / Semi 钱包（支持动态调额与追加发奖）'
+                  : '赏金已冻结托管，发布者验收通过后实时转入完成者账本'}
               </div>
             </div>
 
@@ -313,6 +351,20 @@ const V2BountyDetailPage: React.FC = () => {
 
               {bounty.status === 'submitted' && isCreator && (
                 <div>
+                  {riceMode && (
+                    <div className="brain-form-field">
+                      <label htmlFor="bounty-payout-amount">实发稻米金额（默认按建议赏金，可动态调整）</label>
+                      <input
+                        id="bounty-payout-amount"
+                        data-testid="review-payout-amount-input"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={payoutAmountInput}
+                        onChange={(e) => setPayoutAmountInput(e.target.value)}
+                      />
+                    </div>
+                  )}
                   <div className="brain-form-field">
                     <label htmlFor="bounty-review-note">审核意见（退回或释放时必填）</label>
                     <textarea
@@ -332,11 +384,18 @@ const V2BountyDetailPage: React.FC = () => {
                       disabled={busy}
                       data-testid="review-approve-btn"
                       onClick={() => handleAction(
-                        async () => (await reviewBountyTask(bounty.id, { action: 'approve', reviewNote: reviewNote.trim() || undefined })).bounty,
-                        `验收通过！已将 ${bounty.rewardAmount} 稻米结算至领取人账户`,
+                        async () => {
+                          const res = await reviewBountyTask(bounty.id, {
+                            action: 'approve',
+                            reviewNote: reviewNote.trim() || undefined,
+                            ...(riceMode ? { payoutAmount: parsedPayoutAmount } : {}),
+                          });
+                          return res.bounty;
+                        },
+                        `验收通过！已发起 ${riceMode ? parsedPayoutAmount : bounty.rewardAmount} 稻米结算`,
                       )}
                     >
-                      {busy ? '结算中...' : `验收通过并划转 ${bounty.rewardAmount} 稻米`}
+                      {busy ? '结算中...' : `验收通过并实发 ${riceMode ? parsedPayoutAmount : bounty.rewardAmount} 稻米`}
                     </button>
                     <button
                       type="button"

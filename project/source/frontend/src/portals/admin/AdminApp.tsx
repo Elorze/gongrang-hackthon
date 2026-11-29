@@ -326,9 +326,22 @@ const AdminOpsShell: React.FC = () => {
         note: grantNote.trim() || undefined,
       });
       const target = adminUsers.find((u) => u.id === grantUserId);
-      setNotice(
-        `已向 ${target?.displayName || target?.username || grantUserId} 发放 ${amountNum} 稻米（最新可用余额：${res.wallet.availableBalance} 稻米）`,
-      );
+      const targetName = target?.displayName || target?.username || grantUserId;
+      if (res.riceMode && res.payout) {
+        if (res.payout.status === 'succeeded') {
+          setNotice(
+            `Rice 实时发奖成功！已从「共壤任务发奖池」向 ${targetName}（${res.payout.riceDisplayName || res.payout.riceHandle || '已绑定'}）发放 ${amountNum} 稻米，Rice 交易号：${res.payout.riceTxId || '已确认'}${res.poolAvailable != null ? `，发奖池剩余：${res.poolAvailable} 稻米` : ''}`,
+          );
+        } else {
+          setNotice(
+            `已为 ${targetName} 登记 ${amountNum} 稻米待领取发奖单（对方尚未绑定 Rice / Semi 账户，绑定后可在个人中心一键领取）`,
+          );
+        }
+      } else {
+        setNotice(
+          `已向 ${targetName} 发放 ${amountNum} 稻米（最新可用余额：${res.wallet.availableBalance} 稻米）`,
+        );
+      }
       await loadAll();
     } catch (err) {
       setError(extractApiError(err, '发放稻米失败'));
@@ -466,9 +479,19 @@ const AdminOpsShell: React.FC = () => {
                   <div className="portal-kpi__sub">累计完成交付：{overview?.completedDemands ?? 0}</div>
                 </div>
                 <div className="portal-kpi">
-                  <div className="portal-kpi__label">平台累计发放稻米</div>
-                  <div className="portal-kpi__value">{overview?.totalGrantedPoints ?? 0}</div>
-                  <div className="portal-kpi__sub">当前托管冻结总额：{overview?.totalEscrowFrozen ?? 0} 稻米</div>
+                  <div className="portal-kpi__label">
+                    {overview?.ricePool?.configured ? '共壤稻米发奖池剩余预算' : '平台累计发放稻米'}
+                  </div>
+                  <div className="portal-kpi__value" data-testid="admin-kpi-rice-pool">
+                    {overview?.ricePool?.configured
+                      ? overview.ricePool.available
+                      : (overview?.totalGrantedPoints ?? 0)}
+                  </div>
+                  <div className="portal-kpi__sub">
+                    {overview?.ricePool?.configured
+                      ? `单笔上限 ${overview.ricePool.maxPerPayout ?? '不限'} · 已发 ${overview.ricePool.totalDisbursed}（${overview.ricePool.payoutCount} 笔）`
+                      : `当前托管冻结总额：${overview?.totalEscrowFrozen ?? 0} 稻米`}
+                  </div>
                 </div>
               </div>
 
@@ -940,10 +963,79 @@ const AdminOpsShell: React.FC = () => {
           {/* ==================== Points Grant & Platform Ledger ==================== */}
           {activeSection === 'points' && (
             <div data-testid="admin-points-section">
+              {overview?.ricePool?.configured && (
+                <div
+                  className="portal-card"
+                  data-testid="admin-rice-pool-card"
+                  style={{ background: '#f5fbf7', borderColor: '#b7dcc4' }}
+                >
+                  <div className="portal-card__head">
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', color: '#276749' }}>
+                        RICE PAYOUT APP WALLET · 独立预算发奖池
+                      </div>
+                      <h2 style={{ margin: '4px 0 0' }}>{overview.ricePool.appName || '共壤任务发奖池'}</h2>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className={`portal-badge ${overview.ricePool.active ? 'portal-badge--approved' : 'portal-badge--disabled'}`}>
+                        {overview.ricePool.active ? '实时发奖开启中' : '发奖已暂停'}
+                      </span>
+                      {overview.ricePool.semiDetailUrl && (
+                        <a
+                          href={overview.ricePool.semiDetailUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="brain-btn brain-btn--sm"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          打开 Semi 稻米钱包 →
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  {overview.ricePool.error ? (
+                    <div className="brain-alert brain-alert--error">{overview.ricePool.error}</div>
+                  ) : (
+                    <div className="portal-kpi-grid" style={{ marginBottom: 0 }}>
+                      <div className="portal-kpi">
+                        <div className="portal-kpi__label">发奖池剩余可用预算</div>
+                        <div className="portal-kpi__value" data-testid="admin-pool-available">
+                          {overview.ricePool.available}
+                        </div>
+                        <div className="portal-kpi__sub">单位：{overview.ricePool.pointName}（{overview.ricePool.pointCode}）</div>
+                      </div>
+                      <div className="portal-kpi">
+                        <div className="portal-kpi__label">单笔发奖上限</div>
+                        <div className="portal-kpi__value">{overview.ricePool.maxPerPayout ?? '不限'}</div>
+                        <div className="portal-kpi__sub">超限将自动拦截防误发</div>
+                      </div>
+                      <div className="portal-kpi">
+                        <div className="portal-kpi__label">发奖池累计实发</div>
+                        <div className="portal-kpi__value">{overview.ricePool.totalDisbursed}</div>
+                        <div className="portal-kpi__sub">累计成功发奖 {overview.ricePool.payoutCount} 笔</div>
+                      </div>
+                      <div className="portal-kpi">
+                        <div className="portal-kpi__label">预算来源模式</div>
+                        <div className="portal-kpi__value" style={{ fontSize: 18, marginTop: 8 }}>独立发奖池直发</div>
+                        <div className="portal-kpi__sub">任务/需求验收通过即实时出账</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <form className="portal-card" data-testid="admin-grant-panel" onSubmit={handleGrantSubmit}>
                 <div className="portal-card__head">
-                  <h2>手动发放稻米积分（原前台功能已迁入运营后台）</h2>
-                  <span style={{ fontSize: 12.5, color: '#53685c' }}>记为 admin_grant 流水，实时到账</span>
+                  <h2>
+                    {overview?.ricePool?.configured
+                      ? '管理员真稻米直发（从共壤任务发奖池实时出账）'
+                      : '手动发放稻米积分（原前台功能已迁入运营后台）'}
+                  </h2>
+                  <span style={{ fontSize: 12.5, color: '#53685c' }}>
+                    {overview?.ricePool?.configured
+                      ? '已绑定 Rice/Semi 的成员实时到账，未绑定成员自动记为待领取'
+                      : '记为 admin_grant 流水，实时到账'}
+                  </span>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 1.2fr auto', gap: 10, alignItems: 'end' }}>
@@ -957,7 +1049,14 @@ const AdminOpsShell: React.FC = () => {
                     >
                       {adminUsers.map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.displayName} (@{u.username}) · {u.email} [可用 {u.availableBalance} / 冻结 {u.frozenBalance}]
+                          {u.displayName} (@{u.username}) · {u.email}{' '}
+                          {overview?.ricePool?.configured
+                            ? u.riceBinding?.riceHandle
+                              ? `[已绑 Rice: @${u.riceBinding.riceHandle}]`
+                              : u.riceBinding?.semiSub
+                                ? '[已绑 Semi]'
+                                : '[未绑 Rice，将记为待领取]'
+                            : `[可用 ${u.availableBalance} / 冻结 ${u.frozenBalance}]`}
                         </option>
                       ))}
                     </select>
@@ -1013,6 +1112,7 @@ const AdminOpsShell: React.FC = () => {
                         <th>类型</th>
                         <th>变动</th>
                         <th>关联事项 / 备注</th>
+                        <th>渠道 / Rice 交易号</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1025,6 +1125,18 @@ const AdminOpsShell: React.FC = () => {
                             {row.amount >= 0 ? `+${row.amount}` : row.amount} 稻米
                           </td>
                           <td>{row.note || row.demandTitle || row.bountyTitle || '—'}</td>
+                          <td>
+                            {row.provider === 'rice_payout' ? (
+                              <span>
+                                Rice 发奖池
+                                {row.providerTxId ? (
+                                  <code style={{ marginLeft: 6, fontSize: 11.5 }}>{row.providerTxId}</code>
+                                ) : null}
+                              </span>
+                            ) : (
+                              '站内账本'
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

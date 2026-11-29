@@ -2,6 +2,9 @@ import axios from 'axios';
 import {
   LedgerItem,
   ReviewAction,
+  RicePayoutRecord,
+  RicePoolStatus,
+  SemiJumpUrls,
   UserSummary,
   WalletSnapshot,
   notifyPointsUpdated,
@@ -96,6 +99,7 @@ export interface EnterpriseDemandItem {
   hasClaimerContracts: boolean;
   createdAt: string;
   updatedAt: string;
+  payouts?: RicePayoutRecord[];
 }
 
 export interface PublicDemandEnterpriseSummary {
@@ -118,6 +122,8 @@ export interface EnterpriseOverviewResponse {
   enterprise: EnterpriseProfileItem;
   wallet: WalletSnapshot;
   ledger: LedgerItem[];
+  riceMode?: boolean;
+  ricePool?: RicePoolStatus | null;
   counts: {
     draft: number;
     pendingReview: number;
@@ -141,6 +147,7 @@ export interface AdminOpsOverview {
   fallbackPendingDemands: number;
   totalGrantedPoints: number;
   totalEscrowFrozen: number;
+  ricePool?: RicePoolStatus;
 }
 
 function authHeaders(): Record<string, string> {
@@ -223,6 +230,26 @@ export async function fetchPublicDemandDetail(id: string): Promise<EnterpriseDem
     { headers: authHeaders() },
   );
   return res.data.demand;
+}
+
+export async function fetchPublicDemandDetailFull(id: string): Promise<{
+  demand: EnterpriseDemandItem;
+  riceMode: boolean;
+  semiUrls: SemiJumpUrls | null;
+}> {
+  const res = await axios.get<{
+    demand: EnterpriseDemandItem;
+    riceMode?: boolean;
+    semiUrls?: SemiJumpUrls;
+  }>(
+    `/api/demands/${encodeURIComponent(id)}`,
+    { headers: authHeaders() },
+  );
+  return {
+    demand: res.data.demand,
+    riceMode: Boolean(res.data.riceMode),
+    semiUrls: res.data.semiUrls || null,
+  };
 }
 
 export async function claimDemand(
@@ -479,14 +506,45 @@ export async function withdrawEnterpriseDemandApi(
 
 export async function reviewEnterpriseDemandApi(
   id: string,
-  payload: { action: ReviewAction; reviewNote?: string },
-): Promise<{ demand: EnterpriseDemandItem; wallet: WalletSnapshot }> {
-  const res = await axios.post<{ demand: EnterpriseDemandItem; wallet: WalletSnapshot }>(
+  payload: { action: ReviewAction; reviewNote?: string; payoutAmount?: number },
+): Promise<{
+  demand: EnterpriseDemandItem;
+  wallet: WalletSnapshot;
+  payout?: RicePayoutRecord;
+  poolAvailable?: number | null;
+}> {
+  const res = await axios.post<{
+    demand: EnterpriseDemandItem;
+    wallet: WalletSnapshot;
+    payout?: RicePayoutRecord;
+    poolAvailable?: number | null;
+  }>(
     `/api/enterprise/demands/${encodeURIComponent(id)}/review`,
     payload,
     { headers: authHeaders() },
   );
   notifyPointsUpdated(res.data.wallet);
+  return res.data;
+}
+
+export async function issueEnterpriseDemandBonusApi(
+  id: string,
+  payload: { amount: number; note?: string },
+): Promise<{
+  demand: EnterpriseDemandItem;
+  payout: RicePayoutRecord;
+  poolAvailable: number | null;
+}> {
+  const res = await axios.post<{
+    demand: EnterpriseDemandItem;
+    payout: RicePayoutRecord;
+    poolAvailable: number | null;
+  }>(
+    `/api/enterprise/demands/${encodeURIComponent(id)}/bonus`,
+    payload,
+    { headers: authHeaders() },
+  );
+  notifyPointsUpdated();
   return res.data;
 }
 
@@ -580,7 +638,7 @@ export async function adminTakedownDemandApi(
 
 export async function adminFallbackReviewDemandApi(
   id: string,
-  payload: { action: 'approve' | 'reject_resubmit'; reviewNote?: string },
+  payload: { action: 'approve' | 'reject_resubmit'; reviewNote?: string; payoutAmount?: number },
 ): Promise<EnterpriseDemandItem> {
   const res = await axios.post<{ demand: EnterpriseDemandItem }>(
     `/api/admin/ops/demands/${encodeURIComponent(id)}/fallback-review`,
@@ -589,6 +647,27 @@ export async function adminFallbackReviewDemandApi(
   );
   notifyPointsUpdated();
   return res.data.demand;
+}
+
+export async function adminIssueDemandBonusApi(
+  id: string,
+  payload: { amount: number; note?: string },
+): Promise<{
+  demand: EnterpriseDemandItem;
+  payout: RicePayoutRecord;
+  poolAvailable: number | null;
+}> {
+  const res = await axios.post<{
+    demand: EnterpriseDemandItem;
+    payout: RicePayoutRecord;
+    poolAvailable: number | null;
+  }>(
+    `/api/admin/ops/demands/${encodeURIComponent(id)}/bonus`,
+    payload,
+    { headers: authHeaders() },
+  );
+  notifyPointsUpdated();
+  return res.data;
 }
 
 export async function fetchAdminPlatformLedger(limit = 60): Promise<LedgerItem[]> {

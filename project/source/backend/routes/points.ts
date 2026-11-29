@@ -5,6 +5,12 @@ import {
   getMyPoints,
   listAdminUsersWithBalances,
 } from '../services/bountyPointsService';
+import {
+  claimPendingPayout,
+  getPoolStatus,
+  previewManualRiceBinding,
+  saveManualRiceBinding,
+} from '../services/ricePayoutService';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const auth = require('../middleware/auth');
@@ -33,6 +39,44 @@ router.get('/me', auth, async (req: Request, res: Response) => {
     const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
     const data = await getMyPoints(req.userId!, limit);
     res.json(data);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.get('/pool', auth, async (_req: Request, res: Response) => {
+  try {
+    const poolStatus = await getPoolStatus();
+    res.json({ pool: poolStatus });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/binding/preview', auth, async (req: Request, res: Response) => {
+  try {
+    const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
+    const preview = await previewManualRiceBinding(identifier);
+    res.json({ preview });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/binding', auth, async (req: Request, res: Response) => {
+  try {
+    const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
+    const result = await saveManualRiceBinding(req.userId!, identifier);
+    res.json(result);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/payouts/:id/claim', auth, async (req: Request, res: Response) => {
+  try {
+    const result = await claimPendingPayout(req.userId!, req.params.id);
+    res.json(result);
   } catch (err) {
     handleError(res, err);
   }

@@ -10,11 +10,12 @@
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import { resolveCommunitySemiIdentity } from '../services/communitySemiIdentityService';
+import { upsertSemiOauthBinding } from '../services/ricePayoutService';
 
 const EXCHANGE_TTL_MS = 2 * 60 * 1000;
 const PKCE_TTL_MS = 10 * 60 * 1000;
 
-type PkceRow = { state: string; verifier: string; expires: number; next: string };
+type PkceRow = { state: string; verifier: string; expires: number; next: string; linkUserId?: string };
 type ExchangeRow = { token: string; user: unknown; next: string; verified: boolean; expires: number };
 
 const pkceByState = new Map<string, PkceRow>();
@@ -39,7 +40,8 @@ const configured = (): boolean =>
     && (process.env.SEMI_BACKEND_URL || process.env.SEMI_BACKEND_BASE_URL),
   );
 
-const frontendUrl = (): string => (process.env.FRONTEND_URL || 'http://localhost:3063').replace(/\/$/, '');
+const frontendUrl = (): string =>
+  (process.env.FRONTEND_URL || 'http://localhost:3063').split(',')[0].trim().replace(/\/$/, '');
 const semiBackend = (): string =>
   (process.env.SEMI_BACKEND_URL || process.env.SEMI_BACKEND_BASE_URL || 'https://api.semi.im').replace(/\/$/, '');
 const semiFrontend = (): string =>
@@ -109,6 +111,37 @@ export const semiOauthLogin = (req: Request, res: Response) => {
   return res.redirect(302, authz.toString());
 };
 
+export const semiOauthLinkStart = (req: Request, res: Response) => {
+  if (!configured()) return res.status(503).json({ error: 'Semi OAuth is not configured' });
+  const userId = (req as Request & { userId?: string }).userId;
+  if (!userId) return res.status(401).json({ error: '请先登录共壤账号' });
+  sweep();
+  if (pkceByState.size >= 200) return res.status(429).json({ error: 'Too many OAuth attempts' });
+
+  const clientId = process.env.SEMI_CLIENT_ID!;
+  const redirectUri = process.env.REDIRECT_URI!;
+  const scope = process.env.SEMI_OAUTH_SCOPES || 'openid profile';
+  const nextRaw = typeof req.body?.next === 'string' ? req.body.next : '/v2/me';
+  const next = nextRaw.startsWith('/v2') ? nextRaw : '/v2/me';
+
+  const state = randomBase64url(16);
+  const verifier = randomBase64url(32);
+  const challenge = sha256Base64url(verifier);
+  pkceByState.set(state, { state, verifier, next, linkUserId: userId, expires: Date.now() + PKCE_TTL_MS });
+
+  const authz = new URL(authorizeUrl());
+  authz.searchParams.set('response_type', 'code');
+  authz.searchParams.set('client_id', clientId);
+  authz.searchParams.set('redirect_uri', redirectUri);
+  authz.searchParams.set('scope', scope);
+  authz.searchParams.set('state', state);
+  authz.searchParams.set('code_challenge', challenge);
+  authz.searchParams.set('code_challenge_method', 'S256');
+
+  res.setHeader('Set-Cookie', pkceCookie(state, verifier));
+  return res.json({ authorizeUrl: authz.toString() });
+};
+
 export const semiOauthCallback = async (req: Request, res: Response) => {
   const fail = (msg: string) => {
     res.setHeader('Set-Cookie', clearPkceCookie());
@@ -166,7 +199,30 @@ export const semiOauthCallback = async (req: Request, res: Response) => {
     const sub = String(userinfo.sub || '');
     if (!sub) return fail('missing_sub');
 
+    const semiClaims = {
+      sub,
+      handle: userinfo.handle ? String(userinfo.handle) : null,
+      phone: userinfo.phone ? String(userinfo.phone) : null,
+      phoneVerified: Boolean(userinfo.phone_verified ?? Boolean(userinfo.phone)),
+      email: userinfo.email ? String(userinfo.email) : null,
+      emailVerified: Boolean(userinfo.email_verified ?? Boolean(userinfo.email)),
+    };
+
+    if (row.linkUserId) {
+      await upsertSemiOauthBinding(row.linkUserId, semiClaims);
+      res.setHeader('Set-Cookie', clearPkceCookie());
+      const targetPath = row.next || '/v2/me';
+      const sep = targetPath.includes('?') ? '&' : '?';
+      return res.redirect(`${frontendUrl()}${targetPath}${sep}semiLinked=1`);
+    }
+
     const session = await resolveCommunitySemiIdentity(identityKeyForSub(sub));
+    const userId = String((session.user as { id?: string; _id?: string })?.id || (session.user as { _id?: string })?._id || '');
+    if (userId) {
+      await upsertSemiOauthBinding(userId, semiClaims).catch((e) => {
+        console.error('[semi-oauth] failed to save user_rice_bindings:', e?.message || e);
+      });
+    }
     const exchangeCode = crypto.randomBytes(24).toString('hex');
     exchangeByCode.set(exchangeCode, {
       token: session.token,

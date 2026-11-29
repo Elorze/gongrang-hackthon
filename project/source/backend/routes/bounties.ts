@@ -10,10 +10,17 @@ import {
   createBounty,
   getBountyById,
   getBountySummary,
+  issueBountyBonus,
   listBounties,
   reviewBounty,
   submitBountyProof,
 } from '../services/bountyPointsService';
+
+import {
+  buildSemiJumpUrls,
+  isRicePayoutConfigured,
+  resolveKnownPointId,
+} from '../services/ricePayoutService';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const auth = require('../middleware/auth');
@@ -83,8 +90,15 @@ router.get('/templates/design-license', auth, (_req: Request, res: Response) => 
 
 router.get('/:id', auth, async (req: Request, res: Response) => {
   try {
-    const bounty = await getBountyById(req.params.id);
-    res.json({ bounty });
+    const [bounty, pointId] = await Promise.all([
+      getBountyById(req.params.id),
+      isRicePayoutConfigured() ? resolveKnownPointId().catch(() => null) : Promise.resolve(null),
+    ]);
+    res.json({
+      bounty,
+      riceMode: isRicePayoutConfigured(),
+      semiUrls: buildSemiJumpUrls(pointId),
+    });
   } catch (err) {
     handleError(res, err);
   }
@@ -162,14 +176,31 @@ router.post('/:id/submit', auth, async (req: Request, res: Response) => {
 
 router.post('/:id/review', auth, async (req: Request, res: Response) => {
   try {
-    const { action, reviewNote } = req.body || {};
+    const { action, reviewNote, payoutAmount } = req.body || {};
     const result = await reviewBounty({
       bountyId: req.params.id,
       userId: req.userId!,
       action: action as ReviewAction,
       reviewNote,
+      payoutAmount,
     });
     res.json(result);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/:id/bonus', auth, async (req: Request, res: Response) => {
+  try {
+    const { amount, note } = req.body || {};
+    const result = await issueBountyBonus({
+      bountyId: req.params.id,
+      userId: req.userId!,
+      isAdmin: req.user?.role === 'admin',
+      amount,
+      note,
+    });
+    res.status(201).json(result);
   } catch (err) {
     handleError(res, err);
   }

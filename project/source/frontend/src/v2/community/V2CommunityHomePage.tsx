@@ -376,6 +376,7 @@ const V2CommunityHomePage: React.FC = () => {
       <CreateBountyModal
         open={createOpen}
         availableBalance={summary?.wallet.availableBalance ?? 0}
+        riceMode={Boolean(summary?.riceMode)}
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
           void load();

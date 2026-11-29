@@ -13,6 +13,11 @@ import {
   submitEnterpriseDemandProof,
 } from '../services/enterpriseDemandService';
 import { getObjectStore } from '../services/objectStore';
+import {
+  buildSemiJumpUrls,
+  isRicePayoutConfigured,
+  resolveKnownPointId,
+} from '../services/ricePayoutService';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const auth = require('../middleware/auth');
@@ -152,8 +157,15 @@ router.get('/:id/contracts/:slot', auth, async (req: Request, res: Response) => 
 router.get('/:id', auth, async (req: Request, res: Response) => {
   try {
     const isAdmin = req.user?.role === 'admin';
-    const demand = await getPublicDemandById(req.userId!, req.params.id, isAdmin);
-    res.json({ demand });
+    const [demand, pointId] = await Promise.all([
+      getPublicDemandById(req.userId!, req.params.id, isAdmin),
+      isRicePayoutConfigured() ? resolveKnownPointId().catch(() => null) : Promise.resolve(null),
+    ]);
+    res.json({
+      demand,
+      riceMode: isRicePayoutConfigured(),
+      semiUrls: buildSemiJumpUrls(pointId),
+    });
   } catch (err) {
     handleError(res, err);
   }

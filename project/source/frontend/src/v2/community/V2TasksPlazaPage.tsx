@@ -36,6 +36,7 @@ const V2TasksPlazaPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [availableBalance, setAvailableBalance] = useState(0);
+  const [riceMode, setRiceMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -80,6 +81,7 @@ const V2TasksPlazaPage: React.FC = () => {
       ]);
       setBounties(list);
       setAvailableBalance(pts.wallet.availableBalance);
+      setRiceMode(Boolean(pts.riceMode));
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载任务列表失败'));
@@ -283,6 +285,7 @@ const V2TasksPlazaPage: React.FC = () => {
       <CreateBountyModal
         open={createOpen}
         availableBalance={availableBalance}
+        riceMode={riceMode}
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
           void loadData();

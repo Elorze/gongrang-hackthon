@@ -1,6 +1,18 @@
+import crypto from 'crypto';
 import type { Pool, PoolClient } from 'pg';
 import mongoose from 'mongoose';
 import User from '../models/User';
+import {
+  RicePayoutRecord,
+  RicePoolStatus,
+  SemiJumpUrls,
+  UserRiceBinding,
+  executeRicePayout,
+  getLiveRiceWalletForUser,
+  getPoolStatus,
+  isRicePayoutConfigured,
+  listPayoutsForSources,
+} from './ricePayoutService';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { pool } = require('../config/db-pg') as { pool: Pool };
@@ -12,9 +24,11 @@ export type LedgerKind =
   | 'escrow_lock'
   | 'escrow_refund'
   | 'task_reward'
+  | 'task_bonus'
   | 'enterprise_escrow_lock'
   | 'enterprise_escrow_refund'
-  | 'enterprise_task_reward';
+  | 'enterprise_task_reward'
+  | 'enterprise_task_bonus';
 export type ReviewAction = 'approve' | 'reject_resubmit' | 'reject_release';
 
 export interface WalletSnapshot {
@@ -73,6 +87,7 @@ export interface BountyItem {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  payouts?: RicePayoutRecord[];
 }
 
 export class BountyServiceError extends Error {
@@ -223,12 +238,21 @@ function formatBountyRow(row: Record<string, unknown>, usersMap: Map<string, Use
 async function enrichBounties(rows: Record<string, unknown>[]): Promise<BountyItem[]> {
   if (rows.length === 0) return [];
   const ids: Array<string | null> = [];
+  const bountyIds: string[] = [];
   for (const r of rows) {
+    bountyIds.push(String(r.id));
     ids.push(String(r.creator_id));
     if (r.claimer_id) ids.push(String(r.claimer_id));
   }
-  const usersMap = await loadUsersMap(ids);
-  return rows.map((r) => formatBountyRow(r, usersMap));
+  const [usersMap, payoutsMap] = await Promise.all([
+    loadUsersMap(ids),
+    listPayoutsForSources('bounty', bountyIds).catch(() => new Map<string, RicePayoutRecord[]>()),
+  ]);
+  return rows.map((r) => {
+    const item = formatBountyRow(r, usersMap);
+    item.payouts = payoutsMap.get(item.id) || [];
+    return item;
+  });
 }
 
 export async function getWalletSnapshot(userId: string): Promise<WalletSnapshot> {
@@ -242,10 +266,22 @@ export async function getWalletSnapshot(userId: string): Promise<WalletSnapshot>
 export async function getMyPoints(userId: string, limit = 50): Promise<{
   wallet: WalletSnapshot;
   ledger: LedgerItem[];
+  riceMode: boolean;
+  riceWallet: {
+    configured: boolean;
+    binding: UserRiceBinding | null;
+    riceLinked: boolean;
+    availableBalance: number;
+    frozenBalance: number;
+    pointId: string | null;
+    semiUrls: SemiJumpUrls;
+    pendingPayouts: RicePayoutRecord[];
+  };
 }> {
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
-  const [wallet, ledgerRes] = await Promise.all([
+  const [localWallet, riceWallet, ledgerRes] = await Promise.all([
     getWalletSnapshot(userId),
+    getLiveRiceWalletForUser(userId),
     pool.query(
       `SELECT l.id, l.user_id, l.amount, l.kind, l.bounty_id, b.title AS bounty_title,
               l.demand_id, d.title AS demand_title,
@@ -284,7 +320,17 @@ export async function getMyPoints(userId: string, limit = 50): Promise<{
     };
   });
 
-  return { wallet, ledger };
+  const riceMode = isRicePayoutConfigured();
+  const wallet: WalletSnapshot = riceMode
+    ? {
+        userId,
+        availableBalance: riceWallet.riceLinked ? riceWallet.availableBalance : 0,
+        frozenBalance: riceWallet.riceLinked ? riceWallet.frozenBalance : 0,
+        updatedAt: riceWallet.binding?.updatedAt || localWallet.updatedAt,
+      }
+    : localWallet;
+
+  return { wallet, ledger, riceMode, riceWallet };
 }
 
 export async function listRecentPlatformLedger(limit = 60): Promise<LedgerItem[]> {
@@ -340,6 +386,12 @@ export async function listAdminUsersWithBalances(query = '', limit = 30): Promis
   profilePicture: string;
   availableBalance: number;
   frozenBalance: number;
+  riceBinding: {
+    riceHandle: string | null;
+    riceDisplayName: string | null;
+    semiSub: string | null;
+    boundVia: string;
+  } | null;
 }>> {
   const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
   const q = query.trim();
@@ -365,15 +417,35 @@ export async function listAdminUsersWithBalances(query = '', limit = 30): Promis
 
   if (users.length === 0) return [];
   const ids = users.map((u) => String(u._id));
-  const walletsRes = await pool.query(
-    'SELECT user_id, available_balance, frozen_balance FROM point_wallets WHERE user_id = ANY($1::text[])',
-    [ids],
-  );
+  const [walletsRes, bindingsRes] = await Promise.all([
+    pool.query(
+      'SELECT user_id, available_balance, frozen_balance FROM point_wallets WHERE user_id = ANY($1::text[])',
+      [ids],
+    ),
+    pool.query(
+      'SELECT user_id, rice_handle, rice_display_name, semi_sub, bound_via FROM user_rice_bindings WHERE user_id = ANY($1::text[])',
+      [ids],
+    ).catch(() => ({ rows: [] as Record<string, unknown>[] })),
+  ]);
   const walletMap = new Map<string, { availableBalance: number; frozenBalance: number }>();
   for (const row of walletsRes.rows) {
     walletMap.set(String(row.user_id), {
       availableBalance: toNumber(row.available_balance),
       frozenBalance: toNumber(row.frozen_balance),
+    });
+  }
+  const bindingMap = new Map<string, {
+    riceHandle: string | null;
+    riceDisplayName: string | null;
+    semiSub: string | null;
+    boundVia: string;
+  }>();
+  for (const row of bindingsRes.rows) {
+    bindingMap.set(String(row.user_id), {
+      riceHandle: row.rice_handle ? String(row.rice_handle) : null,
+      riceDisplayName: row.rice_display_name ? String(row.rice_display_name) : null,
+      semiSub: row.semi_sub ? String(row.semi_sub) : null,
+      boundVia: String(row.bound_via || 'manual'),
     });
   }
 
@@ -389,6 +461,7 @@ export async function listAdminUsersWithBalances(query = '', limit = 30): Promis
       profilePicture: u.profilePicture || 'default-profile.png',
       availableBalance: w.availableBalance,
       frozenBalance: w.frozenBalance,
+      riceBinding: bindingMap.get(id) || null,
     };
   });
 }
@@ -398,17 +471,49 @@ export async function adminGrantPoints(params: {
   targetUserId: string;
   amount: unknown;
   note?: string;
-}): Promise<{ wallet: WalletSnapshot; ledgerEntryId: string }> {
+}): Promise<{
+  wallet: WalletSnapshot;
+  ledgerEntryId: string;
+  payout?: RicePayoutRecord;
+  poolAvailable?: number | null;
+  riceMode?: boolean;
+}> {
   const targetUserId = (params.targetUserId || '').trim();
   if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
     throw new BountyServiceError(400, 'INVALID_TARGET_USER', '目标用户无效');
   }
-  const amount = parsePositiveIntAmount(params.amount, '发放积分');
-  const note = (params.note || '').trim().slice(0, 200) || '管理员手动发放';
+  const amount = parsePositiveIntAmount(params.amount, '发放稻米');
+  const note = (params.note || '').trim().slice(0, 200) || '管理员手动发放稻米';
 
   const targetUser = await User.findById(targetUserId).select('_id isBot banned').lean();
   if (!targetUser || targetUser.isBot) {
     throw new BountyServiceError(404, 'USER_NOT_FOUND', '目标用户不存在');
+  }
+
+  if (isRicePayoutConfigured()) {
+    const { payout, poolAvailable } = await executeRicePayout({
+      sourceType: 'admin_grant',
+      sourceId: targetUserId,
+      referenceId: `admin_grant:${targetUserId}`,
+      recipientUserId: targetUserId,
+      operatorId: params.adminUserId,
+      amount,
+      publicNote: note,
+      ledgerKind: 'admin_grant',
+    });
+    const liveWallet = await getLiveRiceWalletForUser(targetUserId).catch(() => null);
+    return {
+      wallet: {
+        userId: targetUserId,
+        availableBalance: liveWallet?.availableBalance ?? 0,
+        frozenBalance: liveWallet?.frozenBalance ?? 0,
+        updatedAt: new Date().toISOString(),
+      },
+      ledgerEntryId: payout.id,
+      payout,
+      poolAvailable,
+      riceMode: true,
+    };
   }
 
   return withTransaction(async (client) => {
@@ -432,6 +537,7 @@ export async function adminGrantPoints(params: {
     return {
       wallet: formatWalletRow(targetUserId, walletRes.rows[0]),
       ledgerEntryId: String(ledgerRes.rows[0].id),
+      riceMode: false,
     };
   });
 }
@@ -508,6 +614,8 @@ export async function listBounties(params: {
 
 export async function getBountySummary(userId: string): Promise<{
   wallet: WalletSnapshot;
+  riceMode: boolean;
+  ricePool: RicePoolStatus | null;
   stats: {
     openCount: number;
     completedCount: number;
@@ -519,8 +627,11 @@ export async function getBountySummary(userId: string): Promise<{
   latestOpenBounties: BountyItem[];
   recentActivityBounties: BountyItem[];
 }> {
-  const [wallet, countsRes, latestOpenRes, recentActivityRes] = await Promise.all([
+  const riceMode = isRicePayoutConfigured();
+  const [localWallet, liveRiceWallet, ricePool, countsRes, latestOpenRes, recentActivityRes] = await Promise.all([
     getWalletSnapshot(userId),
+    riceMode ? getLiveRiceWalletForUser(userId).catch(() => null) : Promise.resolve(null),
+    riceMode ? getPoolStatus().catch(() => null) : Promise.resolve(null),
     pool.query(
       `SELECT
         COUNT(*) FILTER (WHERE status = 'open') AS open_count,
@@ -552,8 +663,19 @@ export async function getBountySummary(userId: string): Promise<{
     enrichBounties(recentActivityRes.rows),
   ]);
 
+  const wallet: WalletSnapshot = riceMode
+    ? {
+        userId,
+        availableBalance: liveRiceWallet?.riceLinked ? liveRiceWallet.availableBalance : 0,
+        frozenBalance: liveRiceWallet?.riceLinked ? liveRiceWallet.frozenBalance : 0,
+        updatedAt: liveRiceWallet?.binding?.updatedAt || localWallet.updatedAt,
+      }
+    : localWallet;
+
   return {
     wallet,
+    riceMode,
+    ricePool,
     stats: {
       openCount: toNumber(c.open_count),
       completedCount: toNumber(c.completed_count),
@@ -616,6 +738,29 @@ export async function createBounty(params: {
   }
 
   const podId = params.podId && typeof params.podId === 'string' ? params.podId.trim() || null : null;
+
+  if (isRicePayoutConfigured()) {
+    // Pure Budget Pool Mode (1A): no local virtual balance freeze required to publish.
+    const bountyRes = await pool.query(
+      `INSERT INTO community_bounties (
+        title, description, tags, reward_amount, status, creator_id, pod_id, deadline
+       )
+       VALUES ($1, $2, $3::text[], $4, 'open', $5, $6, $7)
+       RETURNING *`,
+      [title, description, tags, rewardAmount, params.creatorId, podId, deadlineIso],
+    );
+    const [bounty] = await enrichBounties([bountyRes.rows[0]]);
+    const liveWallet = await getLiveRiceWalletForUser(params.creatorId).catch(() => null);
+    return {
+      bounty,
+      wallet: {
+        userId: params.creatorId,
+        availableBalance: liveWallet?.riceLinked ? liveWallet.availableBalance : 0,
+        frozenBalance: liveWallet?.riceLinked ? liveWallet.frozenBalance : 0,
+        updatedAt: liveWallet?.binding?.updatedAt || null,
+      },
+    };
+  }
 
   const { row, wallet } = await withTransaction(async (client) => {
     await client.query(
@@ -694,13 +839,13 @@ export async function cancelBounty(params: {
     }
 
     const rewardAmount = toNumber(bountyRow.reward_amount);
-    const wRes = await client.query(
-      'SELECT user_id, available_balance, frozen_balance, updated_at FROM point_wallets WHERE user_id = $1 FOR UPDATE',
-      [params.userId],
+    const lockRes = await client.query(
+      `SELECT COALESCE(SUM(ABS(amount)), 0) AS locked_amount
+       FROM point_ledger
+       WHERE bounty_id = $1 AND kind = 'escrow_lock'`,
+      [uuid],
     );
-    if (wRes.rows.length === 0 || toNumber(wRes.rows[0].frozen_balance) < rewardAmount) {
-      throw new BountyServiceError(409, 'ESCROW_MISMATCH', '冻结余额不足，无法退回托管');
-    }
+    const lockedAmount = toNumber(lockRes.rows[0]?.locked_amount);
 
     const updatedBountyRes = await client.query(
       `UPDATE community_bounties
@@ -710,25 +855,44 @@ export async function cancelBounty(params: {
       [uuid],
     );
 
-    const updatedWalletRes = await client.query(
-      `UPDATE point_wallets
-       SET frozen_balance = frozen_balance - $2,
-           available_balance = available_balance + $2,
-           updated_at = NOW()
-       WHERE user_id = $1
-       RETURNING user_id, available_balance, frozen_balance, updated_at`,
-      [params.userId, rewardAmount],
-    );
+    if (lockedAmount > 0) {
+      const wRes = await client.query(
+        'SELECT user_id, available_balance, frozen_balance, updated_at FROM point_wallets WHERE user_id = $1 FOR UPDATE',
+        [params.userId],
+      );
+      if (wRes.rows.length === 0 || toNumber(wRes.rows[0].frozen_balance) < lockedAmount) {
+        throw new BountyServiceError(409, 'ESCROW_MISMATCH', '冻结余额不足，无法退回托管');
+      }
 
-    await client.query(
-      `INSERT INTO point_ledger (user_id, amount, kind, bounty_id, operator_id, note, provider)
-       VALUES ($1, $2, 'escrow_refund', $3, $1, $4, 'local_db')`,
-      [params.userId, rewardAmount, uuid, `取消任务退回托管：${bountyRow.title}`],
-    );
+      const updatedWalletRes = await client.query(
+        `UPDATE point_wallets
+         SET frozen_balance = frozen_balance - $2,
+             available_balance = available_balance + $2,
+             updated_at = NOW()
+         WHERE user_id = $1
+         RETURNING user_id, available_balance, frozen_balance, updated_at`,
+        [params.userId, lockedAmount],
+      );
 
+      await client.query(
+        `INSERT INTO point_ledger (user_id, amount, kind, bounty_id, operator_id, note, provider)
+         VALUES ($1, $2, 'escrow_refund', $3, $1, $4, 'local_db')`,
+        [params.userId, lockedAmount, uuid, `取消任务退回托管：${bountyRow.title}`],
+      );
+
+      return {
+        row: updatedBountyRes.rows[0],
+        wallet: formatWalletRow(params.userId, updatedWalletRes.rows[0]),
+      };
+    }
+
+    const wRes = await client.query(
+      'SELECT user_id, available_balance, frozen_balance, updated_at FROM point_wallets WHERE user_id = $1',
+      [params.userId],
+    );
     return {
       row: updatedBountyRes.rows[0],
-      wallet: formatWalletRow(params.userId, updatedWalletRes.rows[0]),
+      wallet: formatWalletRow(params.userId, wRes.rows[0] || null),
     };
   });
 
@@ -880,7 +1044,13 @@ export async function reviewBounty(params: {
   userId: string;
   action: ReviewAction;
   reviewNote?: string | null;
-}): Promise<{ bounty: BountyItem; wallet: WalletSnapshot }> {
+  payoutAmount?: unknown;
+}): Promise<{
+  bounty: BountyItem;
+  wallet: WalletSnapshot;
+  payout?: RicePayoutRecord;
+  poolAvailable?: number | null;
+}> {
   const uuid = assertUuid(params.bountyId);
   const validActions = new Set<ReviewAction>(['approve', 'reject_resubmit', 'reject_release']);
   if (!validActions.has(params.action)) {
@@ -889,6 +1059,95 @@ export async function reviewBounty(params: {
   const reviewNote = params.reviewNote && typeof params.reviewNote === 'string'
     ? params.reviewNote.trim().slice(0, 500) || null
     : null;
+
+  if (params.action === 'approve' && isRicePayoutConfigured()) {
+    const checkRes = await pool.query('SELECT * FROM community_bounties WHERE id = $1', [uuid]);
+    if (checkRes.rows.length === 0) {
+      throw new BountyServiceError(404, 'BOUNTY_NOT_FOUND', '任务不存在');
+    }
+    const bountyRow = checkRes.rows[0];
+    if (String(bountyRow.creator_id) !== params.userId) {
+      throw new BountyServiceError(403, 'FORBIDDEN', '只有任务发布者可以审核凭证');
+    }
+    if (bountyRow.status !== 'submitted') {
+      throw new BountyServiceError(409, 'INVALID_TRANSITION', '该任务尚未提交或已完成审核');
+    }
+    const claimerId = bountyRow.claimer_id ? String(bountyRow.claimer_id) : null;
+    if (!claimerId) {
+      throw new BountyServiceError(409, 'MISSING_CLAIMER', '任务缺少领取人，无法结算');
+    }
+    const defaultAmount = toNumber(bountyRow.reward_amount);
+    const hasCustomAmount = params.payoutAmount !== undefined && params.payoutAmount !== null && params.payoutAmount !== '';
+    const actualAmount = hasCustomAmount
+      ? parsePositiveIntAmount(params.payoutAmount, '实发稻米金额')
+      : defaultAmount;
+
+    const note = reviewNote
+      ? `社区任务验收通过：${bountyRow.title}（${reviewNote}）`
+      : `社区任务验收通过：${bountyRow.title}`;
+
+    // Execute Rice payout first: pool errors (insufficient_balance/limit/disabled) reject before completing task;
+    // unbound claimers gracefully enter `awaiting_recipient` and still complete the task.
+    const { payout, poolAvailable } = await executeRicePayout({
+      externalPayoutId: `bounty:${uuid}:approve`,
+      sourceType: 'bounty',
+      sourceId: uuid,
+      referenceId: `bounty:${uuid}`,
+      recipientUserId: claimerId,
+      operatorId: params.userId,
+      amount: actualAmount,
+      publicNote: note,
+      ledgerKind: 'task_reward',
+      bountyId: uuid,
+    });
+
+    const completedRow = await withTransaction(async (client) => {
+      // If this bounty was created before Rice mode and had a local escrow lock, release it cleanly.
+      const lockRes = await client.query(
+        `SELECT COALESCE(SUM(ABS(amount)), 0) AS locked_amount
+         FROM point_ledger
+         WHERE bounty_id = $1 AND kind = 'escrow_lock'`,
+        [uuid],
+      );
+      const lockedAmount = toNumber(lockRes.rows[0]?.locked_amount);
+      if (lockedAmount > 0) {
+        await client.query(
+          `UPDATE point_wallets
+           SET frozen_balance = GREATEST(frozen_balance - $2, 0),
+               available_balance = available_balance + $2,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [params.userId, lockedAmount],
+        );
+      }
+
+      const updatedBounty = await client.query(
+        `UPDATE community_bounties
+         SET status = 'completed',
+             completed_at = NOW(),
+             review_note = $2,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [uuid, reviewNote],
+      );
+      return updatedBounty.rows[0];
+    });
+
+    const [bounty] = await enrichBounties([completedRow]);
+    const liveWallet = await getLiveRiceWalletForUser(params.userId).catch(() => null);
+    return {
+      bounty,
+      wallet: {
+        userId: params.userId,
+        availableBalance: liveWallet?.riceLinked ? liveWallet.availableBalance : 0,
+        frozenBalance: liveWallet?.riceLinked ? liveWallet.frozenBalance : 0,
+        updatedAt: liveWallet?.binding?.updatedAt || null,
+      },
+      payout,
+      poolAvailable,
+    };
+  }
 
   const { row, wallet } = await withTransaction(async (client) => {
     const bRes = await client.query('SELECT * FROM community_bounties WHERE id = $1 FOR UPDATE', [uuid]);
@@ -1015,4 +1274,55 @@ export async function reviewBounty(params: {
 
   const [bounty] = await enrichBounties([row]);
   return { bounty, wallet };
+}
+
+export async function issueBountyBonus(params: {
+  bountyId: string;
+  userId: string;
+  isAdmin?: boolean;
+  amount: unknown;
+  note?: string | null;
+}): Promise<{
+  bounty: BountyItem;
+  payout: RicePayoutRecord;
+  poolAvailable: number | null;
+}> {
+  if (!isRicePayoutConfigured()) {
+    throw new BountyServiceError(400, 'RICE_NOT_CONFIGURED', '当前环境未启用 Rice 稻米发奖池');
+  }
+  const uuid = assertUuid(params.bountyId);
+  const amount = parsePositiveIntAmount(params.amount, '追加稻米金额');
+  const noteText = typeof params.note === 'string' ? params.note.trim().slice(0, 200) : '';
+
+  const res = await pool.query('SELECT * FROM community_bounties WHERE id = $1', [uuid]);
+  if (res.rows.length === 0) {
+    throw new BountyServiceError(404, 'BOUNTY_NOT_FOUND', '任务不存在');
+  }
+  const bountyRow = res.rows[0];
+  if (!params.isAdmin && String(bountyRow.creator_id) !== params.userId) {
+    throw new BountyServiceError(403, 'FORBIDDEN', '仅任务发布者或管理员可追加发奖');
+  }
+  if (bountyRow.status !== 'completed' || !bountyRow.claimer_id) {
+    throw new BountyServiceError(409, 'INVALID_STATUS', '仅已完成且有承接人的任务支持追加发奖');
+  }
+
+  const publicNote = noteText
+    ? `任务追加奖励：${bountyRow.title}（${noteText}）`
+    : `任务追加奖励：${bountyRow.title}`;
+
+  const { payout, poolAvailable } = await executeRicePayout({
+    externalPayoutId: `bounty:${uuid}:bonus:${crypto.randomUUID().slice(0, 12)}`,
+    sourceType: 'bounty',
+    sourceId: uuid,
+    referenceId: `bounty:${uuid}`,
+    recipientUserId: String(bountyRow.claimer_id),
+    operatorId: params.userId,
+    amount,
+    publicNote,
+    ledgerKind: 'task_bonus',
+    bountyId: uuid,
+  });
+
+  const [bounty] = await enrichBounties([bountyRow]);
+  return { bounty, payout, poolAvailable };
 }

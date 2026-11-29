@@ -6,6 +6,7 @@ import {
   createEnterpriseDemand,
   getEnterpriseOverview,
   getMyEnterpriseProfile,
+  issueDemandBonus,
   listMyEnterpriseDemands,
   reviewEnterpriseDemandSubmission,
   submitEnterpriseDemandForReview,
@@ -122,14 +123,31 @@ router.post('/demands/:id/withdraw', auth, async (req: Request, res: Response) =
 
 router.post('/demands/:id/review', auth, async (req: Request, res: Response) => {
   try {
-    const { action, reviewNote } = req.body || {};
+    const { action, reviewNote, payoutAmount } = req.body || {};
     const result = await reviewEnterpriseDemandSubmission(
       req.userId!,
       req.params.id,
       action as ReviewAction,
       reviewNote,
+      payoutAmount,
     );
     res.json(result);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post('/demands/:id/bonus', auth, async (req: Request, res: Response) => {
+  try {
+    const { amount, note } = req.body || {};
+    const result = await issueDemandBonus({
+      userId: req.userId!,
+      isAdmin: req.user?.role === 'admin',
+      demandId: req.params.id,
+      amount,
+      note,
+    });
+    res.status(201).json(result);
   } catch (err) {
     handleError(res, err);
   }
