@@ -237,6 +237,7 @@ app.use(refuseDollarKeys);
 app.use('/api/community/cases', require('./routes/communityCases'));
 app.use('/api/points', require('./routes/points'));
 app.use('/api/bounties', require('./routes/bounties'));
+app.use('/api/member-skills', require('./routes/memberSkills'));
 app.use('/api/issues', require('./routes/issues'));
 app.use('/api/ccti', require('./routes/ccti'));
 app.use('/api/enterprise', require('./routes/enterprise'));

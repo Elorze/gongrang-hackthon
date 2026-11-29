@@ -29,6 +29,13 @@ import {
   CctiProfileRecord,
   fetchMyCcti,
 } from '../ccti/cctiApi';
+import {
+  MEMBER_SKILLS_UPDATED_EVENT,
+  MemberSkillProfileItem,
+  SKILL_AVAILABILITY_LABELS,
+  SKILL_WORK_MODE_LABELS,
+  fetchMyMemberSkill,
+} from './memberSkillApi';
 import { LINKAGE_LABELS, LinkageKey, STAGE_LABELS, StageKey } from '../ccti/cctiData';
 import { energyLabel, getArchetypeById } from '../ccti/cctiEngine';
 import { useNavigate } from 'react-router-dom';
@@ -59,6 +66,7 @@ const V2MeCenterPage: React.FC = () => {
     claimedActions: [],
   });
   const [cctiRecord, setCctiRecord] = useState<CctiProfileRecord | null>(null);
+  const [mySkill, setMySkill] = useState<MemberSkillProfileItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [riceInfoOpen, setRiceInfoOpen] = useState(false);
@@ -66,13 +74,14 @@ const V2MeCenterPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pts, created, claimedB, claimedD, myIssues, myCcti] = await Promise.all([
+      const [pts, created, claimedB, claimedD, myIssues, myCcti, mySkillRes] = await Promise.all([
         fetchMyPoints(60),
         fetchBounties({ scope: 'created' }),
         fetchBounties({ scope: 'claimed' }),
         fetchPublicDemands({ scope: 'claimed' }),
         fetchMyIssuesAndActions().catch(() => ({ convenedIssues: [], claimedActions: [] })),
         fetchMyCcti().catch(() => ({ hasCompleted: false, record: null, history: [] })),
+        fetchMyMemberSkill().catch(() => null),
       ]);
       setWallet(pts.wallet);
       setLedger(pts.ledger);
@@ -81,6 +90,7 @@ const V2MeCenterPage: React.FC = () => {
       setClaimedDemands(claimedD);
       setMyIssuesData(myIssues);
       setCctiRecord(myCcti.record);
+      setMySkill(mySkillRes);
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载个人中心失败'));
@@ -97,9 +107,11 @@ const V2MeCenterPage: React.FC = () => {
     const handler = () => void loadAll();
     window.addEventListener(POINTS_UPDATED_EVENT, handler);
     window.addEventListener(CCTI_UPDATED_EVENT, handler);
+    window.addEventListener(MEMBER_SKILLS_UPDATED_EVENT, handler);
     return () => {
       window.removeEventListener(POINTS_UPDATED_EVENT, handler);
       window.removeEventListener(CCTI_UPDATED_EVENT, handler);
+      window.removeEventListener(MEMBER_SKILLS_UPDATED_EVENT, handler);
     };
   }, [loadAll]);
 
@@ -281,6 +293,50 @@ const V2MeCenterPage: React.FC = () => {
               </div>
             );
           })()}
+        </section>
+
+        {/* My Member Skill Card Entry */}
+        <section className="brain-card" data-testid="me-skill-section" style={{ marginBottom: 20 }}>
+          <div className="brain-card__head">
+            <h2>我的技能档案卡（互助承诺池）</h2>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm brain-btn--primary"
+              data-testid="me-skill-manage-btn"
+              onClick={() => navigate('/v2/tasks?tab=skills')}
+            >
+              {mySkill ? '前往管理 / 更新 →' : '去上传技能卡 →'}
+            </button>
+          </div>
+          {mySkill ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 15, color: 'var(--brain-ink)' }}>{mySkill.headline}</strong>
+                <span className={`brain-status-badge brain-skill-status--${mySkill.availabilityStatus}`}>
+                  {SKILL_AVAILABILITY_LABELS[mySkill.availabilityStatus]}
+                </span>
+                {!mySkill.isPublished && (
+                  <span className="brain-status-badge brain-status-badge--cancelled">已隐藏</span>
+                )}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--brain-muted)' }}>
+                {SKILL_WORK_MODE_LABELS[mySkill.workMode]}
+                {mySkill.location ? ` · ${mySkill.location}` : ''}
+                {' · '}联系方式：{mySkill.contactInfo}
+              </div>
+              {mySkill.tags.length > 0 && (
+                <div className="brain-tags">
+                  {mySkill.tags.map((tag) => (
+                    <span key={tag} className="brain-tag">#{tag}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: 13.5, color: '#56685f', lineHeight: 1.6 }}>
+              尚未在「互助承诺池 · 成员技能」公开你的技能档案卡。发布后，社区伙伴可以直接看到你的擅长领域与联系方式来找你合作（支持从 CCTI 档案一键预填）。
+            </p>
+          )}
         </section>
 
         <section className="brain-card" data-testid="me-issues-section" style={{ marginBottom: 20 }}>

@@ -1807,4 +1807,429 @@ input.brain-search {
   }
 }
 
+/* ==================== Mutual Promise Pool Sub-tabs & Member Skills ==================== */
+
+.brain-subtabs {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--brain-light);
+  border: 1px solid var(--brain-line);
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.brain-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--brain-muted);
+  padding: 9px 18px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.brain-subtab:hover {
+  color: var(--brain-green);
+  background: rgba(252, 251, 245, 0.72);
+}
+
+.brain-subtab--active {
+  background: var(--brain-white);
+  color: var(--brain-green);
+  border-color: var(--brain-line);
+  box-shadow: 0 4px 12px rgba(24, 63, 51, 0.08);
+}
+
+.brain-subtab__hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--brain-muted);
+}
+
+.brain-subtab--active .brain-subtab__hint {
+  color: #466957;
+}
+
+.brain-skill-my-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #fcfbf5 0%, #eff4e8 100%);
+  border: 1px solid var(--brain-line);
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+
+.brain-skill-my-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+  flex: 1;
+}
+
+.brain-skill-my-bar__headline {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brain-ink);
+}
+
+.brain-skill-my-bar__meta {
+  font-size: 13px;
+  color: var(--brain-muted);
+}
+
+.brain-skill-my-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.brain-skill-card {
+  gap: 10px;
+}
+
+.brain-skill-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brain-skill-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brain-green);
+  color: var(--brain-paper);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.brain-skill-avatar--lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 20px;
+}
+
+.brain-skill-author__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--brain-ink);
+}
+
+.brain-skill-author__sub {
+  font-size: 12px;
+  color: var(--brain-muted);
+  margin-top: 2px;
+}
+
+.brain-skill-own-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f8efc6;
+  color: var(--brain-green);
+}
+
+.brain-skill-status--available {
+  background: #dff0e4;
+  color: #16593b;
+}
+
+.brain-skill-status--busy {
+  background: #f5ead4;
+  color: #8a5b14;
+}
+
+.brain-skill-ccti-inline,
+.brain-skill-ccti-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.brain-skill-ccti-strip {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef4ec;
+  border: 1px solid #d5e2d3;
+}
+
+.brain-skill-ccti-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e3eee7;
+  color: #1c4939;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.brain-skill-ccti-energy {
+  font-size: 11.5px;
+  color: #6c5922;
+  background: #faf1cf;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.brain-tag--clickable {
+  border: 0;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+
+.brain-tag--clickable:hover {
+  background: var(--brain-green);
+  color: var(--brain-paper);
+}
+
+.brain-skill-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--brain-muted);
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.brain-skill-contact-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: #f4f7ef;
+  border: 1px solid #d7e0cf;
+  margin-top: 2px;
+}
+
+.brain-skill-contact-strip__text {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--brain-ink);
+}
+
+.brain-skill-contact-strip__label {
+  color: var(--brain-muted);
+  flex-shrink: 0;
+}
+
+.brain-skill-contact-strip__val {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brain-skill-copy-btn {
+  border: 1px solid #bdccb7;
+  background: var(--brain-white);
+  color: var(--brain-green);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s, color 0.14s;
+}
+
+.brain-skill-copy-btn:hover {
+  background: var(--brain-green);
+  color: var(--brain-paper);
+  border-color: var(--brain-green);
+}
+
+.brain-skill-contact-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #edf3e8;
+  border: 1px solid #cddbc6;
+  margin-bottom: 16px;
+}
+
+.brain-skill-contact-panel__label {
+  font-size: 12px;
+  color: var(--brain-muted);
+  margin-bottom: 3px;
+}
+
+.brain-skill-contact-panel__value {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--brain-ink);
+  word-break: break-all;
+}
+
+.brain-skill-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.brain-skill-meta-item {
+  background: var(--brain-white);
+  border: 1px solid var(--brain-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.brain-skill-meta-item span {
+  font-size: 11.5px;
+  color: var(--brain-muted);
+}
+
+.brain-skill-meta-item strong {
+  font-size: 13.5px;
+  color: var(--brain-ink);
+}
+
+.brain-skill-detail-block {
+  margin-bottom: 16px;
+}
+
+.brain-skill-detail-block h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brain-green);
+}
+
+.brain-skill-form-section-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brain-green);
+  letter-spacing: 0.4px;
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--brain-line);
+}
+
+.brain-skill-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brain-skill-upload-thumb {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--brain-line);
+  background: var(--brain-white);
+}
+
+.brain-skill-upload-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brain-skill-upload-thumb__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(24, 63, 51, 0.78);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.brain-skill-upload-add {
+  width: 78px;
+  height: 78px;
+  border-radius: 10px;
+  border: 1.5px dashed #b9c7b4;
+  background: var(--brain-white);
+  color: var(--brain-green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  padding: 4px;
+}
+
+.brain-skill-upload-add:hover {
+  border-color: var(--brain-green);
+  background: #f2f6ec;
+}
+
+.brain-skill-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--brain-line);
+}
+
+.brain-btn--danger {
+  border-color: #d9a79d;
+  background: #fff4f1;
+  color: #a3412b;
+}
+
+.brain-btn--danger:hover {
+  background: #a3412b;
+  color: #fff;
+  border-color: #a3412b;
+}
+
+
 

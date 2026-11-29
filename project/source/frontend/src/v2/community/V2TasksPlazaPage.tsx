@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BountyItem,
   POINTS_UPDATED_EVENT,
@@ -10,8 +10,12 @@ import {
   formatDateTime,
 } from './bountyApi';
 import CreateBountyModal from './CreateBountyModal';
+import { MemberSkillProfileItem, fetchMyMemberSkill } from './memberSkillApi';
+import MemberSkillsPanel from './MemberSkillsPanel';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
+
+type TasksSubTab = 'tasks' | 'skills';
 
 const FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'all', label: '全部任务' },
@@ -24,6 +28,9 @@ const FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 
 const V2TasksPlazaPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSubTab: TasksSubTab = searchParams.get('tab') === 'skills' ? 'skills' : 'tasks';
+
   const [bounties, setBounties] = useState<BountyItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,6 +38,19 @@ const V2TasksPlazaPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const [mySkill, setMySkill] = useState<MemberSkillProfileItem | null>(null);
+  const [skillEditorOpen, setSkillEditorOpen] = useState(false);
+
+  const switchSubTab = (tab: TasksSubTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'skills') {
+      next.set('tab', 'skills');
+    } else {
+      next.delete('tab');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -54,14 +74,26 @@ const V2TasksPlazaPage: React.FC = () => {
   }, [statusFilter, searchQuery]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (activeSubTab === 'tasks') {
+      void loadData();
+    }
+  }, [activeSubTab, loadData]);
 
   useEffect(() => {
-    const handler = () => void loadData();
+    void fetchMyMemberSkill()
+      .then((mine) => setMySkill(mine))
+      .catch(() => { /* Non-blocking prefetch for header button label. */ });
+  }, []);
+
+  useEffect(() => {
+    const handler = () => {
+      if (activeSubTab === 'tasks') {
+        void loadData();
+      }
+    };
     window.addEventListener(POINTS_UPDATED_EVENT, handler);
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
-  }, [loadData]);
+  }, [activeSubTab, loadData]);
 
   return (
     <div className="brain-page" data-testid="tasks-plaza-page">
@@ -71,7 +103,9 @@ const V2TasksPlazaPage: React.FC = () => {
             <div className="brain-eyebrow">MUTUAL PROMISE POOL · 社区互助</div>
             <h1>互助承诺池</h1>
             <p>
-              社区成员之间互相发布单人互助任务，赏金将在发布时自动托管，验收通过后自动结算到完成者账本。
+              {activeSubTab === 'tasks'
+                ? '社区成员之间互相发布单人互助任务，赏金将在发布时自动托管，验收通过后自动结算到完成者账本。'
+                : '社区成员上传个人技能档案卡，展示擅长领域与协作方式；找到合拍伙伴即可直接联系共创。'}
             </p>
           </div>
           <div className="brain-page-head__aside">
@@ -79,89 +113,137 @@ const V2TasksPlazaPage: React.FC = () => {
               <StickerBadge name="cocreate" width={68} rotate={-4} title="协商共创 Co-create" />
               <StickerBadge name="little-mushrooms" width={76} rotate={5} />
             </div>
-            <button
-              type="button"
-              className="brain-btn brain-btn--primary"
-              data-testid="open-create-bounty-btn"
-              onClick={() => setCreateOpen(true)}
-            >
-              + 发布悬赏任务
-            </button>
-          </div>
-        </div>
-
-        <div className="brain-toolbar">
-          <div className="brain-filter-pills" role="group" aria-label="状态筛选">
-            {FILTER_OPTIONS.map((opt) => (
+            {activeSubTab === 'tasks' ? (
               <button
-                key={opt.value}
                 type="button"
-                className={`brain-chip${statusFilter === opt.value ? ' brain-chip--active' : ''}`}
-                data-testid={`filter-status-${opt.value}`}
-                onClick={() => setStatusFilter(opt.value)}
+                className="brain-btn brain-btn--primary"
+                data-testid="open-create-bounty-btn"
+                onClick={() => setCreateOpen(true)}
               >
-                {opt.label}
+                + 发布悬赏任务
               </button>
-            ))}
-          </div>
-          <div className="brain-search">
-            <input
-              type="search"
-              placeholder="搜索任务标题、描述或标签..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            ) : (
+              <button
+                type="button"
+                className="brain-btn brain-btn--primary"
+                data-testid="open-skill-editor-btn"
+                onClick={() => setSkillEditorOpen(true)}
+              >
+                {mySkill ? '编辑我的技能卡' : '+ 上传我的技能卡'}
+              </button>
+            )}
           </div>
         </div>
 
-        {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 18 }}>{error}</div>}
+        {/* Sub-page Switcher: 互助任务 | 成员技能 */}
+        <div className="brain-subtabs" role="tablist" aria-label="互助承诺池视图切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'tasks'}
+            data-testid="tasks-subtab-tasks"
+            className={`brain-subtab${activeSubTab === 'tasks' ? ' brain-subtab--active' : ''}`}
+            onClick={() => switchSubTab('tasks')}
+          >
+            互助任务
+            <span className="brain-subtab__hint">事找人 · 悬赏接力</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'skills'}
+            data-testid="tasks-subtab-skills"
+            className={`brain-subtab${activeSubTab === 'skills' ? ' brain-subtab--active' : ''}`}
+            onClick={() => switchSubTab('skills')}
+          >
+            成员技能
+            <span className="brain-subtab__hint">人展能 · 直接联系</span>
+          </button>
+        </div>
 
-        {loading ? (
-          <div className="brain-empty">加载互助承诺池中...</div>
-        ) : bounties.length === 0 ? (
-          <div className="brain-empty">
-            <EmptyMushroomArt width={116} />
-            <h3 style={{ margin: '0 0 8px' }}>暂无符合条件的任务</h3>
-            <p style={{ margin: '0 0 14px', fontSize: 13.5 }}>试试切换状态筛选，或点击右上角发布一个新的悬赏任务。</p>
-            <button type="button" className="brain-btn brain-btn--primary" onClick={() => setCreateOpen(true)}>
-              + 发布悬赏任务
-            </button>
-          </div>
+        {activeSubTab === 'skills' ? (
+          <MemberSkillsPanel
+            editorOpen={skillEditorOpen}
+            onOpenEditor={() => setSkillEditorOpen(true)}
+            onCloseEditor={() => setSkillEditorOpen(false)}
+            onMySkillLoaded={setMySkill}
+          />
         ) : (
-          <div className="brain-task-grid">
-            {bounties.map((bounty) => (
-              <button
-                key={bounty.id}
-                type="button"
-                className="brain-task-card"
-                data-testid={`bounty-card-${bounty.id}`}
-                onClick={() => navigate(`/v2/tasks/${bounty.id}`)}
-              >
-                <div className="brain-task-card__top">
-                  <span className={`brain-status-badge brain-status-badge--${bounty.status}`}>
-                    {STATUS_LABELS[bounty.status]}
-                  </span>
-                  <span className="brain-reward-tag">{bounty.rewardAmount} 稻米</span>
-                </div>
-                <h3 className="brain-task-card__title">{bounty.title}</h3>
-                <p className="brain-task-card__desc">{bounty.description}</p>
-                {bounty.tags.length > 0 && (
-                  <div className="brain-tags">
-                    {bounty.tags.map((tag) => (
-                      <span key={tag} className="brain-tag">#{tag}</span>
-                    ))}
-                  </div>
-                )}
-                <div className="brain-task-card__foot">
-                  <span>
-                    发布：{bounty.creator?.displayName || bounty.creator?.username || '成员'}
-                    {bounty.claimer ? ` · 领取：${bounty.claimer.displayName || bounty.claimer.username}` : ''}
-                  </span>
-                  <span>{formatDateTime(bounty.createdAt)}</span>
-                </div>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="brain-toolbar">
+              <div className="brain-filter-pills" role="group" aria-label="状态筛选">
+                {FILTER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`brain-chip${statusFilter === opt.value ? ' brain-chip--active' : ''}`}
+                    data-testid={`filter-status-${opt.value}`}
+                    onClick={() => setStatusFilter(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="brain-search">
+                <input
+                  type="search"
+                  placeholder="搜索任务标题、描述或标签..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 18 }}>{error}</div>}
+
+            {loading ? (
+              <div className="brain-empty">加载互助承诺池中...</div>
+            ) : bounties.length === 0 ? (
+              <div className="brain-empty">
+                <EmptyMushroomArt width={116} />
+                <h3 style={{ margin: '0 0 8px' }}>暂无符合条件的任务</h3>
+                <p style={{ margin: '0 0 14px', fontSize: 13.5 }}>试试切换状态筛选，或点击右上角发布一个新的悬赏任务。</p>
+                <button type="button" className="brain-btn brain-btn--primary" onClick={() => setCreateOpen(true)}>
+                  + 发布悬赏任务
+                </button>
+              </div>
+            ) : (
+              <div className="brain-task-grid">
+                {bounties.map((bounty) => (
+                  <button
+                    key={bounty.id}
+                    type="button"
+                    className="brain-task-card"
+                    data-testid={`bounty-card-${bounty.id}`}
+                    onClick={() => navigate(`/v2/tasks/${bounty.id}`)}
+                  >
+                    <div className="brain-task-card__top">
+                      <span className={`brain-status-badge brain-status-badge--${bounty.status}`}>
+                        {STATUS_LABELS[bounty.status]}
+                      </span>
+                      <span className="brain-reward-tag">{bounty.rewardAmount} 稻米</span>
+                    </div>
+                    <h3 className="brain-task-card__title">{bounty.title}</h3>
+                    <p className="brain-task-card__desc">{bounty.description}</p>
+                    {bounty.tags.length > 0 && (
+                      <div className="brain-tags">
+                        {bounty.tags.map((tag) => (
+                          <span key={tag} className="brain-tag">#{tag}</span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="brain-task-card__foot">
+                      <span>
+                        发布：{bounty.creator?.displayName || bounty.creator?.username || '成员'}
+                        {bounty.claimer ? ` · 领取：${bounty.claimer.displayName || bounty.claimer.username}` : ''}
+                      </span>
+                      <span>{formatDateTime(bounty.createdAt)}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
