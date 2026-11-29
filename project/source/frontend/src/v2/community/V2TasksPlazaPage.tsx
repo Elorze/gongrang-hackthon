@@ -4,6 +4,7 @@ import {
   BountyItem,
   POINTS_UPDATED_EVENT,
   STATUS_LABELS,
+  downloadDesignLicenseTemplate,
   extractApiError,
   fetchBounties,
   fetchMyPoints,
@@ -41,6 +42,20 @@ const V2TasksPlazaPage: React.FC = () => {
 
   const [mySkill, setMySkill] = useState<MemberSkillProfileItem | null>(null);
   const [skillEditorOpen, setSkillEditorOpen] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    setTemplateError(null);
+    try {
+      await downloadDesignLicenseTemplate();
+    } catch (err) {
+      setTemplateError(extractApiError(err, '下载授权协议模板失败，请稍后重试'));
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
 
   const switchSubTab = (tab: TasksSubTab) => {
     const next = new URLSearchParams(searchParams);
@@ -113,27 +128,45 @@ const V2TasksPlazaPage: React.FC = () => {
               <StickerBadge name="cocreate" width={68} rotate={-4} title="协商共创 Co-create" />
               <StickerBadge name="little-mushrooms" width={76} rotate={5} />
             </div>
-            {activeSubTab === 'tasks' ? (
+            <div className="brain-page-head__actions">
               <button
                 type="button"
-                className="brain-btn brain-btn--primary"
-                data-testid="open-create-bounty-btn"
-                onClick={() => setCreateOpen(true)}
+                className="brain-btn"
+                data-testid="download-design-license-btn"
+                disabled={downloadingTemplate}
+                onClick={() => void handleDownloadTemplate()}
+                title="下载《既有设计成果授权协议.docx》模板"
               >
-                + 发布悬赏任务
+                {downloadingTemplate ? '下载中...' : '下载授权协议模板'}
               </button>
-            ) : (
-              <button
-                type="button"
-                className="brain-btn brain-btn--primary"
-                data-testid="open-skill-editor-btn"
-                onClick={() => setSkillEditorOpen(true)}
-              >
-                {mySkill ? '编辑我的技能卡' : '+ 上传我的技能卡'}
-              </button>
-            )}
+              {activeSubTab === 'tasks' ? (
+                <button
+                  type="button"
+                  className="brain-btn brain-btn--primary"
+                  data-testid="open-create-bounty-btn"
+                  onClick={() => setCreateOpen(true)}
+                >
+                  + 发布悬赏任务
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="brain-btn brain-btn--primary"
+                  data-testid="open-skill-editor-btn"
+                  onClick={() => setSkillEditorOpen(true)}
+                >
+                  {mySkill ? '编辑我的技能卡' : '+ 上传我的技能卡'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
+
+        {templateError && (
+          <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>
+            {templateError}
+          </div>
+        )}
 
         {/* Sub-page Switcher: 互助任务 | 成员技能 */}
         <div className="brain-subtabs" role="tablist" aria-label="互助承诺池视图切换">

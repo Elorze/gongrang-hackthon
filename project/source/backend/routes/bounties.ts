@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import express, { Request, Response } from 'express';
 import {
   BountyServiceError,
@@ -17,6 +19,11 @@ import {
 const auth = require('../middleware/auth');
 
 const router = express.Router();
+
+const DESIGN_LICENSE_DOCX_MIME =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const DESIGN_LICENSE_DISK_NAME = 'design-license-agreement.docx';
+const DESIGN_LICENSE_DOWNLOAD_NAME = '既有设计成果授权协议.docx';
 
 function handleError(res: Response, err: unknown): void {
   if (err instanceof BountyServiceError) {
@@ -53,6 +60,25 @@ router.get('/', auth, async (req: Request, res: Response) => {
   } catch (err) {
     handleError(res, err);
   }
+});
+
+router.get('/templates/design-license', auth, (_req: Request, res: Response) => {
+  const filePath = path.resolve(__dirname, '../assets/contracts', DESIGN_LICENSE_DISK_NAME);
+  if (!fs.existsSync(filePath)) {
+    res.status(500).json({ error: '服务端授权协议模板文件缺失，请联系管理员', code: 'TEMPLATE_MISSING' });
+    return;
+  }
+  const encodedName = encodeURIComponent(DESIGN_LICENSE_DOWNLOAD_NAME);
+  res.setHeader('Content-Type', DESIGN_LICENSE_DOCX_MIME);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${DESIGN_LICENSE_DISK_NAME}"; filename*=UTF-8''${encodedName}`,
+  );
+  res.sendFile(filePath, (err) => {
+    if (err && !res.headersSent) {
+      handleError(res, err);
+    }
+  });
 });
 
 router.get('/:id', auth, async (req: Request, res: Response) => {

@@ -250,6 +250,24 @@ export async function uploadProofImage(file: File): Promise<string> {
   return res.data.url;
 }
 
+export async function downloadDesignLicenseTemplate(): Promise<void> {
+  const res = await axios.get<Blob>('/api/bounties/templates/design-license', {
+    responseType: 'blob',
+    headers: authHeaders(),
+  });
+  const blobUrl = window.URL.createObjectURL(res.data);
+  try {
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = '既有设计成果授权协议.docx';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+  }
+}
+
 export const STATUS_LABELS: Record<BountyStatus, string> = {
   open: '开放中',
   claimed: '进行中',
