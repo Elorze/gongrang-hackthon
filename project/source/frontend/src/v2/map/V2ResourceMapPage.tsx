@@ -102,6 +102,12 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
   const [canStore, setCanStore] = useState<boolean>(initialZine.canStore);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollPageToTop = useCallback(() => {
+    pageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const collectedIds = useMemo(() => new Set(editor.cards.map((c) => c.id)), [editor.cards]);
 
@@ -190,9 +196,9 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
       }
       setSelectedArchiveId(archiveId);
       setSubView('archives');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTop();
     },
-    [cultureNav, subView],
+    [cultureNav, subView, scrollPageToTop],
   );
 
   const handleOpenCultureVillage = useCallback((cultureVillageId: string) => {
@@ -209,8 +215,8 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
       villageRouteId: null,
     });
     setSubView('culture');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const handleOpenPeak = useCallback((peakId: string) => {
     setCultureNav({
@@ -224,8 +230,8 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
       villageRouteId: null,
     });
     setSubView('culture');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const handleStartVillageRoute = useCallback((routeId: string, startVillageId?: string) => {
     const route = CULTURE_DATA.villageRoutes.find((r) => r.id === routeId);
@@ -247,8 +253,8 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
       villageRouteId: routeId,
     });
     setSubView('culture');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const handleStartPeakRoute = useCallback((routeId: string) => {
     const route = CULTURE_DATA.routes.find((r) => r.id === routeId);
@@ -264,8 +270,8 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
       villageRouteId: null,
     });
     setSubView('culture');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const handleOpenSource = useCallback((sourceId: string) => {
     setHighlightedSourceId(sourceId);
@@ -279,7 +285,7 @@ const V2ResourceMapPage: React.FC<V2ResourceMapPageProps> = ({ guest = false }) 
   }, []);
 
   return (
-    <div className={`jmap-page${guest ? ' jmap-page--guest' : ''}`} data-testid="resource-map-page">
+    <div ref={pageRef} className={`jmap-page${guest ? ' jmap-page--guest' : ''}`} data-testid="resource-map-page">
       {guest && (
         <header className="brain-topbar jmap-guest-topbar" data-testid="jmap-guest-topbar">
           <div className="brain-topbar__brand">
