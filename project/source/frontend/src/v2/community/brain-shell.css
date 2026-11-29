@@ -985,3 +985,422 @@ input.brain-search {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Community Deliberation (公共议事) ===== */
+.brain-modal--wide {
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.brain-issue-list {
+  display: grid;
+  gap: 14px;
+}
+
+.brain-issue-plaza-card {
+  width: 100%;
+  text-align: left;
+  padding: 18px 20px;
+}
+
+.brain-issue-plaza-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e7ebe0;
+  font-size: 12.5px;
+  color: #5d6f62;
+}
+
+.brain-issue-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.brain-issue-status--discussing {
+  background: #e8f1eb;
+  color: #1c4939;
+  border: 1px solid #bfd4c6;
+}
+
+.brain-issue-status--trialing {
+  background: #f9f2d8;
+  color: #74560d;
+  border: 1px solid #e5cf82;
+}
+
+.brain-issue-status--archived {
+  background: #eceee8;
+  color: #5a665f;
+  border: 1px solid #cfd4cb;
+}
+
+.brain-issue-open-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #1c4939;
+  color: #f5f3e9;
+}
+
+.brain-issue-proposal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.brain-issue-proposal-card {
+  background: #fcfbf5;
+  border: 1px solid #d9ddd0;
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.brain-issue-proposal-card--approved {
+  border-color: #1c4939;
+  background: #f4f8f1;
+  box-shadow: 0 2px 10px rgba(28, 73, 57, 0.08);
+}
+
+.brain-issue-proposal-card--deferred {
+  background: #f7f6f0;
+  border-style: dashed;
+}
+
+.brain-issue-proposal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.brain-issue-proposal-code {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1c4939;
+  letter-spacing: 0.02em;
+}
+
+.brain-issue-prop-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.brain-issue-prop-badge--trial_approved {
+  background: #1c4939;
+  color: #f5f3e9;
+}
+
+.brain-issue-prop-badge--deferred {
+  background: #ebe4d5;
+  color: #6b5324;
+}
+
+.brain-issue-prop-badge--discussing {
+  background: #e8eddf;
+  color: #2f5443;
+}
+
+.brain-issue-revision-note {
+  background: #eef4ea;
+  border-left: 3px solid #1c4939;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #244638;
+  line-height: 1.55;
+}
+
+.brain-issue-defer-box {
+  background: #f4efe3;
+  border-left: 3px solid #9d7d38;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #5c491d;
+  line-height: 1.55;
+}
+
+.brain-issue-stance-panel {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #e4e8dc;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brain-issue-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #183f33;
+  cursor: pointer;
+  user-select: none;
+}
+
+.brain-issue-checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #1c4939;
+  cursor: pointer;
+}
+
+.brain-issue-stance-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.brain-issue-stance-btn {
+  border: 1px solid #cdd5c6;
+  background: #ffffff;
+  color: #355042;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.brain-issue-stance-btn:hover:not(:disabled) {
+  border-color: #1c4939;
+  color: #1c4939;
+  background: #f2f6ee;
+}
+
+.brain-issue-stance-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.brain-issue-stance-btn--active-support {
+  background: #1c4939;
+  border-color: #1c4939;
+  color: #f5f3e9;
+}
+
+.brain-issue-stance-btn--active-reserve {
+  background: #f5e6b8;
+  border-color: #c4a03a;
+  color: #5e4408;
+}
+
+.brain-issue-stance-btn--active-oppose {
+  background: #f9e3e0;
+  border-color: #c86458;
+  color: #7d251b;
+}
+
+.brain-issue-inline-concern {
+  background: #f5f3e9;
+  border: 1px solid #d7dccf;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brain-issue-inline-concern textarea,
+.brain-issue-inline-concern input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cdd4c5;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: #ffffff;
+  color: #183f33;
+  font-family: inherit;
+}
+
+.brain-issue-history-box {
+  background: #f4f5ee;
+  border: 1px solid #dfe3d6;
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.brain-issue-history-item {
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #d6dccf;
+}
+
+.brain-issue-history-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.brain-issue-concern-card {
+  background: #fcfbf5;
+  border: 1px solid #d9ddd0;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brain-issue-concern-quote {
+  font-size: 15px;
+  font-weight: 600;
+  color: #173026;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.brain-issue-concern-response {
+  background: #eef4ea;
+  border-left: 3px solid #1c4939;
+  border-radius: 8px;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  color: #1e4234;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.brain-issue-adopted-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #dff0e4;
+  color: #185139;
+  border: 1px solid #b8d8c2;
+}
+
+.brain-issue-decision-hero {
+  background: #eef4ea;
+  border: 1.5px solid #1c4939;
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brain-issue-soft-warning {
+  background: #fff8e6;
+  border: 1px solid #e2c067;
+  border-left: 4px solid #c58f17;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #634608;
+  font-size: 13.5px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.brain-issue-action-card {
+  background: #fcfbf5;
+  border: 1px solid #d9ddd0;
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.brain-issue-conditions-box {
+  background: #f5f3e9;
+  border: 1px solid #d8ddd0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  color: #204033;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.brain-issue-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e7ebe0;
+}
+
+.brain-issue-timeline-item {
+  background: #f7f8f2;
+  border: 1px solid #e4e8dc;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #203d31;
+  line-height: 1.55;
+}
+
+.brain-issue-collapse-box {
+  background: #f5f8f0;
+  border: 1px dashed #bfd1be;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+
+.brain-issue-compact-list {
+  display: grid;
+  gap: 10px;
+}
+
+.brain-issue-compact-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #dce1d4;
+  background: #ffffff;
+  color: #173026;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.brain-issue-compact-row:hover {
+  border-color: #1c4939;
+  background: #f4f8f1;
+}
+
+.brain-me-issues-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 820px) {
+  .brain-me-issues-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

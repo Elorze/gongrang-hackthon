@@ -17,6 +17,11 @@ import {
   fetchPublicDemands,
   fetchPublicDemandsSummary,
 } from './enterpriseApi';
+import {
+  ISSUE_STATUS_LABELS,
+  IssueListItem,
+  fetchIssues,
+} from './issueApi';
 import CreateBountyModal from './CreateBountyModal';
 import './brain-shell.css';
 
@@ -26,20 +31,23 @@ const V2CommunityHomePage: React.FC = () => {
   const [summary, setSummary] = useState<BountySummaryResponse | null>(null);
   const [demandSummary, setDemandSummary] = useState<PublicDemandsSummary | null>(null);
   const [openDemands, setOpenDemands] = useState<EnterpriseDemandItem[]>([]);
+  const [recentIssues, setRecentIssues] = useState<IssueListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [bountySum, demSum, latestDemands] = await Promise.all([
+      const [bountySum, demSum, latestDemands, latestIssues] = await Promise.all([
         fetchBountySummary(),
         fetchPublicDemandsSummary(),
         fetchPublicDemands({ status: 'open', limit: 4 }),
+        fetchIssues({ limit: 4 }).catch(() => [] as IssueListItem[]),
       ]);
       setSummary(bountySum);
       setDemandSummary(demSum);
       setOpenDemands(latestDemands);
+      setRecentIssues(latestIssues.filter((it) => it.status !== 'archived').slice(0, 2));
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载社区首页数据失败'));
@@ -75,6 +83,14 @@ const V2CommunityHomePage: React.FC = () => {
                 onClick={() => navigate('/v2/demands')}
               >
                 浏览企业需求池
+              </button>
+              <button
+                type="button"
+                className="brain-btn"
+                style={{ borderColor: '#b5c8b6', color: '#f5f3e9' }}
+                onClick={() => navigate('/v2/issues')}
+              >
+                参与公共议事
               </button>
               <button
                 type="button"
@@ -164,6 +180,56 @@ const V2CommunityHomePage: React.FC = () => {
               {(summary?.stats.myPendingSubmitCount ?? 0) + (demandSummary?.myClaimedActiveCount ?? 0)}
             </div>
           </div>
+        </section>
+
+        <section className="brain-card" data-testid="home-issues-section" style={{ marginBottom: 20 }}>
+          <div className="brain-card__head">
+            <h2>正在商量的公共议题</h2>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              data-testid="home-goto-issues-btn"
+              onClick={() => navigate('/v2/issues')}
+            >
+              进入公共议事 →
+            </button>
+          </div>
+          {loading ? (
+            <div className="brain-empty">加载公共议题中...</div>
+          ) : recentIssues.length === 0 ? (
+            <div className="brain-empty">当前暂无进行中的公共议题，去「公共议事」发起第一件大家一起商量的事吧。</div>
+          ) : (
+            <div className="brain-issue-proposal-grid">
+              {recentIssues.map((issue) => (
+                <button
+                  key={issue.id}
+                  type="button"
+                  className="brain-task-card"
+                  data-testid={`home-issue-card-${issue.id}`}
+                  style={{ padding: 16, textAlign: 'left' }}
+                  onClick={() => navigate(`/v2/issues/${issue.id}`)}
+                >
+                  <div className="brain-task-card__top">
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className={`brain-issue-status brain-issue-status--${issue.status}`}>
+                        {ISSUE_STATUS_LABELS[issue.status]}
+                      </span>
+                      <span className="brain-tag">{issue.latestVersionLabel}</span>
+                    </div>
+                    {issue.openActionCount > 0 && (
+                      <span className="brain-issue-open-pill">待认领行动 {issue.openActionCount}</span>
+                    )}
+                  </div>
+                  <h3 className="brain-task-card__title" style={{ marginTop: 4 }}>{issue.title}</h3>
+                  {issue.summary && <p className="brain-task-card__desc">{issue.summary}</p>}
+                  <div className="brain-task-card__foot">
+                    <span>{issue.progressSummary}</span>
+                    <span>进入商量 →</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="brain-home-grid" style={{ marginBottom: 20 }}>

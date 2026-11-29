@@ -237,6 +237,7 @@ app.use(refuseDollarKeys);
 app.use('/api/community/cases', require('./routes/communityCases'));
 app.use('/api/points', require('./routes/points'));
 app.use('/api/bounties', require('./routes/bounties'));
+app.use('/api/issues', require('./routes/issues'));
 app.use('/api/enterprise', require('./routes/enterprise'));
 app.use('/api/demands', require('./routes/demands'));
 app.use('/api/admin/ops', require('./routes/admin/enterpriseOps'));
@@ -486,6 +487,17 @@ if (startServices && process.env.PG_HOST) {
         }
         // Chat that never reached PostgreSQL does not show; say how much (ADR-034 D6).
         void require('./services/legacyMessageCopy').logMongoOnlyMessages();
+      }
+      // Idempotently seed the default Jiuhua deliberation demo issue once PG is mounted.
+      if (startServices && process.env.NODE_ENV !== 'test') {
+        const triggerIssueSeed = () => {
+          void require('./services/communityIssueService').seedDefaultCommunityIssue();
+        };
+        if (mongoose.connection.readyState === 1) {
+          triggerIssueSeed();
+        } else {
+          mongoose.connection.once('open', triggerIssueSeed);
+        }
       }
     },
   })

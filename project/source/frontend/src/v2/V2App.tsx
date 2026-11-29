@@ -80,6 +80,8 @@ const V2TasksPlazaPage = React.lazy(() => import('./community/V2TasksPlazaPage')
 const V2BountyDetailPage = React.lazy(() => import('./community/V2BountyDetailPage'));
 const V2DemandsPlazaPage = React.lazy(() => import('./community/V2DemandsPlazaPage'));
 const V2DemandDetailPage = React.lazy(() => import('./community/V2DemandDetailPage'));
+const V2IssuesPlazaPage = React.lazy(() => import('./community/V2IssuesPlazaPage'));
+const V2IssueDetailPage = React.lazy(() => import('./community/V2IssueDetailPage'));
 const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
 
 export class V2ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
@@ -319,6 +321,8 @@ const V2App: React.FC = () => {
               <V2RequireAuth>
                 <Routes>
                 <Route path="home" element={<V2CommunityHomePage />} />
+                <Route path="issues" element={<V2IssuesPlazaPage />} />
+                <Route path="issues/:id" element={<V2IssueDetailPage />} />
                 <Route path="tasks" element={<V2TasksPlazaPage />} />
                 <Route path="tasks/:id" element={<V2BountyDetailPage />} />
                 <Route path="demands" element={<V2DemandsPlazaPage />} />

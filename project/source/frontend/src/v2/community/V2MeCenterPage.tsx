@@ -18,6 +18,12 @@ import {
   WORK_MODE_LABELS,
   fetchPublicDemands,
 } from './enterpriseApi';
+import {
+  ACTION_STATUS_LABELS,
+  ISSUE_STATUS_LABELS,
+  MyIssuesAndActionsResponse,
+  fetchMyIssuesAndActions,
+} from './issueApi';
 import { useNavigate } from 'react-router-dom';
 import './brain-shell.css';
 
@@ -39,6 +45,10 @@ const V2MeCenterPage: React.FC = () => {
   const [createdBounties, setCreatedBounties] = useState<BountyItem[]>([]);
   const [claimedBounties, setClaimedBounties] = useState<BountyItem[]>([]);
   const [claimedDemands, setClaimedDemands] = useState<EnterpriseDemandItem[]>([]);
+  const [myIssuesData, setMyIssuesData] = useState<MyIssuesAndActionsResponse>({
+    convenedIssues: [],
+    claimedActions: [],
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [riceInfoOpen, setRiceInfoOpen] = useState(false);
@@ -46,17 +56,19 @@ const V2MeCenterPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pts, created, claimedB, claimedD] = await Promise.all([
+      const [pts, created, claimedB, claimedD, myIssues] = await Promise.all([
         fetchMyPoints(60),
         fetchBounties({ scope: 'created' }),
         fetchBounties({ scope: 'claimed' }),
         fetchPublicDemands({ scope: 'claimed' }),
+        fetchMyIssuesAndActions().catch(() => ({ convenedIssues: [], claimedActions: [] })),
       ]);
       setWallet(pts.wallet);
       setLedger(pts.ledger);
       setCreatedBounties(created);
       setClaimedBounties(claimedB);
       setClaimedDemands(claimedD);
+      setMyIssuesData(myIssues);
       setError(null);
     } catch (err) {
       setError(extractApiError(err, '加载个人中心失败'));
@@ -133,6 +145,88 @@ const V2MeCenterPage: React.FC = () => {
         </section>
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>{error}</div>}
+
+        <section className="brain-card" data-testid="me-issues-section" style={{ marginBottom: 20 }}>
+          <div className="brain-card__head">
+            <h2>我的议事与行动</h2>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              onClick={() => navigate('/v2/issues')}
+            >
+              进入公共议事 →
+            </button>
+          </div>
+          <div className="brain-me-issues-grid">
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#395547', marginBottom: 8 }}>
+                我发起的议题（{myIssuesData.convenedIssues.length}）
+              </div>
+              {myIssuesData.convenedIssues.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#6b7b70', padding: '10px 0' }}>
+                  暂未发起公共议题。
+                </div>
+              ) : (
+                <div className="brain-issue-compact-list" data-testid="me-convened-issues-list">
+                  {myIssuesData.convenedIssues.map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      className="brain-issue-compact-row"
+                      data-testid={`me-convened-issue-${it.id}`}
+                      onClick={() => navigate(`/v2/issues/${it.id}`)}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14, color: '#173026' }}>{it.title}</div>
+                        <div style={{ fontSize: 12, color: '#5d6f62', marginTop: 2 }}>{it.progressSummary}</div>
+                      </div>
+                      <span className={`brain-issue-status brain-issue-status--${it.status}`}>
+                        {ISSUE_STATUS_LABELS[it.status]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#395547', marginBottom: 8 }}>
+                我认领的行动单（{myIssuesData.claimedActions.length}）
+              </div>
+              {myIssuesData.claimedActions.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#6b7b70', padding: '10px 0' }}>
+                  暂未认领公共议事行动单。
+                </div>
+              ) : (
+                <div className="brain-issue-compact-list" data-testid="me-claimed-actions-list">
+                  {myIssuesData.claimedActions.map((act) => (
+                    <button
+                      key={act.id}
+                      type="button"
+                      className="brain-issue-compact-row"
+                      data-testid={`me-claimed-action-${act.id}`}
+                      onClick={() => navigate(`/v2/issues/${act.issueId}`)}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14, color: '#173026' }}>{act.title}</div>
+                        <div style={{ fontSize: 12, color: '#5d6f62', marginTop: 2 }}>
+                          所属议题：{act.issueTitle}
+                        </div>
+                      </div>
+                      <span
+                        className={`brain-issue-prop-badge brain-issue-prop-badge--${
+                          act.status === 'completed' ? 'trial_approved' : 'discussing'
+                        }`}
+                      >
+                        {ACTION_STATUS_LABELS[act.status]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
 
         <div className="brain-tabs" role="tablist">
           <button
