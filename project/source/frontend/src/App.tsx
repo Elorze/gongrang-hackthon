@@ -40,6 +40,8 @@ const GuidesIndexPage = React.lazy(() => import('./components/landing/GuidesInde
 const UseCasePage = React.lazy(() => import('./components/landing/UseCasePage'));
 const V2DiscordCallback = React.lazy(() => import('./v2/components/V2DiscordCallback'));
 const V2App = React.lazy(() => import('./v2/V2App'));
+const EnterpriseApp = React.lazy(() => import('./portals/enterprise/EnterpriseApp'));
+const AdminApp = React.lazy(() => import('./portals/admin/AdminApp'));
 const V2CliAuthorize = React.lazy(() => import('./v2/components/V2CliAuthorize'));
 
 // Covers the moment a route's chunk is in flight. It deliberately depends on no
@@ -232,7 +234,7 @@ const PublicHome: React.FC = () => {
 
   // Keep auth resolution ahead of navigation; never flash marketing on entry.
   if (loading) return <RouteBoot />;
-  return <Navigate to={isAuthenticated ? '/v2' : '/v2/login'} replace />;
+  return <Navigate to={isAuthenticated ? '/v2/home' : '/v2/login'} replace />;
 };
 
 // Component to handle navigation events
@@ -300,6 +302,8 @@ function App(): React.ReactElement {
                     <Routes>
                     <Route path="/settings/devices" element={<Navigate to="/v2/settings" replace />} />
                     <Route path="/v2/*" element={<V2App />} />
+                    <Route path="/enterprise/*" element={<EnterpriseApp />} />
+                    <Route path="/admin/*" element={<AdminApp />} />
                     <Route path="/" element={<PublicHome />} />
                     {/* Legacy auth/OAuth entry points preserve their query strings. */}
                     <Route path="/guides" element={<GuidesIndexPage />} />

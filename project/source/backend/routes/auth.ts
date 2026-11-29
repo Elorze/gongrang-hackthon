@@ -257,6 +257,23 @@ const verifyEmailLimit = platformIpRateLimit({
 
 const router: ReturnType<typeof express.Router> = express.Router();
 
+// Semi OAuth2 (production api.semi.im) — preferred over the legacy HMAC bridge.
+{
+  const {
+    semiOauthAvailable,
+    semiOauthLogin,
+    semiOauthCallback,
+    semiOauthExchange,
+    isSemiOauthConfigured,
+  } = require('../controllers/semiOauth');
+  if (isSemiOauthConfigured()) {
+    router.get('/semi/available', oauthLimiter, semiOauthAvailable);
+    router.get('/semi/login', oauthLimiter, semiOauthLogin);
+    router.get('/semi/callback', oauthLimiter, semiOauthCallback);
+    router.post('/semi/exchange', oauthLimiter, semiOauthExchange);
+  }
+}
+
 // Full-community mode never force-joins the old spike's single test pod.
 if (process.env.SEMI_BRIDGE_SECRET_FILE && process.env.SEMI_BRIDGE_MODE === 'community') {
   const fs = require('fs');

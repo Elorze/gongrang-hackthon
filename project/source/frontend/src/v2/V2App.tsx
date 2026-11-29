@@ -75,6 +75,10 @@ const PodContextDevPage = React.lazy(() => import('../components/PodContextDevPa
 const GlobalIntegrations = React.lazy(() => import('../components/admin/GlobalIntegrations'));
 const V2AdminUsers = React.lazy(() => import('./components/V2AdminUsers'));
 const V2AdminAnalytics = React.lazy(() => import('./components/V2AdminAnalytics'));
+const V2CommunityHomePage = React.lazy(() => import('./community/V2CommunityHomePage'));
+const V2TasksPlazaPage = React.lazy(() => import('./community/V2TasksPlazaPage'));
+const V2DemandsPlazaPage = React.lazy(() => import('./community/V2DemandsPlazaPage'));
+const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
 
 export class V2ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   constructor(props: { children: React.ReactNode }) {
@@ -312,6 +316,10 @@ const V2App: React.FC = () => {
             element={(
               <V2RequireAuth>
                 <Routes>
+                <Route path="home" element={<V2CommunityHomePage />} />
+                <Route path="tasks" element={<V2TasksPlazaPage />} />
+                <Route path="demands" element={<V2DemandsPlazaPage />} />
+                <Route path="me" element={<V2MeCenterPage />} />
                 {/* Board must precede the param routes: the static "board"
                     segment outranks both pods/:podId and pods/:podType/:roomId
                     in v6 matching, but keeping it first makes intent legible. */}

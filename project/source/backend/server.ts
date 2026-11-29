@@ -235,6 +235,11 @@ app.use(refuseDollarKeys);
 // Routes
 // Approved historical works only; no native pod/member permission is granted.
 app.use('/api/community/cases', require('./routes/communityCases'));
+app.use('/api/points', require('./routes/points'));
+app.use('/api/bounties', require('./routes/bounties'));
+app.use('/api/enterprise', require('./routes/enterprise'));
+app.use('/api/demands', require('./routes/demands'));
+app.use('/api/admin/ops', require('./routes/admin/enterpriseOps'));
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/users', userRoutes);

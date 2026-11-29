@@ -52,7 +52,7 @@ if (portOverride !== undefined && portOverride !== '') {
     throw new Error(`DEV_LIVE_PORT for ${liveName} must be a port from ${lo} to ${hi}, got '${portOverride}'`);
   }
 }
-const livePort = DEV_LIVE ? Number(portOverride) || liveEntry.port : 3000;
+const livePort = DEV_LIVE ? Number(portOverride) || liveEntry.port : 3063;
 const liveTarget = DEV_LIVE ? process.env.DEV_LIVE_UPSTREAM || liveEntry.url : undefined;
 const dropOrigin: NonNullable<ProxyOptions['configure']> = (proxy) => {
   proxy.on('proxyReq', (req) => req.removeHeader('origin'));

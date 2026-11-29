@@ -1,12 +1,134 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
+import { AuthContext } from '../../context/AuthContext';
+import { POINTS_UPDATED_EVENT, WalletSnapshot, fetchMyPoints } from '../community/bountyApi';
+import '../community/brain-shell.css';
 
 const PAUSE_KEY = 'gongrang.background.paused';
 const readPaused = () => { try { return localStorage.getItem(PAUSE_KEY) === '1'; } catch { return false; } };
 
+interface TopNavEntry {
+  key: 'home' | 'brain' | 'tasks' | 'demands' | 'me';
+  label: string;
+  path: string;
+}
+
+const TOP_NAV_ITEMS: TopNavEntry[] = [
+  { key: 'home', label: '首页', path: '/v2/home' },
+  { key: 'brain', label: '社区智脑', path: '/v2' },
+  { key: 'tasks', label: '互助承诺池', path: '/v2/tasks' },
+  { key: 'demands', label: '企业需求池', path: '/v2/demands' },
+  { key: 'me', label: '我的', path: '/v2/me' },
+];
+
+const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: boolean }> = ({
+  paused,
+  onTogglePaused,
+  zh,
+}) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const authCtx = React.useContext(AuthContext);
+  const currentUser = authCtx?.currentUser || null;
+  const [availableBalance, setAvailableBalance] = React.useState<number | null>(null);
+
+  const loadBalance = React.useCallback(async () => {
+    if (!authCtx?.isAuthenticated) return;
+    try {
+      const data = await fetchMyPoints(1);
+      setAvailableBalance(data.wallet.availableBalance);
+    } catch {
+      // Keep previous value if transient fetch fails.
+    }
+  }, [authCtx?.isAuthenticated]);
+
+  React.useEffect(() => {
+    void loadBalance();
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<WalletSnapshot | undefined>).detail;
+      if (detail && typeof detail.availableBalance === 'number') {
+        setAvailableBalance(detail.availableBalance);
+      } else {
+        void loadBalance();
+      }
+    };
+    window.addEventListener(POINTS_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
+  }, [loadBalance]);
+
+  const isNavActive = (item: TopNavEntry): boolean => {
+    const p = location.pathname;
+    if (item.key === 'home') return p === '/v2/home' || p.startsWith('/v2/home/');
+    if (item.key === 'tasks') return p === '/v2/tasks' || p.startsWith('/v2/tasks/');
+    if (item.key === 'demands') return p === '/v2/demands' || p.startsWith('/v2/demands/');
+    if (item.key === 'me') return p === '/v2/me' || p.startsWith('/v2/me/');
+    return p.startsWith('/v2')
+      && !p.startsWith('/v2/home')
+      && !p.startsWith('/v2/tasks')
+      && !p.startsWith('/v2/demands')
+      && !p.startsWith('/v2/me');
+  };
+
+  return (
+    <header className="brain-topbar" data-testid="brain-topbar">
+      <button
+        type="button"
+        className="brain-topbar__brand"
+        onClick={() => navigate('/v2/home')}
+      >
+        <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>共壤</span>
+        <small>SYMSOIL</small>
+      </button>
+
+      <nav className="brain-topbar__nav" aria-label="主导航">
+        {TOP_NAV_ITEMS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            data-testid={`topbar-nav-${item.key}`}
+            className={`brain-topbar__nav-btn${isNavActive(item) ? ' brain-topbar__nav-btn--active' : ''}`}
+            onClick={() => navigate(item.path)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="brain-topbar__right">
+        {currentUser?.role === 'admin' && (
+          <span className="brain-role-chip" data-testid="topbar-admin-badge">管理员</span>
+        )}
+        <button
+          type="button"
+          className="brain-balance-pill"
+          data-testid="topbar-balance-pill"
+          onClick={() => navigate('/v2/me')}
+          title="查看我的稻米余额与流水"
+        >
+          <span className="brain-balance-pill__dot" aria-hidden="true" />
+          <span>{availableBalance === null ? '—' : availableBalance} 稻米</span>
+        </button>
+        {currentUser && (
+          <span className="brain-topbar__user" title={currentUser.email}>
+            {(currentUser.displayName as string) || currentUser.username}
+          </span>
+        )}
+        <button type="button" className="v2-background-control" onClick={onTogglePaused}>
+          {zh ? (paused ? '播放背景' : '暂停背景') : (paused ? 'Play background' : 'Pause background')}
+        </button>
+      </div>
+    </header>
+  );
+};
+
 export const WorkspaceShell: React.FC<{ children: React.ReactNode; banner?: React.ReactNode }> = ({ children, banner }) => {
   const { i18n } = useTranslation();
   const zh = i18n.resolvedLanguage === 'zh-CN';
+  const inRouter = useInRouterContext();
   const shell = React.useRef<HTMLDivElement>(null);
   const [paused, setPaused] = React.useState(readPaused);
   React.useEffect(() => {
@@ -25,12 +147,16 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode; banner?: Reac
     <div className="v2-authenticated-shell" ref={shell}>
       <div className="v2-workspace-top">
         {banner}
-        <div className="v2-workspace-tools">
-          <span>共壤 <span className="v2-workspace-tools__note">· {zh ? '交流空间' : 'Community workspace'}</span></span>
-          <button type="button" className="v2-background-control" onClick={toggle}>
-            {zh ? (paused ? '播放背景' : '暂停背景') : (paused ? 'Play background' : 'Pause background')}
-          </button>
-        </div>
+        {inRouter ? (
+          <BrainTopBar paused={paused} onTogglePaused={toggle} zh={zh} />
+        ) : (
+          <div className="v2-workspace-tools">
+            <span>共壤 <span className="v2-workspace-tools__note">· {zh ? '交流空间' : 'Community workspace'}</span></span>
+            <button type="button" className="v2-background-control" onClick={toggle}>
+              {zh ? (paused ? '播放背景' : '暂停背景') : (paused ? 'Play background' : 'Pause background')}
+            </button>
+          </div>
+        )}
       </div>
       <div className="v2-authenticated-shell__content">{children}</div>
     </div>

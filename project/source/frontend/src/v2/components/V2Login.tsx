@@ -54,7 +54,7 @@ const V2Login: React.FC = () => {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      navigate(destination || '/v2', { replace: true });
+      navigate(destination || '/v2/home', { replace: true });
     } catch (err) {
       const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
       setLocalError(e1.response?.data?.error || e1.response?.data?.msg || e1.message || t('auth.login.errors.failed'));

@@ -84,7 +84,8 @@ const V2OAuthButtons: React.FC<V2OAuthButtonsProps> = ({ invite, next, separator
   useEffect(() => {
     if (typeof window.fetch !== 'function') return;
     let active = true;
-    window.fetch('/api/auth/semi/available', { credentials: 'same-origin' }).then(res => {
+    const availableUrl = `${getApiBaseUrl()}/api/auth/semi/available`;
+    window.fetch(availableUrl, { credentials: 'include' }).then(res => {
       if (active) setSemiAvailable(res.status === 204);
     }).catch(() => { if (active) setSemiAvailable(false); });
     return () => { active = false; };
@@ -145,7 +146,15 @@ const V2OAuthButtons: React.FC<V2OAuthButtonsProps> = ({ invite, next, separator
     <>
       {separator === 'before' && or}
       <div className="v2-login__oauth">
-        {semiAvailable && <a className="v2-login__oauth-btn" href="/api/auth/semi/start">{i18n.language === 'zh-CN' ? '使用 Semi 登录' : 'Continue with Semi'}</a>}
+        {semiAvailable && (
+          <a
+            className="v2-login__oauth-btn"
+            href={`${getApiBaseUrl()}/api/auth/semi/login?next=${encodeURIComponent(next || '/v2')}`}
+            onClick={() => trackPublic('auth-choice', 'semi')}
+          >
+            {i18n.language === 'zh-CN' ? '使用 Semi 登录' : 'Continue with Semi'}
+          </a>
+        )}
         {providers.map((p) => (
           invite || source || ref ? (
             <button

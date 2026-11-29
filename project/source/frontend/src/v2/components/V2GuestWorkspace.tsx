@@ -34,7 +34,7 @@ const threadState = { byRoot: empty, toggleCollapsed: noop, toggleFollowing: noo
 const labels = {'garden-reply': '回复', 'garden-claim': '认领任务'} as const;
 type Intent = keyof typeof labels;
 
-const start = 'http://localhost:5000/api/auth/semi/start';
+const start = 'http://localhost:3064/api/auth/semi/login';
 
 function Consent({intent, close, local}: {intent: Intent; close: () => void; local: boolean}) {
   const dialog = useRef<HTMLDialogElement>(null);

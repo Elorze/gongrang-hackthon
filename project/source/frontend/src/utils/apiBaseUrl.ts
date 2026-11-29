@@ -14,13 +14,13 @@ const getApiBaseUrl = (): string => {
   }
 
   if (typeof window === 'undefined') {
-    return 'http://localhost:5000';
+    return 'http://localhost:3064';
   }
 
   const { protocol, hostname } = window.location;
 
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
-    return 'http://localhost:5000';
+    return 'http://localhost:3064';
   }
 
   if (hostname.startsWith('app-dev.')) {
@@ -44,11 +44,18 @@ const normalizeUploadUrl = (value: string | null | undefined): string | null | u
     return `${apiBase}${value.startsWith('/') ? '' : '/'}${value}`;
   }
 
+  if (value.startsWith('http://localhost:3064') || value.startsWith('https://localhost:3064')) {
+    return `${apiBase}${value.replace(/^https?:\/\/localhost:3064/, '')}`;
+  }
+  if (value.startsWith('http://127.0.0.1:3064') || value.startsWith('https://127.0.0.1:3064')) {
+    return `${apiBase}${value.replace(/^https?:\/\/127\.0\.0\.1:3064/, '')}`;
+  }
+  // Legacy Commonly local default
   if (value.startsWith('http://localhost:5000') || value.startsWith('https://localhost:5000')) {
     return `${apiBase}${value.replace(/^https?:\/\/localhost:5000/, '')}`;
   }
   if (value.startsWith('http://127.0.0.1:5000') || value.startsWith('https://127.0.0.1:5000')) {
-    return `${apiBase}${value.replace(/^https?:\/\/127.0.0.1:5000/, '')}`;
+    return `${apiBase}${value.replace(/^https?:\/\/127\.0\.0\.1:5000/, '')}`;
   }
 
   try {
