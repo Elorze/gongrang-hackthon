@@ -13,6 +13,7 @@ import {
   isDeadlineOverdue,
 } from './enterpriseApi';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
+import { ContractStatusBadge, ContractToolboxButton } from './ContractWidgets';
 import './brain-shell.css';
 
 const STATUS_FILTERS = [
@@ -82,8 +83,11 @@ const V2DemandsPlazaPage: React.FC = () => {
             <div className="brain-eyebrow">ENTERPRISE DEMANDS · 企业需求池</div>
             <h1>在地商户与合作企业共创需求</h1>
             <p>
-              所有上架需求包均已由平台初审并全额托管稻米悬赏。点开任意需求包进入独立详情页即可查看验收联系方式并直接抢单承接。
+              所有上架需求包均已由平台初审、全额托管稻米悬赏并附企业合作协议。点开任意需求包即可查看条款、签署双协议承接项目。
             </p>
+            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <ContractToolboxButton label="协议指南与合同工具箱（场景介绍 / 协议模板下载）" />
+            </div>
           </div>
           <div className="sym-head-cluster">
             <StickerBadge name="localism" width={112} rotate={-3} title="世界本地主义" />
@@ -205,6 +209,7 @@ const V2DemandsPlazaPage: React.FC = () => {
                         {DEMAND_STATUS_LABELS[d.status]}
                       </span>
                       <span className="brain-tag">{WORK_MODE_LABELS[d.workMode]}</span>
+                      <ContractStatusBadge demand={d} compact />
                     </div>
                     <span className="brain-reward-tag">{d.rewardAmount} 稻米</span>
                   </div>

@@ -13,6 +13,8 @@ import {
   uploadProofImage,
 } from '../../v2/community/bountyApi';
 import {
+  CONTRACT_TEMPLATE_FILENAMES,
+  ContractAttachment,
   DEMAND_STATUS_LABELS,
   DemandFormPayload,
   DemandWorkMode,
@@ -26,6 +28,8 @@ import {
   applyEnterprise,
   archiveEnterpriseDemandApi,
   createEnterpriseDemandApi,
+  downloadContractTemplate,
+  downloadDemandContract,
   fetchEnterpriseDemands,
   fetchEnterpriseOverview,
   fetchMyEnterprise,
@@ -37,6 +41,13 @@ import {
   updateEnterpriseProfile,
   withdrawEnterpriseDemandApi,
 } from '../../v2/community/enterpriseApi';
+import {
+  ContractDownloadRow,
+  ContractFileUploader,
+  ContractKeyPointsAccordion,
+  ContractStatusBadge,
+  ContractToolboxButton,
+} from '../../v2/community/ContractWidgets';
 import '../../v2/community/brain-shell.css';
 import '../portal-shell.css';
 
@@ -395,6 +406,8 @@ const DemandEditorModal: React.FC<{
   const [tagsText, setTagsText] = useState('');
   const [rewardAmount, setRewardAmount] = useState('100');
   const [deadline, setDeadline] = useState('');
+  const [enterpriseContract, setEnterpriseContract] = useState<ContractAttachment | null>(null);
+  const [downloadingTpl, setDownloadingTpl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -412,6 +425,7 @@ const DemandEditorModal: React.FC<{
       setTagsText(editing.tags.join(', '));
       setRewardAmount(String(editing.rewardAmount));
       setDeadline(editing.deadline ? editing.deadline.slice(0, 10) : '');
+      setEnterpriseContract(editing.enterpriseContract || null);
     } else {
       setTitle('');
       setBackground('');
@@ -423,6 +437,7 @@ const DemandEditorModal: React.FC<{
       setTagsText('');
       setRewardAmount('100');
       setDeadline('');
+      setEnterpriseContract(null);
     }
   }, [open, editing, enterprise]);
 
@@ -445,12 +460,29 @@ const DemandEditorModal: React.FC<{
       tags,
       rewardAmount: parsedReward,
       deadline: deadline ? `${deadline}T23:59:59.000Z` : null,
+      enterpriseContract,
       submitForReview,
     };
   };
 
+  const handleDownloadCooperationTemplate = async () => {
+    setErr(null);
+    setDownloadingTpl(true);
+    try {
+      await downloadContractTemplate('cooperation', CONTRACT_TEMPLATE_FILENAMES.cooperation);
+    } catch (dlErr) {
+      setErr(extractApiError(dlErr, '协议模板下载失败'));
+    } finally {
+      setDownloadingTpl(false);
+    }
+  };
+
   const handleSave = async (submitForReview: boolean) => {
     setErr(null);
+    if (submitForReview && !enterpriseContract) {
+      setErr('提交运营审核前，请先下载模板填写签章并上传《项目合作服务协议》附件（保存草稿可暂不上传）。');
+      return;
+    }
     setBusy(true);
     try {
       const payload = buildPayload(submitForReview);
@@ -606,6 +638,48 @@ const DemandEditorModal: React.FC<{
           />
         </div>
 
+        <div
+          className="brain-form-field"
+          style={{
+            padding: '12px 14px',
+            borderRadius: 12,
+            border: '1px solid #d4dfd5',
+            background: '#f8faf7',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+            <label style={{ margin: 0, fontWeight: 700, color: '#173c2e' }}>
+              企业发包合同附件（提交审核必传）*
+            </label>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              data-testid="demand-download-coop-template-btn"
+              disabled={downloadingTpl}
+              onClick={handleDownloadCooperationTemplate}
+            >
+              {downloadingTpl ? '下载中...' : '下载《项目合作服务协议》参考模板 (.docx)'}
+            </button>
+          </div>
+          <div style={{ fontSize: 12.5, color: '#4d6357', lineHeight: 1.55, marginBottom: 6 }}>
+            请先下载原版《项目合作服务协议（含项目确认单）》，填妥甲方信息、项目交付与验收条款并完成甲方签章（建议导出 PDF 或清晰扫描件），再上传附件。个人接包时将下载您上传的这份合同完成乙方签字回传。
+          </div>
+          <ContractKeyPointsAccordion kind="cooperation" />
+          <ContractFileUploader
+            testIdPrefix="enterprise-demand"
+            label="甲方已签署《项目合作服务协议》附件"
+            helperText="保存草稿可暂不上传；提交运营审核/发布时必须上传单文件附件。"
+            value={enterpriseContract}
+            onChange={setEnterpriseContract}
+            onDownloadExisting={
+              editing && enterpriseContract && editing.enterpriseContract?.url === enterpriseContract.url
+                ? () => downloadDemandContract(editing.id, 'enterprise', enterpriseContract.fileName)
+                : undefined
+            }
+            disabled={busy}
+          />
+        </div>
+
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
           <button type="button" className="brain-btn" onClick={onClose} disabled={busy}>
             取消
@@ -689,6 +763,31 @@ const AcceptanceReviewModal: React.FC<{
         </div>
 
         {err && <div className="brain-alert brain-alert--error" style={{ marginBottom: 14 }}>{err}</div>}
+
+        {(demand.claimerCooperationContract || demand.enterpriseContract) && (
+          <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="enterprise-acceptance-contracts">
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1c4939' }}>对照已签署合同</div>
+            {demand.claimerCooperationContract && (
+              <ContractDownloadRow
+                demandId={demand.id}
+                slot="claimer_cooperation"
+                title="双方已签署《项目合作服务协议》（承接人回传双签版）"
+                subtitle="用于核对交付物与验收标准"
+                attachment={demand.claimerCooperationContract}
+                testId="enterprise-acceptance-download-coop"
+              />
+            )}
+            {demand.enterpriseContract && (
+              <ContractDownloadRow
+                demandId={demand.id}
+                slot="enterprise"
+                title="企业发包原件《项目合作服务协议》"
+                attachment={demand.enterpriseContract}
+                testId="enterprise-acceptance-download-ent"
+              />
+            )}
+          </div>
+        )}
 
         <div className="portal-item" style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: '#5a6d62', marginBottom: 6 }}>成员交付内容</div>
@@ -819,6 +918,10 @@ const EnterpriseWorkbench: React.FC<{
   const handleSubmitReview = async (d: EnterpriseDemandItem) => {
     setError(null);
     setNotice(null);
+    if (!d.enterpriseContract) {
+      setError(`需求包「${d.title}」尚未上传甲方已签署的《项目合作服务协议》附件，请先点击「编辑」上传合同后再提交审核。`);
+      return;
+    }
     try {
       await submitDemandForReviewApi(d.id);
       setNotice(`已提交「${d.title}」审核，并冻结 ${d.rewardAmount} 稻米。`);
@@ -938,6 +1041,7 @@ const EnterpriseWorkbench: React.FC<{
               可用 <strong>{wallet.availableBalance}</strong> 稻米 · 冻结 <strong>{wallet.frozenBalance}</strong> 稻米
             </span>
             <span>{currentUser?.email}</span>
+            <ContractToolboxButton label="协议模板与指南" compact />
             <button
               type="button"
               className="brain-btn brain-btn--primary brain-btn--sm"
@@ -1100,6 +1204,7 @@ const EnterpriseWorkbench: React.FC<{
                                   {DEMAND_STATUS_LABELS[d.status]}
                                 </span>
                                 <span className="brain-tag">{WORK_MODE_LABELS[d.workMode]}</span>
+                                <ContractStatusBadge demand={d} compact />
                                 {overdue && (
                                   <span className="portal-badge portal-badge--rejected">已过期望截止日</span>
                                 )}
@@ -1127,6 +1232,29 @@ const EnterpriseWorkbench: React.FC<{
                           <p style={{ margin: 0, fontSize: 13.5, color: '#42564a', whiteSpace: 'pre-wrap' }}>
                             {d.background}
                           </p>
+
+                          {(d.enterpriseContract || d.claimerCooperationContract) && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                              {d.enterpriseContract && (
+                                <ContractDownloadRow
+                                  demandId={d.id}
+                                  slot="enterprise"
+                                  title="企业已上传《项目合作服务协议》"
+                                  attachment={d.enterpriseContract}
+                                  testId={`ent-download-enterprise-contract-${d.id}`}
+                                />
+                              )}
+                              {d.claimerCooperationContract && (
+                                <ContractDownloadRow
+                                  demandId={d.id}
+                                  slot="claimer_cooperation"
+                                  title="双方已签署《项目合作服务协议》（承接人回传）"
+                                  attachment={d.claimerCooperationContract}
+                                  testId={`ent-download-claimer-cooperation-${d.id}`}
+                                />
+                              )}
+                            </div>
+                          )}
 
                           <div className="portal-item__actions">
                             {(d.status === 'draft' || d.status === 'rejected') && (

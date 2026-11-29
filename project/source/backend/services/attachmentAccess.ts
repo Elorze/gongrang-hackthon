@@ -175,6 +175,14 @@ export async function canReadAttachment(
     return true;
   }
 
+  // Enterprise demand contracts enforce role-based visibility:
+  // - enterprise_contract: public demand viewers, owner, claimer, admin
+  // - claimer_cooperation_contract: owner, claimer, admin
+  // - claimer_agency_contract: claimer, admin
+  if (await canReadEnterpriseDemandContract(urlFragment, userId)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -236,6 +244,51 @@ async function isReferencedInCommunityProofs(urlFragment: string): Promise<boole
       ).catch(() => ({ rows: [] })),
     ]);
     return demandRes.rows.length > 0 || bountyRes.rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function canReadEnterpriseDemandContract(urlFragment: string, userId: string): Promise<boolean> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { pool } = require('../config/db-pg') as {
+      pool?: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> };
+    };
+    if (!pool?.query) return false;
+    const { rows } = await pool.query(
+      `SELECT owner_user_id, claimer_id, status,
+              (enterprise_contract->>'url' = $1) AS is_ent,
+              (claimer_cooperation_contract->>'url' = $1) AS is_coop,
+              (claimer_agency_contract->>'url' = $1) AS is_agency
+       FROM enterprise_demands
+       WHERE enterprise_contract->>'url' = $1
+          OR claimer_cooperation_contract->>'url' = $1
+          OR claimer_agency_contract->>'url' = $1
+       LIMIT 5`,
+      [urlFragment],
+    );
+    if (rows.length === 0) return false;
+
+    const viewer = await User.findById(userId).select('role').lean();
+    const isAdmin = viewer?.role === 'admin';
+    if (isAdmin) return true;
+
+    for (const r of rows) {
+      const isOwner = String(r.owner_user_id) === String(userId);
+      const isClaimer = Boolean(r.claimer_id && String(r.claimer_id) === String(userId));
+      const status = String(r.status || '');
+      if (r.is_ent && (isOwner || isClaimer || ['open', 'claimed', 'submitted', 'completed'].includes(status))) {
+        return true;
+      }
+      if (r.is_coop && (isOwner || isClaimer)) {
+        return true;
+      }
+      if (r.is_agency && isClaimer) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }

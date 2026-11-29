@@ -35,6 +35,7 @@ import {
 import '../../v2/community/brain-shell.css';
 import '../portal-shell.css';
 import { AdminCctiDashboard } from './AdminCctiDashboard';
+import { ContractDownloadRow, ContractStatusBadge } from '../../v2/community/ContractWidgets';
 
 /* ==================== Dedicated /admin/login ==================== */
 
@@ -735,6 +736,7 @@ const AdminOpsShell: React.FC = () => {
                                 {DEMAND_STATUS_LABELS[d.status]}
                               </span>
                               <span className="brain-tag">{WORK_MODE_LABELS[d.workMode]}</span>
+                              <ContractStatusBadge demand={d} compact />
                               <span className={`portal-badge portal-badge--${d.enterprise.status}`}>
                                 {d.enterprise.name}（{ENTERPRISE_STATUS_LABELS[d.enterprise.status]}）
                               </span>
@@ -756,6 +758,41 @@ const AdminOpsShell: React.FC = () => {
                           <div style={{ marginTop: 4 }}><strong>交付物：</strong>{d.deliverables}</div>
                           {d.providedResources && <div style={{ marginTop: 4 }}><strong>企业提供资源：</strong>{d.providedResources}</div>}
                         </div>
+
+                        {(d.enterpriseContract || d.claimerCooperationContract || d.claimerAgencyContract) && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }} data-testid={`admin-contracts-box-${d.id}`}>
+                            {d.enterpriseContract && (
+                              <ContractDownloadRow
+                                demandId={d.id}
+                                slot="enterprise"
+                                title="发包企业上传《项目合作服务协议》"
+                                subtitle={`企业：${d.enterprise.name}`}
+                                attachment={d.enterpriseContract}
+                                testId={`admin-download-enterprise-contract-${d.id}`}
+                              />
+                            )}
+                            {d.claimerCooperationContract && (
+                              <ContractDownloadRow
+                                demandId={d.id}
+                                slot="claimer_cooperation"
+                                title="双方签署《项目合作服务协议》（承接人回传）"
+                                subtitle={d.claimer ? `承接人：${d.claimer.displayName || d.claimer.username}` : undefined}
+                                attachment={d.claimerCooperationContract}
+                                testId={`admin-download-claimer-cooperation-${d.id}`}
+                              />
+                            )}
+                            {d.claimerAgencyContract && (
+                              <ContractDownloadRow
+                                demandId={d.id}
+                                slot="claimer_agency"
+                                title="承接人签署《项目中介服务协议》"
+                                subtitle="共享平台 ↔ 承接人"
+                                attachment={d.claimerAgencyContract}
+                                testId={`admin-download-claimer-agency-${d.id}`}
+                              />
+                            )}
+                          </div>
+                        )}
 
                         {d.proofText && (
                           <div className="brain-alert brain-alert--info" style={{ marginBottom: 8 }}>

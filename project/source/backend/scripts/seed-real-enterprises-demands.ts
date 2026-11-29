@@ -955,6 +955,33 @@ async function seed(): Promise<void> {
           ? new Date(createdAt.getTime() + 10800 * 1000)
           : null;
 
+      const hasEnterpriseContract = ['pending_review', 'open', 'claimed', 'submitted', 'completed'].includes(d.status);
+      const hasClaimerContracts = Boolean(claimerId && ['claimed', 'submitted', 'completed'].includes(d.status));
+      const enterpriseContract = hasEnterpriseContract
+        ? JSON.stringify({
+            url: 'template:cooperation',
+            fileName: `${ent.name}-项目合作服务协议（含项目确认单）.docx`,
+            size: 8498,
+            uploadedAt: createdAt.toISOString(),
+          })
+        : null;
+      const claimerCooperationContract = hasClaimerContracts
+        ? JSON.stringify({
+            url: 'template:cooperation',
+            fileName: `${ent.name}-项目合作服务协议（双签归档）.docx`,
+            size: 8498,
+            uploadedAt: (claimedAt || createdAt).toISOString(),
+          })
+        : null;
+      const claimerAgencyContract = hasClaimerContracts
+        ? JSON.stringify({
+            url: 'template:agency',
+            fileName: '项目中介服务协议（含项目介绍确认单）-已签署.docx',
+            size: 41666,
+            uploadedAt: (claimedAt || createdAt).toISOString(),
+          })
+        : null;
+
       const inserted = await client.query(
         `INSERT INTO enterprise_demands
           (enterprise_id, owner_user_id, title, background, work_mode, deliverables,
@@ -962,14 +989,18 @@ async function seed(): Promise<void> {
            reward_amount, escrow_amount, deadline, status,
            admin_review_note, admin_reviewed_by, admin_reviewed_at,
            claimer_id, proof_text, proof_images, proof_link, review_note,
-           claimed_at, submitted_at, completed_at, created_at, updated_at)
+           claimed_at, submitted_at, completed_at,
+           enterprise_contract, claimer_cooperation_contract, claimer_agency_contract,
+           created_at, updated_at)
          VALUES
           ($1, $2, $3, $4, $5, $6,
            $7, $8, $9, $10,
            $11, $12, $13, $14,
            $15, $16, $17,
            $18, $19, '[]'::jsonb, $20, $21,
-           $22, $23, $24, $25, $26)
+           $22, $23, $24,
+           $25::jsonb, $26::jsonb, $27::jsonb,
+           $28, $29)
          RETURNING id`,
         [
           enterpriseId,
@@ -996,6 +1027,9 @@ async function seed(): Promise<void> {
           claimedAt,
           submittedAt,
           completedAt,
+          enterpriseContract,
+          claimerCooperationContract,
+          claimerAgencyContract,
           createdAt,
           completedAt || submittedAt || claimedAt || adminReviewedAt || createdAt,
         ],

@@ -20,6 +20,16 @@ export type EnterpriseDemandStatus =
   | 'completed'
   | 'cancelled';
 
+export type ContractTemplateKey = 'guide' | 'cooperation' | 'agency';
+export type ContractSlot = 'enterprise' | 'claimer_cooperation' | 'claimer_agency';
+
+export interface ContractAttachment {
+  url: string;
+  fileName: string;
+  size: number | null;
+  uploadedAt: string;
+}
+
 export interface EnterpriseProfileItem {
   id: string;
   userId: string;
@@ -79,6 +89,11 @@ export interface EnterpriseDemandItem {
   claimedAt: string | null;
   submittedAt: string | null;
   completedAt: string | null;
+  enterpriseContract: ContractAttachment | null;
+  claimerCooperationContract: ContractAttachment | null;
+  claimerAgencyContract: ContractAttachment | null;
+  hasEnterpriseContract: boolean;
+  hasClaimerContracts: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -210,13 +225,104 @@ export async function fetchPublicDemandDetail(id: string): Promise<EnterpriseDem
   return res.data.demand;
 }
 
-export async function claimDemand(id: string): Promise<EnterpriseDemandItem> {
+export async function claimDemand(
+  id: string,
+  payload: {
+    cooperationContract: ContractAttachment;
+    agencyContract: ContractAttachment;
+  },
+): Promise<EnterpriseDemandItem> {
   const res = await axios.post<{ demand: EnterpriseDemandItem }>(
     `/api/demands/${encodeURIComponent(id)}/claim`,
-    {},
+    payload,
     { headers: authHeaders() },
   );
   return res.data.demand;
+}
+
+export async function uploadContractFile(file: File): Promise<ContractAttachment> {
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await axios.post<{
+    url: string;
+    originalName?: string;
+    size?: number;
+  }>('/api/uploads', formData, {
+    headers: {
+      ...authHeaders(),
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return {
+    url: res.data.url,
+    fileName: res.data.originalName || file.name,
+    size: typeof res.data.size === 'number' ? res.data.size : file.size,
+    uploadedAt: new Date().toISOString(),
+  };
+}
+
+function parseFilenameFromContentDisposition(header: string | undefined, fallback: string): string {
+  if (!header) return fallback;
+  const utf8Match = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return fallback;
+    }
+  }
+  const plainMatch = header.match(/filename="([^"]+)"/i);
+  if (plainMatch?.[1]) return plainMatch[1];
+  return fallback;
+}
+
+function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+}
+
+async function downloadAuthenticatedFile(url: string, fallbackName: string): Promise<void> {
+  const res = await axios.get<Blob>(url, {
+    headers: authHeaders(),
+    responseType: 'blob',
+  });
+  const disposition = (res.headers as Record<string, string | undefined>)['content-disposition'];
+  const finalName = parseFilenameFromContentDisposition(disposition, fallbackName);
+  triggerBrowserBlobDownload(res.data, finalName);
+}
+
+export const CONTRACT_TEMPLATE_FILENAMES: Record<ContractTemplateKey, string> = {
+  guide: '场景介绍.docx',
+  cooperation: '项目合作服务协议（含项目确认单）.docx',
+  agency: '项目中介服务协议（含项目介绍确认单）.docx',
+};
+
+export async function downloadContractTemplate(
+  key: ContractTemplateKey,
+  fallbackName?: string,
+): Promise<void> {
+  await downloadAuthenticatedFile(
+    `/api/demands/contract-templates/${encodeURIComponent(key)}`,
+    fallbackName || CONTRACT_TEMPLATE_FILENAMES[key],
+  );
+}
+
+export async function downloadDemandContract(
+  demandId: string,
+  slot: ContractSlot,
+  fallbackName: string,
+): Promise<void> {
+  await downloadAuthenticatedFile(
+    `/api/demands/${encodeURIComponent(demandId)}/contracts/${encodeURIComponent(slot)}`,
+    fallbackName,
+  );
 }
 
 export async function abandonDemand(id: string): Promise<EnterpriseDemandItem> {
@@ -313,6 +419,7 @@ export interface DemandFormPayload {
   tags: string[];
   rewardAmount: number;
   deadline?: string | null;
+  enterpriseContract?: ContractAttachment | null;
   submitForReview?: boolean;
 }
 

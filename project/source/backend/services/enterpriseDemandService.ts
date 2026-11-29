@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import type { Pool, PoolClient } from 'pg';
 import {
   BountyServiceError,
@@ -30,6 +32,61 @@ export type EnterpriseDemandStatus =
   | 'submitted'
   | 'completed'
   | 'cancelled';
+
+export type ContractTemplateKey = 'guide' | 'cooperation' | 'agency';
+export type ContractSlot = 'enterprise' | 'claimer_cooperation' | 'claimer_agency';
+
+export interface ContractAttachment {
+  url: string;
+  fileName: string;
+  size: number | null;
+  uploadedAt: string;
+}
+
+export interface ContractTemplateDescriptor {
+  key: ContractTemplateKey;
+  diskName: string;
+  downloadName: string;
+  contentType: string;
+}
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export const CONTRACT_TEMPLATES: Record<ContractTemplateKey, ContractTemplateDescriptor> = {
+  guide: {
+    key: 'guide',
+    diskName: 'scene-guide.docx',
+    downloadName: '场景介绍.docx',
+    contentType: DOCX_MIME,
+  },
+  cooperation: {
+    key: 'cooperation',
+    diskName: 'cooperation-agreement.docx',
+    downloadName: '项目合作服务协议（含项目确认单）.docx',
+    contentType: DOCX_MIME,
+  },
+  agency: {
+    key: 'agency',
+    diskName: 'agency-agreement.docx',
+    downloadName: '项目中介服务协议（含项目介绍确认单）.docx',
+    contentType: DOCX_MIME,
+  },
+};
+
+export function resolveContractTemplateFile(key: string): {
+  descriptor: ContractTemplateDescriptor;
+  filePath: string;
+} {
+  if (key !== 'guide' && key !== 'cooperation' && key !== 'agency') {
+    throw new BountyServiceError(404, 'TEMPLATE_NOT_FOUND', '未找到对应的协议模板');
+  }
+  const descriptor = CONTRACT_TEMPLATES[key];
+  const filePath = path.resolve(__dirname, '../assets/contracts', descriptor.diskName);
+  if (!fs.existsSync(filePath)) {
+    throw new BountyServiceError(500, 'TEMPLATE_MISSING', '服务端协议模板文件缺失，请联系管理员');
+  }
+  return { descriptor, filePath };
+}
 
 export interface EnterpriseProfileItem {
   id: string;
@@ -90,6 +147,11 @@ export interface EnterpriseDemandItem {
   claimedAt: string | null;
   submittedAt: string | null;
   completedAt: string | null;
+  enterpriseContract: ContractAttachment | null;
+  claimerCooperationContract: ContractAttachment | null;
+  claimerAgencyContract: ContractAttachment | null;
+  hasEnterpriseContract: boolean;
+  hasClaimerContracts: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -97,6 +159,84 @@ export interface EnterpriseDemandItem {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_ORG_TYPES = new Set<EnterpriseOrgType>(['local_merchant', 'creative_coop', 'partner_company', 'village_org']);
 const VALID_WORK_MODES = new Set<DemandWorkMode>(['remote', 'onsite', 'hybrid']);
+const CONTRACT_UPLOAD_URL_REGEX = /^\/api\/uploads\/[A-Za-z0-9._-]{1,128}\.(docx|doc|pdf|jpg|jpeg|png|webp)$/i;
+const CONTRACT_TEMPLATE_URL_REGEX = /^template:(cooperation|agency)$/;
+
+function sanitizeContractFileName(raw: unknown, fallback: string): string {
+  const cleaned = typeof raw === 'string'
+    ? raw.replace(/[/\\<>:"|?*\x00-\x1f]/g, '_').trim().slice(0, 160)
+    : '';
+  return cleaned || fallback;
+}
+
+function parseStoredContractAttachment(raw: unknown): ContractAttachment | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+  if (!url) return null;
+  if (!CONTRACT_UPLOAD_URL_REGEX.test(url) && !CONTRACT_TEMPLATE_URL_REGEX.test(url)) {
+    return null;
+  }
+  const fallbackName = url.startsWith('template:agency')
+    ? CONTRACT_TEMPLATES.agency.downloadName
+    : url.startsWith('template:cooperation')
+      ? CONTRACT_TEMPLATES.cooperation.downloadName
+      : path.basename(url);
+  const sizeVal = typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size >= 0
+    ? Math.floor(obj.size)
+    : null;
+  const uploadedAt = typeof obj.uploadedAt === 'string' && obj.uploadedAt.trim()
+    ? obj.uploadedAt.trim()
+    : new Date().toISOString();
+  return {
+    url,
+    fileName: sanitizeContractFileName(obj.fileName, fallbackName),
+    size: sizeVal,
+    uploadedAt,
+  };
+}
+
+function sanitizeContractAttachmentInput(
+  raw: unknown,
+  fieldLabel: string,
+  allowedExistingTemplateUrl?: string | null,
+): ContractAttachment | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw !== 'object') {
+    throw new BountyServiceError(400, 'INVALID_CONTRACT', `${fieldLabel}附件格式无效`);
+  }
+  const obj = raw as Record<string, unknown>;
+  const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+  const isUploaded = CONTRACT_UPLOAD_URL_REGEX.test(url);
+  const isPreservedTemplate = Boolean(
+    allowedExistingTemplateUrl &&
+    CONTRACT_TEMPLATE_URL_REGEX.test(allowedExistingTemplateUrl) &&
+    url === allowedExistingTemplateUrl,
+  );
+  if (!isUploaded && !isPreservedTemplate) {
+    throw new BountyServiceError(
+      400,
+      'INVALID_CONTRACT_FILE',
+      `${fieldLabel}附件仅支持通过平台上传的 Word(.docx/.doc)、PDF 或清晰扫描图片(.jpg/.png/.webp)`,
+    );
+  }
+  const fallbackName = isPreservedTemplate
+    ? (url === 'template:agency' ? CONTRACT_TEMPLATES.agency.downloadName : CONTRACT_TEMPLATES.cooperation.downloadName)
+    : path.basename(url);
+  const sizeVal = typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size >= 0
+    ? Math.floor(obj.size)
+    : null;
+  const uploadedAt = typeof obj.uploadedAt === 'string' && !Number.isNaN(Date.parse(obj.uploadedAt))
+    ? new Date(obj.uploadedAt).toISOString()
+    : new Date().toISOString();
+
+  return {
+    url,
+    fileName: sanitizeContractFileName(obj.fileName, fallbackName),
+    size: sizeVal,
+    uploadedAt,
+  };
+}
 
 function assertUuid(id: string, code = 'NOT_FOUND', msg = '记录不存在'): string {
   const trimmed = (id || '').trim();
@@ -215,9 +355,15 @@ function formatEnterpriseRow(
   return item;
 }
 
+interface DemandViewerContext {
+  userId?: string;
+  isAdmin?: boolean;
+}
+
 function formatDemandRow(
   row: Record<string, unknown>,
   usersMap: Map<string, UserSummary>,
+  viewer?: DemandViewerContext,
 ): EnterpriseDemandItem {
   const ownerUserId = String(row.owner_user_id);
   const claimerId = row.claimer_id ? String(row.claimer_id) : null;
@@ -229,6 +375,14 @@ function formatDemandRow(
   const tags = Array.isArray(rawTags)
     ? rawTags.filter((v): v is string => typeof v === 'string')
     : [];
+
+  const isAdmin = Boolean(viewer?.isAdmin);
+  const isOwner = Boolean(viewer?.userId && ownerUserId === viewer.userId);
+  const isClaimer = Boolean(viewer?.userId && claimerId && claimerId === viewer.userId);
+
+  const entContract = parseStoredContractAttachment(row.enterprise_contract);
+  const coopContract = parseStoredContractAttachment(row.claimer_cooperation_contract);
+  const agencyContract = parseStoredContractAttachment(row.claimer_agency_contract);
 
   return {
     id: String(row.id),
@@ -268,6 +422,11 @@ function formatDemandRow(
     claimedAt: toIso(row.claimed_at),
     submittedAt: toIso(row.submitted_at),
     completedAt: toIso(row.completed_at),
+    enterpriseContract: entContract,
+    claimerCooperationContract: (isAdmin || isOwner || isClaimer) ? coopContract : null,
+    claimerAgencyContract: (isAdmin || isClaimer) ? agencyContract : null,
+    hasEnterpriseContract: Boolean(entContract),
+    hasClaimerContracts: Boolean(coopContract && agencyContract),
     createdAt: toIso(row.created_at) || new Date().toISOString(),
     updatedAt: toIso(row.updated_at) || new Date().toISOString(),
   };
@@ -285,7 +444,10 @@ const DEMAND_SELECT_SQL = `
   JOIN enterprise_profiles e ON e.id = d.enterprise_id
 `;
 
-async function enrichDemands(rows: Record<string, unknown>[]): Promise<EnterpriseDemandItem[]> {
+async function enrichDemands(
+  rows: Record<string, unknown>[],
+  viewer?: DemandViewerContext,
+): Promise<EnterpriseDemandItem[]> {
   if (rows.length === 0) return [];
   const ids: Array<string | null> = [];
   for (const r of rows) {
@@ -293,7 +455,7 @@ async function enrichDemands(rows: Record<string, unknown>[]): Promise<Enterpris
     if (r.claimer_id) ids.push(String(r.claimer_id));
   }
   const usersMap = await loadUsersMap(ids);
-  return rows.map((r) => formatDemandRow(r, usersMap));
+  return rows.map((r) => formatDemandRow(r, usersMap, viewer));
 }
 
 async function fetchDemandByIdWithJoin(clientOrPool: Pool | PoolClient, id: string): Promise<Record<string, unknown> | null> {
@@ -345,18 +507,22 @@ function validateEnterpriseInput(input: {
   };
 }
 
-function validateDemandInput(input: {
-  title?: unknown;
-  background?: unknown;
-  workMode?: unknown;
-  deliverables?: unknown;
-  providedResources?: unknown;
-  acceptanceLead?: unknown;
-  acceptanceContact?: unknown;
-  tags?: unknown;
-  rewardAmount?: unknown;
-  deadline?: unknown;
-}) {
+function validateDemandInput(
+  input: {
+    title?: unknown;
+    background?: unknown;
+    workMode?: unknown;
+    deliverables?: unknown;
+    providedResources?: unknown;
+    acceptanceLead?: unknown;
+    acceptanceContact?: unknown;
+    tags?: unknown;
+    rewardAmount?: unknown;
+    deadline?: unknown;
+    enterpriseContract?: unknown;
+  },
+  existingEnterpriseContractUrl?: string | null,
+) {
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   if (title.length < 2 || title.length > 100) {
     throw new BountyServiceError(400, 'INVALID_TITLE', '需求标题需为 2 至 100 个字符');
@@ -387,6 +553,10 @@ function validateDemandInput(input: {
   const rewardAmount = parsePositiveIntAmount(input.rewardAmount, '稻米悬赏金额');
   const tags = sanitizeTags(input.tags);
   const deadline = parseDeadline(input.deadline);
+  const hasContractField = Object.prototype.hasOwnProperty.call(input, 'enterpriseContract');
+  const enterpriseContract = hasContractField
+    ? sanitizeContractAttachmentInput(input.enterpriseContract, '《项目合作服务协议》', existingEnterpriseContractUrl)
+    : undefined;
 
   return {
     title,
@@ -399,6 +569,7 @@ function validateDemandInput(input: {
     tags,
     rewardAmount,
     deadline,
+    enterpriseContract,
   };
 }
 
@@ -633,7 +804,7 @@ export async function listMyEnterpriseDemands(
      LIMIT 100`,
     params,
   );
-  return enrichDemands(res.rows);
+  return enrichDemands(res.rows, { userId });
 }
 
 export async function createEnterpriseDemand(
@@ -642,6 +813,15 @@ export async function createEnterpriseDemand(
   submitForReview = false,
 ): Promise<{ demand: EnterpriseDemandItem; wallet: WalletSnapshot }> {
   const clean = validateDemandInput(input);
+  const enterpriseContract = clean.enterpriseContract ?? null;
+
+  if (submitForReview && !enterpriseContract) {
+    throw new BountyServiceError(
+      400,
+      'CONTRACT_REQUIRED',
+      '提交审核前请先上传甲方已签署的《项目合作服务协议》附件',
+    );
+  }
 
   const { demandRow, wallet } = await withTransaction(async (client) => {
     const enterprise = await requireApprovedEnterprise(client, userId);
@@ -679,8 +859,8 @@ export async function createEnterpriseDemand(
       `INSERT INTO enterprise_demands
         (enterprise_id, owner_user_id, title, background, work_mode, deliverables,
          provided_resources, acceptance_lead, acceptance_contact, tags,
-         reward_amount, escrow_amount, deadline, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         reward_amount, escrow_amount, deadline, status, enterprise_contract)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
        RETURNING id`,
       [
         enterprise.id,
@@ -697,6 +877,7 @@ export async function createEnterpriseDemand(
         escrowAmount,
         clean.deadline,
         status,
+        enterpriseContract ? JSON.stringify(enterpriseContract) : null,
       ],
     );
     const demandId = String(inserted.rows[0].id);
@@ -713,7 +894,7 @@ export async function createEnterpriseDemand(
     return { demandRow: fullRow!, wallet: walletSnapshot };
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return { demand, wallet };
 }
 
@@ -723,7 +904,6 @@ export async function updateEnterpriseDemand(
   input: Record<string, unknown>,
 ): Promise<EnterpriseDemandItem> {
   const id = assertUuid(demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
-  const clean = validateDemandInput(input);
 
   const demandRow = await withTransaction(async (client) => {
     await requireApprovedEnterprise(client, userId);
@@ -739,6 +919,12 @@ export async function updateEnterpriseDemand(
       throw new BountyServiceError(409, 'INVALID_STATUS', '仅草稿或已退回的需求包支持编辑');
     }
 
+    const existingContract = parseStoredContractAttachment(existing.enterprise_contract);
+    const clean = validateDemandInput(input, existingContract?.url || null);
+    const nextContract = clean.enterpriseContract !== undefined
+      ? clean.enterpriseContract
+      : existingContract;
+
     await client.query(
       `UPDATE enterprise_demands
        SET title = $2,
@@ -751,6 +937,7 @@ export async function updateEnterpriseDemand(
            tags = $9,
            reward_amount = $10,
            deadline = $11,
+           enterprise_contract = $12::jsonb,
            updated_at = NOW()
        WHERE id = $1`,
       [
@@ -765,12 +952,13 @@ export async function updateEnterpriseDemand(
         clean.tags,
         clean.rewardAmount,
         clean.deadline,
+        nextContract ? JSON.stringify(nextContract) : null,
       ],
     );
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return demand;
 }
 
@@ -820,6 +1008,13 @@ export async function submitEnterpriseDemandForReview(
     if (existing.status !== 'draft' && existing.status !== 'rejected') {
       throw new BountyServiceError(409, 'INVALID_STATUS', '仅草稿或已退回的需求包可提交审核');
     }
+    if (!parseStoredContractAttachment(existing.enterprise_contract)) {
+      throw new BountyServiceError(
+        400,
+        'CONTRACT_REQUIRED',
+        '请先编辑需求包并上传甲方已签署的《项目合作服务协议》附件，再提交运营审核',
+      );
+    }
     if (toNumber(existing.escrow_amount) !== 0) {
       throw new BountyServiceError(409, 'ESCROW_ALREADY_LOCKED', '该需求包资金已在托管中');
     }
@@ -866,7 +1061,7 @@ export async function submitEnterpriseDemandForReview(
     };
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return { demand, wallet };
 }
 
@@ -931,7 +1126,7 @@ export async function withdrawEnterpriseDemand(
     };
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return { demand, wallet };
 }
 
@@ -1035,6 +1230,8 @@ export async function reviewEnterpriseDemandSubmission(
              proof_images = '[]'::jsonb,
              proof_link = NULL,
              submitted_at = NULL,
+             claimer_cooperation_contract = NULL,
+             claimer_agency_contract = NULL,
              review_note = $2,
              updated_at = NOW()
          WHERE id = $1`,
@@ -1049,7 +1246,7 @@ export async function reviewEnterpriseDemandSubmission(
     };
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return { demand, wallet };
 }
 
@@ -1115,6 +1312,7 @@ export async function getPublicDemandsSummary(userId: string): Promise<{
 
 export async function listPublicDemands(opts: {
   userId: string;
+  isAdmin?: boolean;
   status?: string;
   workMode?: string;
   enterpriseId?: string;
@@ -1173,7 +1371,7 @@ export async function listPublicDemands(opts: {
      LIMIT $${params.length}`,
     params,
   );
-  return enrichDemands(res.rows);
+  return enrichDemands(res.rows, { userId: opts.userId, isAdmin: opts.isAdmin });
 }
 
 export async function getPublicDemandById(userId: string, demandId: string, isAdmin = false): Promise<EnterpriseDemandItem> {
@@ -1188,12 +1386,42 @@ export async function getPublicDemandById(userId: string, demandId: string, isAd
   if (!isAdmin && !isOwner && !isClaimer && !['open', 'claimed', 'submitted', 'completed'].includes(status)) {
     throw new BountyServiceError(404, 'DEMAND_NOT_FOUND', '需求包暂未公开上架');
   }
-  const [demand] = await enrichDemands([row]);
+  const [demand] = await enrichDemands([row], { userId, isAdmin });
   return demand;
 }
 
-export async function claimEnterpriseDemand(userId: string, demandId: string): Promise<EnterpriseDemandItem> {
+export async function claimEnterpriseDemand(
+  userId: string,
+  demandId: string,
+  contracts?: {
+    cooperationContract?: unknown;
+    agencyContract?: unknown;
+  },
+): Promise<EnterpriseDemandItem> {
   const id = assertUuid(demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
+  const cooperationContract = sanitizeContractAttachmentInput(
+    contracts?.cooperationContract,
+    '双方已签署《项目合作服务协议》',
+  );
+  if (!cooperationContract) {
+    throw new BountyServiceError(
+      400,
+      'CONTRACT_REQUIRED',
+      '完成接包前请先上传双方已签署的《项目合作服务协议》附件',
+    );
+  }
+  const agencyContract = sanitizeContractAttachmentInput(
+    contracts?.agencyContract,
+    '已签署《项目中介服务协议》',
+  );
+  if (!agencyContract) {
+    throw new BountyServiceError(
+      400,
+      'CONTRACT_REQUIRED',
+      '完成接包前请先上传已签署的《项目中介服务协议》附件',
+    );
+  }
+
   const demandRow = await withTransaction(async (client) => {
     const res = await client.query(
       `SELECT d.*, e.status AS ent_status
@@ -1222,14 +1450,16 @@ export async function claimEnterpriseDemand(userId: string, demandId: string): P
        SET status = 'claimed',
            claimer_id = $2,
            claimed_at = NOW(),
+           claimer_cooperation_contract = $3::jsonb,
+           claimer_agency_contract = $4::jsonb,
            review_note = NULL,
            updated_at = NOW()
        WHERE id = $1`,
-      [id, userId],
+      [id, userId, JSON.stringify(cooperationContract), JSON.stringify(agencyContract)],
     );
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return demand;
 }
 
@@ -1254,13 +1484,15 @@ export async function abandonEnterpriseDemand(userId: string, demandId: string):
            proof_images = '[]'::jsonb,
            proof_link = NULL,
            submitted_at = NULL,
+           claimer_cooperation_contract = NULL,
+           claimer_agency_contract = NULL,
            updated_at = NOW()
        WHERE id = $1`,
       [id],
     );
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return demand;
 }
 
@@ -1304,8 +1536,81 @@ export async function submitEnterpriseDemandProof(
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { userId });
   return demand;
+}
+
+export interface ResolvedDemandContractDownload {
+  attachment: ContractAttachment;
+  templateFilePath?: string;
+  uploadFileName?: string;
+}
+
+export async function resolveDemandContractDownload(
+  userId: string,
+  isAdmin: boolean,
+  demandId: string,
+  slot: string,
+): Promise<ResolvedDemandContractDownload> {
+  if (slot !== 'enterprise' && slot !== 'claimer_cooperation' && slot !== 'claimer_agency') {
+    throw new BountyServiceError(404, 'CONTRACT_SLOT_NOT_FOUND', '无效的合同附件类型');
+  }
+  const id = assertUuid(demandId, 'DEMAND_NOT_FOUND', '需求包不存在');
+  const res = await pool.query(
+    `SELECT id, owner_user_id, claimer_id, status,
+            enterprise_contract, claimer_cooperation_contract, claimer_agency_contract
+     FROM enterprise_demands
+     WHERE id = $1`,
+    [id],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new BountyServiceError(404, 'DEMAND_NOT_FOUND', '需求包不存在');
+  }
+
+  const status = String(row.status) as EnterpriseDemandStatus;
+  const isOwner = String(row.owner_user_id) === userId;
+  const isClaimer = Boolean(row.claimer_id && String(row.claimer_id) === userId);
+
+  if (slot === 'enterprise') {
+    const canViewDemand = isAdmin || isOwner || isClaimer || ['open', 'claimed', 'submitted', 'completed'].includes(status);
+    if (!canViewDemand) {
+      throw new BountyServiceError(403, 'CONTRACT_FORBIDDEN', '您无权查看该需求包的企业合同');
+    }
+  } else if (slot === 'claimer_cooperation') {
+    if (!isAdmin && !isOwner && !isClaimer) {
+      throw new BountyServiceError(403, 'CONTRACT_FORBIDDEN', '仅承接成员、发包企业及平台管理员可下载双方签署的合作协议');
+    }
+  } else if (slot === 'claimer_agency') {
+    if (!isAdmin && !isClaimer) {
+      throw new BountyServiceError(403, 'CONTRACT_FORBIDDEN', '仅承接成员本人及平台管理员可下载项目中介服务协议');
+    }
+  }
+
+  const rawColumn = slot === 'enterprise'
+    ? row.enterprise_contract
+    : slot === 'claimer_cooperation'
+      ? row.claimer_cooperation_contract
+      : row.claimer_agency_contract;
+  const attachment = parseStoredContractAttachment(rawColumn);
+  if (!attachment) {
+    throw new BountyServiceError(404, 'CONTRACT_NOT_FOUND', '该需求包暂未上传对应的合同附件');
+  }
+
+  if (attachment.url === 'template:cooperation') {
+    const { filePath } = resolveContractTemplateFile('cooperation');
+    return { attachment, templateFilePath: filePath };
+  }
+  if (attachment.url === 'template:agency') {
+    const { filePath } = resolveContractTemplateFile('agency');
+    return { attachment, templateFilePath: filePath };
+  }
+
+  const match = attachment.url.match(/^\/api\/uploads\/([A-Za-z0-9._-]{1,128})$/);
+  if (!match) {
+    throw new BountyServiceError(404, 'CONTRACT_NOT_FOUND', '合同附件存储地址无效');
+  }
+  return { attachment, uploadFileName: match[1] };
 }
 
 /* ==================== Admin Operations (/api/admin/ops) ==================== */
@@ -1630,7 +1935,7 @@ export async function listAdminDemands(status?: string, q?: string): Promise<Ent
      LIMIT 100`,
     params,
   );
-  return enrichDemands(res.rows);
+  return enrichDemands(res.rows, { isAdmin: true });
 }
 
 export async function adminReviewDemand(
@@ -1715,7 +2020,7 @@ export async function adminReviewDemand(
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { isAdmin: true });
   return demand;
 }
 
@@ -1780,7 +2085,7 @@ export async function adminTakedownDemand(
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { isAdmin: true });
   return demand;
 }
 
@@ -1872,6 +2177,6 @@ export async function adminFallbackReviewDemand(
     return (await fetchDemandByIdWithJoin(client, id))!;
   });
 
-  const [demand] = await enrichDemands([demandRow]);
+  const [demand] = await enrichDemands([demandRow], { isAdmin: true });
   return demand;
 }

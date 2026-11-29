@@ -3,16 +3,27 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { extractApiError, formatDateTime } from './bountyApi';
 import {
+  CONTRACT_TEMPLATE_FILENAMES,
+  ContractAttachment,
   DEMAND_STATUS_LABELS,
   EnterpriseDemandItem,
   ORG_TYPE_LABELS,
   WORK_MODE_LABELS,
   abandonDemand,
   claimDemand,
+  downloadContractTemplate,
+  downloadDemandContract,
   fetchPublicDemandDetail,
   formatShortDate,
   isDeadlineOverdue,
 } from './enterpriseApi';
+import {
+  ContractDownloadRow,
+  ContractFileUploader,
+  ContractKeyPointsAccordion,
+  ContractStatusBadge,
+  ContractToolboxButton,
+} from './ContractWidgets';
 import './brain-shell.css';
 import ProofImage, { useResolvedProofUrl } from './ProofImage';
 
@@ -22,6 +33,327 @@ const SignedProofThumbLink: React.FC<{ src: string; alt: string }> = ({ src, alt
     <a href={resolved} target="_blank" rel="noreferrer" className="brain-proof-thumb">
       <ProofImage src={src} alt={alt} />
     </a>
+  );
+};
+
+/* ==================== Claim Contract Signing Modal ==================== */
+
+const ClaimContractModal: React.FC<{
+  open: boolean;
+  demand: EnterpriseDemandItem;
+  onClose: () => void;
+  onClaimed: (updated: EnterpriseDemandItem) => void;
+}> = ({ open, demand, onClose, onClaimed }) => {
+  const [cooperationContract, setCooperationContract] = useState<ContractAttachment | null>(null);
+  const [agencyContract, setAgencyContract] = useState<ContractAttachment | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [downloadingStep, setDownloadingStep] = useState<'enterprise' | 'agency' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setCooperationContract(null);
+    setAgencyContract(null);
+    setAgreed(false);
+    setErr(null);
+  }, [open, demand.id]);
+
+  if (!open) return null;
+
+  const handleDownloadEnterpriseContract = async () => {
+    setErr(null);
+    setDownloadingStep('enterprise');
+    try {
+      if (demand.enterpriseContract) {
+        await downloadDemandContract(demand.id, 'enterprise', demand.enterpriseContract.fileName);
+      } else {
+        await downloadContractTemplate('cooperation', CONTRACT_TEMPLATE_FILENAMES.cooperation);
+      }
+    } catch (dlErr) {
+      setErr(extractApiError(dlErr, '下载企业合作协议失败'));
+    } finally {
+      setDownloadingStep(null);
+    }
+  };
+
+  const handleDownloadAgencyTemplate = async () => {
+    setErr(null);
+    setDownloadingStep('agency');
+    try {
+      await downloadContractTemplate('agency', CONTRACT_TEMPLATE_FILENAMES.agency);
+    } catch (dlErr) {
+      setErr(extractApiError(dlErr, '下载项目中介服务协议模板失败'));
+    } finally {
+      setDownloadingStep(null);
+    }
+  };
+
+  const canSubmit = Boolean(cooperationContract && agencyContract && agreed && !busy);
+
+  const handleConfirmClaim = async () => {
+    setErr(null);
+    if (!cooperationContract) {
+      setErr('请先上传双方已签署的《项目合作服务协议》附件');
+      return;
+    }
+    if (!agencyContract) {
+      setErr('请先上传已签署的《项目中介服务协议》附件');
+      return;
+    }
+    if (!agreed) {
+      setErr('请勾选确认已阅读并签署两份协议');
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await claimDemand(demand.id, {
+        cooperationContract,
+        agencyContract,
+      });
+      onClaimed(updated);
+      onClose();
+    } catch (claimErr) {
+      setErr(extractApiError(claimErr, '提交合同并承接失败'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="签署双协议并承接需求包"
+      data-testid="claim-contract-modal"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(17, 36, 28, 0.5)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+        zIndex: 1200,
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        style={{
+          background: '#fdfcf8',
+          borderRadius: 16,
+          border: '1px solid #d4dfd5',
+          maxWidth: 740,
+          width: '100%',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          padding: '22px 24px',
+          boxShadow: '0 24px 60px rgba(17, 36, 28, 0.24)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+          <div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', color: '#4c705d' }}>
+              STEP-BY-STEP CONTRACT SIGNING · 接包签约闭环
+            </div>
+            <h2 style={{ margin: '4px 0 0', fontSize: 20, color: '#16382b' }}>
+              签署两份协议并承接：{demand.title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="brain-btn brain-btn--sm"
+            data-testid="claim-modal-close-btn"
+            disabled={busy}
+            onClick={onClose}
+          >
+            关闭
+          </button>
+        </div>
+
+        <div className="brain-alert brain-alert--info" style={{ marginBottom: 16 }}>
+          为保障发包企业与承接成员双方权益，请先下载查阅并签署以下两份合同附件。<strong>两份附件全部上传并勾选确认后</strong>，即可一键完成接包进入「进行中」。
+        </div>
+
+        {err && <div className="brain-alert brain-alert--error" style={{ marginBottom: 14 }}>{err}</div>}
+
+        {/* Step 1: Cooperation Agreement with Enterprise */}
+        <section
+          style={{
+            border: '1px solid #d5e0d7',
+            borderRadius: 12,
+            padding: '14px 16px',
+            background: '#ffffff',
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: '#1c4939',
+                  color: '#f5f3e9',
+                  marginRight: 8,
+                }}
+              >
+                步骤 1
+              </span>
+              <strong style={{ fontSize: 14.5, color: '#173c2e' }}>
+                与发包企业签署《项目合作服务协议（含项目确认单）》
+              </strong>
+            </div>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              data-testid="claim-download-enterprise-contract"
+              disabled={downloadingStep !== null}
+              onClick={handleDownloadEnterpriseContract}
+            >
+              {downloadingStep === 'enterprise'
+                ? '下载中...'
+                : demand.enterpriseContract
+                  ? '下载企业已签合作协议'
+                  : '下载标准合作协议模板'}
+            </button>
+          </div>
+
+          <p style={{ margin: '8px 0 4px', fontSize: 12.5, color: '#4d6357', lineHeight: 1.6 }}>
+            {demand.enterpriseContract
+              ? `请先下载「${demand.enterprise.name}」上传的合同附件（${demand.enterpriseContract.fileName}），核对条款后在乙方处签字（请勿擅自修改甲方条款），再上传双签版附件。`
+              : '该历史需求暂未附带企业定制件，已为你提供标准《项目合作服务协议》模板下载，请与验收负责人核对条款并签字后上传。'}
+          </p>
+
+          <ContractKeyPointsAccordion kind="cooperation" />
+
+          <ContractFileUploader
+            testIdPrefix="claim-cooperation"
+            label="上传双方已签署《项目合作服务协议》*"
+            helperText="单文件上传（推荐 PDF / Word / 清晰签字扫描图），作为双方履约与验收依据。"
+            value={cooperationContract}
+            onChange={setCooperationContract}
+            disabled={busy}
+          />
+        </section>
+
+        {/* Step 2: Agency Agreement with Platform */}
+        <section
+          style={{
+            border: '1px solid #d5e0d7',
+            borderRadius: 12,
+            padding: '14px 16px',
+            background: '#ffffff',
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: '#1c4939',
+                  color: '#f5f3e9',
+                  marginRight: 8,
+                }}
+              >
+                步骤 2
+              </span>
+              <strong style={{ fontSize: 14.5, color: '#173c2e' }}>
+                与共享平台签署《项目中介服务协议（含项目介绍确认单）》
+              </strong>
+            </div>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              data-testid="claim-download-agency-template"
+              disabled={downloadingStep !== null}
+              onClick={handleDownloadAgencyTemplate}
+            >
+              {downloadingStep === 'agency' ? '下载中...' : '下载平台中介协议模板'}
+            </button>
+          </div>
+
+          <p style={{ margin: '8px 0 4px', fontSize: 12.5, color: '#4d6357', lineHeight: 1.6 }}>
+            请下载平台提供的原版《项目中介服务协议（含项目介绍确认单）》，完成乙方信息填写与签字后上传归档。该协议仅对你本人与平台运营管理员可见。
+          </p>
+
+          <ContractKeyPointsAccordion kind="agency" />
+
+          <ContractFileUploader
+            testIdPrefix="claim-agency"
+            label="上传已签署《项目中介服务协议》*"
+            helperText="单文件上传（支持 .docx / .doc / .pdf / .jpg / .png / .webp）。"
+            value={agencyContract}
+            onChange={setAgencyContract}
+            disabled={busy}
+          />
+        </section>
+
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            fontSize: 13,
+            color: '#213c31',
+            cursor: 'pointer',
+            marginBottom: 16,
+            lineHeight: 1.55,
+          }}
+        >
+          <input
+            type="checkbox"
+            data-testid="claim-agree-checkbox"
+            checked={agreed}
+            disabled={busy}
+            onChange={(e) => setAgreed(e.target.checked)}
+            style={{ marginTop: 3 }}
+          />
+          <span>
+            我已仔细阅读并确认签署上述《项目合作服务协议（含项目确认单）》与《项目中介服务协议（含项目介绍确认单）》，确认上传的附件真实有效。
+          </span>
+        </label>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 12, color: '#5b6f63' }}>
+            {!cooperationContract || !agencyContract
+              ? '请先上传齐全两份已签署合同附件后再确认承接'
+              : !agreed
+                ? '请勾选上方签署确认框'
+                : '两份协议已齐备，点击右侧按钮即可锁定承接'}
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              className="brain-btn"
+              disabled={busy}
+              onClick={onClose}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="brain-btn brain-btn--primary"
+              data-testid="claim-confirm-submit-btn"
+              disabled={!canSubmit}
+              onClick={handleConfirmClaim}
+            >
+              {busy ? '提交签约中...' : `提交两份合同并确认承接（${demand.rewardAmount} 稻米）`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -40,6 +372,7 @@ const V2DemandDetailPage: React.FC = () => {
       : null,
   );
   const [busy, setBusy] = useState(false);
+  const [claimModalOpen, setClaimModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -61,22 +394,6 @@ const V2DemandDetailPage: React.FC = () => {
 
   const currentUserId = currentUser?._id || currentUser?.id || '';
 
-  const handleClaim = async () => {
-    if (!demand) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const updated = await claimDemand(demand.id);
-      setDemand(updated);
-      setNotice('抢单认领成功！你可以先通过右侧联系方式与验收负责人确认细节，完成后点击「前往提交交付成果」交稿。');
-    } catch (err) {
-      setError(extractApiError(err, '抢单认领失败'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleAbandon = async () => {
     if (!demand) return;
     setBusy(true);
@@ -85,7 +402,7 @@ const V2DemandDetailPage: React.FC = () => {
     try {
       const updated = await abandonDemand(demand.id);
       setDemand(updated);
-      setNotice('已放弃该企业需求包，名额已重新释放。');
+      setNotice('已放弃该企业需求包，名额已重新释放，你的接包合同记录已清空（企业原合同已保留）。');
     } catch (err) {
       setError(extractApiError(err, '放弃认领失败'));
     } finally {
@@ -142,6 +459,7 @@ const V2DemandDetailPage: React.FC = () => {
               {DEMAND_STATUS_LABELS[demand.status]}
             </span>
             <span className="brain-tag">{WORK_MODE_LABELS[demand.workMode]}</span>
+            <ContractStatusBadge demand={demand} />
             <span
               style={{
                 background: '#1c4939',
@@ -208,6 +526,59 @@ const V2DemandDetailPage: React.FC = () => {
               </section>
             )}
 
+            {/* Contract & Compliance Archive Section */}
+            <section className="brain-detail-card" data-testid="demand-contracts-section">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0 }}>项目合约与签约归档</h2>
+                  <ContractStatusBadge demand={demand} compact />
+                </div>
+                <ContractToolboxButton label="协议指南与模板工具箱" compact />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {demand.enterpriseContract ? (
+                  <ContractDownloadRow
+                    demandId={demand.id}
+                    slot="enterprise"
+                    title="发包企业已签《项目合作服务协议（含项目确认单）》"
+                    subtitle={`发包方：${demand.enterprise.name}`}
+                    attachment={demand.enterpriseContract}
+                    testId="detail-download-enterprise-contract"
+                  />
+                ) : (
+                  <div className="brain-alert brain-alert--info" style={{ marginBottom: 0 }}>
+                    该历史需求包未附带企业定制合同原件，承接时可直接使用平台标准《项目合作服务协议》模板签署。
+                  </div>
+                )}
+
+                {demand.claimerCooperationContract && (
+                  <ContractDownloadRow
+                    demandId={demand.id}
+                    slot="claimer_cooperation"
+                    title="双方已签署《项目合作服务协议》（归档件）"
+                    subtitle="企业 ↔ 承接人（仅签约双方与管理员可见）"
+                    attachment={demand.claimerCooperationContract}
+                    testId="detail-download-claimer-cooperation"
+                  />
+                )}
+
+                {demand.claimerAgencyContract && (
+                  <ContractDownloadRow
+                    demandId={demand.id}
+                    slot="claimer_agency"
+                    title="已签署《项目中介服务协议》（归档件）"
+                    subtitle="共享平台 ↔ 承接人（仅承接人本人与管理员可见）"
+                    attachment={demand.claimerAgencyContract}
+                    testId="detail-download-claimer-agency"
+                  />
+                )}
+              </div>
+
+              <ContractKeyPointsAccordion kind="cooperation" />
+              <ContractKeyPointsAccordion kind="agency" />
+            </section>
+
             {(demand.proofText || demand.proofLink || demand.proofImages.length > 0 || demand.reviewNote) && (
               <section className="brain-detail-card">
                 <h2>已提交交付成果与审核记录</h2>
@@ -265,7 +636,7 @@ const V2DemandDetailPage: React.FC = () => {
               {demand.status === 'open' && !isOwner && (
                 <div>
                   <p style={{ margin: '0 0 10px', fontSize: 13, color: '#53685c', lineHeight: 1.55 }}>
-                    可先通过下方联系方式与验收负责人确认细节，确认后直接抢单锁定该需求包。
+                    接包需完成两份协议签署（回传企业《项目合作服务协议》双签件 + 签署平台《项目中介服务协议》），上传齐全即可立即锁定承接。
                   </p>
                   <button
                     type="button"
@@ -273,9 +644,12 @@ const V2DemandDetailPage: React.FC = () => {
                     style={{ width: '100%', justifyContent: 'center' }}
                     disabled={busy}
                     data-testid="claim-demand-btn"
-                    onClick={handleClaim}
+                    onClick={() => {
+                      setError(null);
+                      setClaimModalOpen(true);
+                    }}
                   >
-                    {busy ? '抢单中...' : `直接抢单承接（${demand.rewardAmount} 稻米）`}
+                    {`签署双协议并抢单承接（${demand.rewardAmount} 稻米）`}
                   </button>
                 </div>
               )}
@@ -290,8 +664,8 @@ const V2DemandDetailPage: React.FC = () => {
                 <div>
                   <p style={{ margin: '0 0 12px', fontSize: 13, color: '#53685c', lineHeight: 1.6 }}>
                     {demand.reviewNote
-                      ? '发包企业已退回修改，请进入独立提交页查看反馈意见并重新提交交付成果。'
-                      : '你已承接该需求包。可先通过下方联系方式对接细节，完成后点击按钮进入宽屏提交工作台交稿。'}
+                      ? '发包企业已退回修改，请进入独立提交页对照已签合同与反馈意见重新提交交付成果。'
+                      : '你已完成双协议签署并承接该需求包。完成后点击下方按钮进入交稿工作台（右侧可随时对照已签合同）。'}
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <button
@@ -320,7 +694,7 @@ const V2DemandDetailPage: React.FC = () => {
 
               {demand.status === 'claimed' && !isClaimer && (
                 <div className="brain-alert brain-alert--info">
-                  该需求包已由 <strong>{demand.claimer?.displayName || demand.claimer?.username || '其他成员'}</strong> 承接进行中。
+                  该需求包已由 <strong>{demand.claimer?.displayName || demand.claimer?.username || '其他成员'}</strong> 完成签约并承接进行中。
                 </div>
               )}
 
@@ -388,6 +762,16 @@ const V2DemandDetailPage: React.FC = () => {
           </aside>
         </div>
       </div>
+
+      <ClaimContractModal
+        open={claimModalOpen}
+        demand={demand}
+        onClose={() => setClaimModalOpen(false)}
+        onClaimed={(updated) => {
+          setDemand(updated);
+          setNotice('双协议签署归档并承接成功！你可随时对照已签合同，完成后点击「前往提交交付成果」交稿。');
+        }}
+      />
     </div>
   );
 };

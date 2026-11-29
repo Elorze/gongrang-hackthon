@@ -39,6 +39,8 @@ export interface ProofSubmissionWorkbenchProps {
   /** Optional secondary reference block (e.g. enterprise provided resources) */
   secondaryRefHeading?: string;
   secondaryRefContent?: string | null;
+  /** Optional extra reference card slot (e.g. read-only signed contracts) */
+  extraReferenceSlot?: React.ReactNode;
   referenceMetaRows: ReferenceMetaRow[];
   /** Existing server values (used on resubmission after rejection) */
   initialProofText?: string | null;
@@ -100,6 +102,7 @@ export const ProofSubmissionWorkbench: React.FC<ProofSubmissionWorkbenchProps> =
   referenceContent,
   secondaryRefHeading,
   secondaryRefContent,
+  extraReferenceSlot,
   referenceMetaRows,
   initialProofText,
   initialProofLink,
@@ -545,6 +548,8 @@ export const ProofSubmissionWorkbench: React.FC<ProofSubmissionWorkbenchProps> =
                 </div>
               </div>
             )}
+
+            {extraReferenceSlot}
 
             <div className="brain-detail-card">
               <h2>核对与联系信息</h2>
