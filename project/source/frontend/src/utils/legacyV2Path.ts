@@ -4,6 +4,7 @@ export const getV2EquivalentPath = (pathname: string, search: string): string | 
   // The query rides along: ?next= is where a sign-in lands, and ?oauthError=
   // is the provider's reason. /login once dropped both.
   if (pathname === '/login') return `/v2/login${search}`;
+  if (pathname === '/map' || pathname.startsWith('/map/')) return `/v2/map${search}`;
   if (pathname === '/register' || pathname === '/register/invite-required') return `/v2${pathname}${search}`;
   if (pathname === '/verify-email') return `/v2${pathname}${search}`;
   if (pathname.startsWith('/discord/')) return `/v2${pathname}${search}`;

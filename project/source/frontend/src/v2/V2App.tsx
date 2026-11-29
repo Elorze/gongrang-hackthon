@@ -86,6 +86,7 @@ const V2DemandSubmitPage = React.lazy(() => import('./community/V2DemandSubmitPa
 const V2IssuesPlazaPage = React.lazy(() => import('./community/V2IssuesPlazaPage'));
 const V2IssueDetailPage = React.lazy(() => import('./community/V2IssueDetailPage'));
 const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
+const V2ResourceMapPage = React.lazy(() => import('./map/V2ResourceMapPage'));
 const V2MemberAtlasPage = React.lazy(() => import('./members/V2MemberAtlasPage'));
 const V2CctiPage = React.lazy(() => import('./ccti/V2CctiPage'));
 
@@ -221,6 +222,23 @@ const V2AgentProfileRoute: React.FC = () => {
   );
 };
 
+// Resource Map is publicly viewable via direct link; signed-in members see it
+// inside the full community shell with "资源地图" active right after "首页".
+const V2ResourceMapRoute: React.FC = () => {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) {
+    return <V2Boot />;
+  }
+  if (isAuthenticated) {
+    return (
+      <V2AuthenticatedShell>
+        <V2ResourceMapPage />
+      </V2AuthenticatedShell>
+    );
+  }
+  return <V2ResourceMapPage guest />;
+};
+
 // Every Pod.type value, plus the old 'gaming' alias. A first segment in this
 // set marks a `/v2/pods/:podType/:roomId` link from before the v2 pod view.
 const legacyRoomTypes = new Set([...podTypeRoutes, 'agent-dm', 'agent-ensemble', 'team']);
@@ -300,6 +318,8 @@ const V2App: React.FC = () => {
               /v2/agents (Your Team). */}
           <Route path="agent/:agentName" element={<V2AgentProfileRoute />} />
           <Route path="agent/:agentName/:instanceId" element={<V2AgentProfileRoute />} />
+          <Route path="map" element={<V2ResourceMapRoute />} />
+          <Route path="map/*" element={<V2ResourceMapRoute />} />
           <Route path="use-cases/:useCaseId" element={<V2UseCaseRedirect />} />
           <Route path="login" element={<V2Login />} />
           <Route path="_primitives" element={<V2PrimitivesPage />} />

@@ -10,13 +10,14 @@ const PAUSE_KEY = 'gongrang.background.paused';
 const readPaused = () => { try { return localStorage.getItem(PAUSE_KEY) === '1'; } catch { return false; } };
 
 interface TopNavEntry {
-  key: 'home' | 'brain' | 'members' | 'issues' | 'tasks' | 'demands' | 'me';
+  key: 'home' | 'map' | 'brain' | 'members' | 'issues' | 'tasks' | 'demands' | 'me';
   label: string;
   path: string;
 }
 
 const TOP_NAV_ITEMS: TopNavEntry[] = [
   { key: 'home', label: '首页', path: '/v2/home' },
+  { key: 'map', label: '资源地图', path: '/v2/map' },
   { key: 'brain', label: '社区智脑', path: '/v2' },
   { key: 'members', label: '成员图', path: '/v2/members' },
   { key: 'issues', label: '公共议事', path: '/v2/issues' },
@@ -63,6 +64,7 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
   const isNavActive = (item: TopNavEntry): boolean => {
     const p = location.pathname;
     if (item.key === 'home') return p === '/v2/home' || p.startsWith('/v2/home/');
+    if (item.key === 'map') return p === '/v2/map' || p.startsWith('/v2/map/');
     if (item.key === 'members') return p === '/v2/members' || p.startsWith('/v2/members/');
     if (item.key === 'issues') return p === '/v2/issues' || p.startsWith('/v2/issues/');
     if (item.key === 'tasks') return p === '/v2/tasks' || p.startsWith('/v2/tasks/');
@@ -70,6 +72,7 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
     if (item.key === 'me') return p === '/v2/me' || p.startsWith('/v2/me/');
     return p.startsWith('/v2')
       && !p.startsWith('/v2/home')
+      && !p.startsWith('/v2/map')
       && !p.startsWith('/v2/members')
       && !p.startsWith('/v2/issues')
       && !p.startsWith('/v2/tasks')

@@ -302,6 +302,8 @@ function App(): React.ReactElement {
                     <Routes>
                     <Route path="/settings/devices" element={<Navigate to="/v2/settings" replace />} />
                     <Route path="/v2/*" element={<V2App />} />
+                    <Route path="/map" element={<Navigate to="/v2/map" replace />} />
+                    <Route path="/map/*" element={<Navigate to="/v2/map" replace />} />
                     <Route path="/enterprise/*" element={<EnterpriseApp />} />
                     <Route path="/admin/*" element={<AdminApp />} />
                     <Route path="/" element={<PublicHome />} />
