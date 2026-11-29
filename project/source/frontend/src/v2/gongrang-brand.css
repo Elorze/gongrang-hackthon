@@ -87,3 +87,47 @@ body.modern-ui.v2-canvas { background: light-dark(#edf2ec, #10241e); }
 @media (pointer: coarse) {
   .v2-root button.v2-background-control { min-block-size: 2.75rem; }
 }
+
+/* SymSoil refreshed brand lockup & Scheme A subtle login card stickers */
+.sym-auth-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+}
+
+.v2-login__stage {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.v2-login__stage > .v2-login__card {
+  position: relative;
+  z-index: 2;
+}
+
+.sym-login-sticker {
+  position: absolute;
+  z-index: 3;
+}
+
+.sym-login-sticker--tr {
+  top: -28px;
+  right: -34px;
+}
+
+.sym-login-sticker--bl {
+  bottom: -24px;
+  left: -40px;
+}
+
+.sym-login-sticker--star {
+  top: 26px;
+  left: -26px;
+}
+
+@media (max-width: 820px) {
+  .sym-login-sticker {
+    display: none;
+  }
+}
+

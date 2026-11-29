@@ -6,6 +6,7 @@ import V2ThemeSwitch from './V2ThemeSwitch';
 import { useTranslation } from 'react-i18next';
 import Badge from '@mui/material/Badge';
 import { useV2PodAttention } from '../hooks/useV2PodAttention';
+import SymsoilLogo from './SymsoilLogo';
 
 interface NavItem {
   key: string;
@@ -87,9 +88,7 @@ export const RailView: React.FC<Pick<V2NavRailProps, 'onPodsMobileNav'> & {count
       <div className="v2-rail">
         <div className="v2-rail__brand">
           <span className="v2-rail__brand-icon" aria-label="共壤">
-            <svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-            </svg>
+            <SymsoilLogo variant="mark" tone="green" height={20} decorative />
           </span>
           <span>共壤</span>
         </div>

@@ -9,6 +9,7 @@ import { forgetInviteOAuthStart } from '../utils/pendingInvite';
 import V2AuthNotice from './V2AuthNotice';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { trackPublic } from '../utils/usageEvents';
+import { StickerBadge } from '../community/StickerDecor';
 
 interface LocationState {
   from?: { pathname?: string; search?: string; hash?: string };
@@ -93,7 +94,28 @@ const V2Login: React.FC = () => {
   // one line to sign up. Errors sit at the top, under the title.
   return (
     <div className="v2-login">
-      <form className="v2-login__card v2-login__card--stack" onSubmit={handleSubmit}>
+      <div className="v2-login__stage">
+        <StickerBadge
+          name="sprout-countryside"
+          width={86}
+          rotate={8}
+          className="sym-login-sticker sym-login-sticker--tr"
+          title="在乡村长出来"
+        />
+        <StickerBadge
+          name="starburst"
+          width={42}
+          rotate={-14}
+          className="sym-login-sticker sym-login-sticker--star"
+        />
+        <StickerBadge
+          name="mycelium-net"
+          width={82}
+          rotate={-7}
+          className="sym-login-sticker sym-login-sticker--bl"
+          title="菌丝网络"
+        />
+        <form className="v2-login__card v2-login__card--stack" onSubmit={handleSubmit}>
         <V2AuthBrand />
         <h1 className="v2-login__title">{t('auth.login.title')}</h1>
 
@@ -149,6 +171,7 @@ const V2Login: React.FC = () => {
           <Link to="/v2/register" className="v2-login__link">{t('auth.login.createAccount')}</Link>
         </p>
       </form>
+      </div>
     </div>
   );
 };

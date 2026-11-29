@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import SymsoilLogo from '../../v2/components/SymsoilLogo';
+import { MushroomLineArt } from '../../v2/community/StickerDecor';
 import {
   LEDGER_KIND_LABELS,
   POINTS_UPDATED_EVENT,
@@ -78,6 +80,9 @@ const EnterpriseLoginPage: React.FC = () => {
   return (
     <div className="portal-auth-page" data-testid="enterprise-login-page">
       <div className="portal-auth-card">
+        <div style={{ marginBottom: 14 }}>
+          <SymsoilLogo variant="lockup" tone="green" height={32} />
+        </div>
         <div className="brain-eyebrow">SYMSOIL · 企业合作工作台</div>
         <h1>{mode === 'login' ? '企业工作台登录' : '受邀企业注册账号'}</h1>
         <p className="portal-subtitle">
@@ -859,9 +864,7 @@ const EnterpriseWorkbench: React.FC<{
       <aside className="portal-sidebar">
         <div>
           <div className="portal-brand">
-            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="#e5c85b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <SymsoilLogo variant="mark" tone="sun" height={34} decorative />
             <div>
               <div className="portal-brand__title">企业工作台</div>
               <div className="portal-brand__sub">SYMSOIL PARTNER</div>
@@ -900,6 +903,9 @@ const EnterpriseWorkbench: React.FC<{
         </div>
 
         <div className="portal-sidebar__footer">
+          <div className="portal-sidebar__art" aria-hidden="true">
+            <MushroomLineArt tone="cream" width={92} />
+          </div>
           <button
             type="button"
             className="portal-sidebar__link"

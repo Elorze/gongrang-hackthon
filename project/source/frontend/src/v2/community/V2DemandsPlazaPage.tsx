@@ -12,6 +12,7 @@ import {
   formatShortDate,
   isDeadlineOverdue,
 } from './enterpriseApi';
+import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 
 const STATUS_FILTERS = [
@@ -80,6 +81,10 @@ const V2DemandsPlazaPage: React.FC = () => {
             <p>
               所有上架需求包均已由平台初审并全额托管稻米悬赏。点开任意需求包进入独立详情页即可查看验收联系方式并直接抢单承接。
             </p>
+          </div>
+          <div className="sym-head-cluster">
+            <StickerBadge name="localism" width={112} rotate={-3} title="世界本地主义" />
+            <StickerBadge name="dao-village" width={72} rotate={6} title="DAO 乡村" />
           </div>
         </div>
 
@@ -151,6 +156,7 @@ const V2DemandsPlazaPage: React.FC = () => {
           <div className="brain-empty">加载企业需求包中...</div>
         ) : demands.length === 0 ? (
           <div className="brain-empty">
+            <EmptyMushroomArt width={116} />
             当前筛选条件下暂无企业需求包。你可以切换状态或工作方式查看更多内容。
           </div>
         ) : (

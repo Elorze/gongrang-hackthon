@@ -1404,3 +1404,149 @@ input.brain-search {
   }
 }
 
+/* ===== SymSoil Scheme A: Handcrafted Zine & Sticker Accents ===== */
+.sym-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.brain-page {
+  background-color: var(--brain-paper);
+  background-image:
+    radial-gradient(circle at 92% 6%, rgba(229, 200, 91, 0.13) 0%, rgba(229, 200, 91, 0) 36%),
+    radial-gradient(circle at 8% 92%, rgba(28, 73, 57, 0.05) 0%, rgba(28, 73, 57, 0) 38%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='%23183f33' fill-opacity='0.032'%3E%3Ccircle cx='18' cy='24' r='1.1'/%3E%3Ccircle cx='74' cy='14' r='0.8'/%3E%3Ccircle cx='142' cy='38' r='1'/%3E%3Ccircle cx='46' cy='86' r='0.9'/%3E%3Ccircle cx='118' cy='96' r='1.1'/%3E%3Ccircle cx='164' cy='128' r='0.8'/%3E%3Ccircle cx='28' cy='154' r='1'/%3E%3Ccircle cx='96' cy='162' r='0.9'/%3E%3C/g%3E%3Cpath d='M12 60q8-3 14 1M122 22q6 4 12 0M62 134q9-2 15 2' stroke='%235d6f62' stroke-opacity='0.055' stroke-width='0.9' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.brain-topbar__brand {
+  gap: 0;
+  padding: 2px 2px;
+}
+
+.brain-topbar__brand:hover {
+  opacity: 0.9;
+}
+
+.sym-sticker {
+  display: block;
+  user-select: none;
+  transform: rotate(var(--sym-rot, 0deg));
+  filter:
+    drop-shadow(0 5px 10px rgba(24, 63, 51, 0.15))
+    drop-shadow(0 1px 2px rgba(24, 63, 51, 0.1));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+  will-change: transform;
+}
+
+.sym-sticker:hover {
+  transform: rotate(calc(var(--sym-rot, 0deg) * 0.35)) translateY(-3px) scale(1.04);
+  filter:
+    drop-shadow(0 9px 16px rgba(24, 63, 51, 0.22))
+    drop-shadow(0 2px 4px rgba(24, 63, 51, 0.12));
+}
+
+.brain-hero-wrap {
+  position: relative;
+  margin-bottom: 24px;
+}
+
+.brain-hero-wrap > .brain-hero-banner {
+  margin-bottom: 0;
+  background-color: var(--brain-green);
+  background-image:
+    repeating-conic-gradient(
+      from 18deg at 86% 18%,
+      rgba(245, 243, 233, 0.045) 0deg 10deg,
+      transparent 10deg 22deg
+    ),
+    radial-gradient(circle at 82% 20%, rgba(229, 200, 91, 0.14) 0%, rgba(229, 200, 91, 0) 52%);
+  box-shadow: 0 12px 28px rgba(24, 63, 51, 0.12);
+}
+
+.brain-hero-banner > * {
+  position: relative;
+  z-index: 1;
+}
+
+.brain-hero-decor-mushrooms {
+  position: absolute;
+  right: 26px;
+  bottom: 10px;
+  opacity: 0.2;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sym-hero-sticker {
+  position: absolute;
+  z-index: 3;
+}
+
+.sym-hero-sticker--top-right {
+  top: -18px;
+  right: 22px;
+}
+
+.sym-hero-sticker--star {
+  top: -14px;
+  right: 118px;
+}
+
+.brain-page-head__aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.sym-head-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+.sym-head-cluster--compact {
+  gap: 6px;
+}
+
+.sym-empty-art {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+
+@media (max-width: 960px) {
+  .sym-hero-sticker--top-right {
+    top: -14px;
+    right: 14px;
+  }
+  .sym-hero-sticker--star {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .sym-head-cluster,
+  .sym-hero-sticker,
+  .brain-hero-decor-mushrooms {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sym-sticker,
+  .sym-sticker:hover {
+    transition: none;
+    transform: rotate(var(--sym-rot, 0deg));
+  }
+}
+
+

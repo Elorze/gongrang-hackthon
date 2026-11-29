@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import { POINTS_UPDATED_EVENT, WalletSnapshot, fetchMyPoints } from '../community/bountyApi';
+import SymsoilLogo from './SymsoilLogo';
 import '../community/brain-shell.css';
 
 const PAUSE_KEY = 'gongrang.background.paused';
@@ -78,13 +79,10 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
       <button
         type="button"
         className="brain-topbar__brand"
+        aria-label="共壤 SYMSOIL"
         onClick={() => navigate('/v2/home')}
       >
-        <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span>共壤</span>
-        <small>SYMSOIL</small>
+        <SymsoilLogo variant="lockup" tone="green" height={30} />
       </button>
 
       <nav className="brain-topbar__nav" aria-label="主导航">

@@ -25,6 +25,7 @@ import {
   fetchMyIssuesAndActions,
 } from './issueApi';
 import { useNavigate } from 'react-router-dom';
+import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 
 type MeTab = 'wallet' | 'created' | 'claimed';
@@ -106,14 +107,20 @@ const V2MeCenterPage: React.FC = () => {
             <h1>{(currentUser?.displayName as string) || currentUser?.username || '个人中心'}</h1>
             <p>查看稻米账本余额、托管流水，以及你发布的互助任务与领取的互助/企业需求包。</p>
           </div>
-          <button
-            type="button"
-            className="brain-btn brain-btn--sun"
-            data-testid="rice-deposit-btn"
-            onClick={() => setRiceInfoOpen((v) => !v)}
-          >
-            真稻米充值（即将接入 xjdao.net）
-          </button>
+          <div className="brain-page-head__aside">
+            <div className="sym-head-cluster sym-head-cluster--compact">
+              <StickerBadge name="mycelium-root" width={62} rotate={-6} title="菌丝根系" />
+              <StickerBadge name="symsoil-stamp" width={74} rotate={4} title="SYMSOIL" />
+            </div>
+            <button
+              type="button"
+              className="brain-btn brain-btn--sun"
+              data-testid="rice-deposit-btn"
+              onClick={() => setRiceInfoOpen((v) => !v)}
+            >
+              真稻米充值（即将接入 xjdao.net）
+            </button>
+          </div>
         </div>
 
         {riceInfoOpen && (
@@ -269,7 +276,10 @@ const V2MeCenterPage: React.FC = () => {
             {loading ? (
               <div className="brain-empty">加载流水中...</div>
             ) : ledger.length === 0 ? (
-              <div className="brain-empty">暂无稻米流水。完成互助任务或企业需求包验收后会在此记录。</div>
+              <div className="brain-empty">
+                <EmptyMushroomArt variant="pixel" width={54} />
+                暂无稻米流水。完成互助任务或企业需求包验收后会在此记录。
+              </div>
             ) : (
               <table className="brain-table" data-testid="points-ledger-table">
                 <thead>
@@ -302,7 +312,10 @@ const V2MeCenterPage: React.FC = () => {
         {activeTab === 'created' && (
           <div>
             {createdBounties.length === 0 ? (
-              <div className="brain-empty">你还没有发布过互助任务，去「互助承诺池」发布一条吧。</div>
+              <div className="brain-empty">
+                <EmptyMushroomArt width={108} />
+                你还没有发布过互助任务，去「互助承诺池」发布一条吧。
+              </div>
             ) : (
               <div className="brain-task-grid">
                 {createdBounties.map((b) => (
@@ -353,7 +366,10 @@ const V2MeCenterPage: React.FC = () => {
             </div>
 
             {!hasAnyClaimed ? (
-              <div className="brain-empty">当前分类下还没有领取的任务，去「企业需求池」或「互助承诺池」看看吧。</div>
+              <div className="brain-empty">
+                <EmptyMushroomArt width={108} />
+                当前分类下还没有领取的任务，去「企业需求池」或「互助承诺池」看看吧。
+              </div>
             ) : (
               <div className="brain-task-grid">
                 {showDemands && claimedDemands.map((d) => (

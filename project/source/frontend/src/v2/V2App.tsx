@@ -2,6 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate, useLocation, useMatch, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { WorkspaceShell } from './components/WorkspaceShell';
+import SymsoilLogo from './components/SymsoilLogo';
 import V2Layout from './components/V2Layout';
 import V2FeaturePage from './components/V2FeaturePage';
 import { useAuth } from '../context/AuthContext';
@@ -116,15 +117,17 @@ export class V2ErrorBoundary extends React.Component<{ children: React.ReactNode
   }
 }
 
-// The seed dots retain the existing typing rhythm below the sprout.
+// The seed dots retain the existing typing rhythm below the new SymSoil mark.
 const V2Boot: React.FC = () => (
   <div className="v2-boot" role="status" aria-label={i18n.t('common.loadingApp')}>
-    <svg className="v2-boot__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <circle className="v2-boot__mark-dot" cx="22" cy="54" r="2.4" fill="currentColor" />
-        <circle className="v2-boot__mark-dot" cx="32" cy="54" r="2.4" fill="currentColor" />
-        <circle className="v2-boot__mark-dot" cx="42" cy="54" r="2.4" fill="currentColor" />
-    </svg>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+      <SymsoilLogo variant="mark" tone="green" height={42} decorative />
+      <svg width="44" height="10" viewBox="0 0 44 10" aria-hidden="true" focusable="false">
+        <circle className="v2-boot__mark-dot" cx="12" cy="5" r="2.4" fill="currentColor" />
+        <circle className="v2-boot__mark-dot" cx="22" cy="5" r="2.4" fill="currentColor" />
+        <circle className="v2-boot__mark-dot" cx="32" cy="5" r="2.4" fill="currentColor" />
+      </svg>
+    </div>
   </div>
 );
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellGlyph } from '../icons/glyphs';
+import SymsoilLogo from './SymsoilLogo';
 
 export type V2HandoffState = 'working' | 'done' | 'error';
 
@@ -38,12 +39,10 @@ const V2AuthBrand: React.FC<{ handoff?: V2AuthHandoff }> = ({ handoff }) => {
           </span>
         </>
       ) : null}
-      <span className="v2-rail__brand-icon" aria-label={t('common.brandName')}>
-        <svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <path d="M32 46V28m0 9C18 37 13 28 12 18c13 0 20 7 20 19Zm0-8c0-11 8-19 21-21-1 13-8 21-21 21ZM10 46q22 9 44 0" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </svg>
+      <span className="sym-auth-brand-lockup" aria-label={t('common.brandName')}>
+        <SymsoilLogo variant="lockup" tone="green" height={36} alt={t('common.brandName')} />
       </span>
-      {t('common.brandWordmark')}
+      <span className="sym-sr-only">{t('common.brandWordmark')}</span>
     </div>
   );
 };

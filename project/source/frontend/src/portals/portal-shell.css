@@ -381,4 +381,24 @@
   .portal-form-grid {
     grid-template-columns: 1fr;
   }
+  .portal-sidebar__art {
+    display: none;
+  }
 }
+
+.portal-shell,
+.portal-auth-page {
+  background-color: #f5f3e9;
+  background-image:
+    radial-gradient(circle at 90% 8%, rgba(229, 200, 91, 0.12) 0%, rgba(229, 200, 91, 0) 36%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='%23183f33' fill-opacity='0.03'%3E%3Ccircle cx='18' cy='24' r='1.1'/%3E%3Ccircle cx='74' cy='14' r='0.8'/%3E%3Ccircle cx='142' cy='38' r='1'/%3E%3Ccircle cx='46' cy='86' r='0.9'/%3E%3Ccircle cx='118' cy='96' r='1.1'/%3E%3Ccircle cx='164' cy='128' r='0.8'/%3E%3Ccircle cx='28' cy='154' r='1'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.portal-sidebar__art {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 8px;
+  opacity: 0.28;
+  pointer-events: none;
+}
+

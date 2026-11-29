@@ -23,6 +23,7 @@ import {
   fetchIssues,
 } from './issueApi';
 import CreateBountyModal from './CreateBountyModal';
+import { EmptyMushroomArt, MushroomLineArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 
 const V2CommunityHomePage: React.FC = () => {
@@ -68,8 +69,27 @@ const V2CommunityHomePage: React.FC = () => {
   return (
     <div className="brain-page" data-testid="community-home-page">
       <div className="brain-container">
-        <section className="brain-hero-banner">
-          <div>
+        <div className="brain-hero-wrap">
+          <StickerBadge
+            name="starburst"
+            width={46}
+            rotate={-12}
+            className="sym-hero-sticker sym-hero-sticker--star"
+          />
+          <StickerBadge
+            name="sprout-countryside"
+            width={92}
+            rotate={7}
+            className="sym-hero-sticker sym-hero-sticker--top-right"
+            title="在乡村长出来"
+          />
+          <section className="brain-hero-banner">
+            <MushroomLineArt
+              tone="cream"
+              width={154}
+              className="brain-hero-decor-mushrooms"
+            />
+            <div>
             <div className="brain-eyebrow" style={{ color: '#c9d7c5' }}>SYMSOIL · 共壤社区</div>
             <h1>你好，{displayName}。<br />从这里进入智脑协作与社区共创。</h1>
             <p>
@@ -150,7 +170,8 @@ const V2CommunityHomePage: React.FC = () => {
               </button>
             </div>
           </div>
-        </section>
+          </section>
+        </div>
 
         {error && <div className="brain-alert brain-alert--error" style={{ marginBottom: 18 }}>{error}</div>}
 
@@ -197,7 +218,10 @@ const V2CommunityHomePage: React.FC = () => {
           {loading ? (
             <div className="brain-empty">加载公共议题中...</div>
           ) : recentIssues.length === 0 ? (
-            <div className="brain-empty">当前暂无进行中的公共议题，去「公共议事」发起第一件大家一起商量的事吧。</div>
+            <div className="brain-empty">
+              <EmptyMushroomArt width={98} />
+              当前暂无进行中的公共议题，去「公共议事」发起第一件大家一起商量的事吧。
+            </div>
           ) : (
             <div className="brain-issue-proposal-grid">
               {recentIssues.map((issue) => (
@@ -243,7 +267,10 @@ const V2CommunityHomePage: React.FC = () => {
             {loading ? (
               <div className="brain-empty">加载企业需求包中...</div>
             ) : openDemands.length === 0 ? (
-              <div className="brain-empty">当前暂无开放中的企业需求包。</div>
+              <div className="brain-empty">
+                <EmptyMushroomArt width={104} />
+                当前暂无开放中的企业需求包。
+              </div>
             ) : (
               <div style={{ display: 'grid', gap: 12 }}>
                 {openDemands.map((d) => (
@@ -290,6 +317,7 @@ const V2CommunityHomePage: React.FC = () => {
                 <div className="brain-empty">加载互助任务中...</div>
               ) : !summary || summary.latestOpenBounties.length === 0 ? (
                 <div className="brain-empty">
+                  <EmptyMushroomArt width={104} />
                   <p style={{ margin: '0 0 12px' }}>当前还没有开放中的互助任务，发布第一条社区互助吧。</p>
                   <button type="button" className="brain-btn brain-btn--primary brain-btn--sm" onClick={() => setCreateOpen(true)}>
                     发布互助任务

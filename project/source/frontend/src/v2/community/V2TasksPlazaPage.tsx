@@ -10,6 +10,7 @@ import {
   formatDateTime,
 } from './bountyApi';
 import CreateBountyModal from './CreateBountyModal';
+import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 
 const FILTER_OPTIONS: Array<{ value: string; label: string }> = [
@@ -73,14 +74,20 @@ const V2TasksPlazaPage: React.FC = () => {
               社区成员之间互相发布单人互助任务，赏金将在发布时自动托管，验收通过后自动结算到完成者账本。
             </p>
           </div>
-          <button
-            type="button"
-            className="brain-btn brain-btn--primary"
-            data-testid="open-create-bounty-btn"
-            onClick={() => setCreateOpen(true)}
-          >
-            + 发布悬赏任务
-          </button>
+          <div className="brain-page-head__aside">
+            <div className="sym-head-cluster sym-head-cluster--compact">
+              <StickerBadge name="cocreate" width={68} rotate={-4} title="协商共创 Co-create" />
+              <StickerBadge name="little-mushrooms" width={76} rotate={5} />
+            </div>
+            <button
+              type="button"
+              className="brain-btn brain-btn--primary"
+              data-testid="open-create-bounty-btn"
+              onClick={() => setCreateOpen(true)}
+            >
+              + 发布悬赏任务
+            </button>
+          </div>
         </div>
 
         <div className="brain-toolbar">
@@ -113,6 +120,7 @@ const V2TasksPlazaPage: React.FC = () => {
           <div className="brain-empty">加载互助承诺池中...</div>
         ) : bounties.length === 0 ? (
           <div className="brain-empty">
+            <EmptyMushroomArt width={116} />
             <h3 style={{ margin: '0 0 8px' }}>暂无符合条件的任务</h3>
             <p style={{ margin: '0 0 14px', fontSize: 13.5 }}>试试切换状态筛选，或点击右上角发布一个新的悬赏任务。</p>
             <button type="button" className="brain-btn brain-btn--primary" onClick={() => setCreateOpen(true)}>

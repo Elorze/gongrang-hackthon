@@ -8,6 +8,7 @@ import {
   formatDateTime,
 } from './issueApi';
 import CreateIssueModal from './CreateIssueModal';
+import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
 import './brain-shell.css';
 
 const STATUS_FILTERS: Array<{ value: string; label: string }> = [
@@ -57,14 +58,20 @@ const V2IssuesPlazaPage: React.FC = () => {
               涉及公共空间、共享资源与多方利益的事情，一起把事实讲清、把关切放进方案版本里，再分别确认试行决定与自愿行动单。
             </p>
           </div>
-          <button
-            type="button"
-            className="brain-btn brain-btn--primary"
-            data-testid="open-create-issue-btn"
-            onClick={() => setCreateOpen(true)}
-          >
-            + 发起新议题
-          </button>
+          <div className="brain-page-head__aside">
+            <div className="sym-head-cluster sym-head-cluster--compact">
+              <StickerBadge name="cocreate" width={66} rotate={-5} title="协商共创 Co-create" />
+              <StickerBadge name="mycelium-net" width={74} rotate={6} title="菌丝网络" />
+            </div>
+            <button
+              type="button"
+              className="brain-btn brain-btn--primary"
+              data-testid="open-create-issue-btn"
+              onClick={() => setCreateOpen(true)}
+            >
+              + 发起新议题
+            </button>
+          </div>
         </div>
 
         <div className="brain-toolbar">
@@ -98,6 +105,7 @@ const V2IssuesPlazaPage: React.FC = () => {
           <div className="brain-empty">加载公共议题中...</div>
         ) : issues.length === 0 ? (
           <div className="brain-empty">
+            <EmptyMushroomArt width={116} />
             <p style={{ margin: '0 0 12px' }}>当前筛选下暂无议题，可以发起一件需要社区一起商量的事。</p>
             <button
               type="button"
