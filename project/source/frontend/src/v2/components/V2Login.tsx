@@ -14,7 +14,6 @@ import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
   enterDemoGuestSession,
-  markDemoGuestAttempted,
   markRealLoginSession,
 } from '../utils/demoGuest';
 import { notifyDemoGuestChanged } from '../hooks/useDemoGuest';
