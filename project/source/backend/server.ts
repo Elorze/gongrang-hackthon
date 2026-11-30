@@ -235,13 +235,14 @@ app.use(refuseDollarKeys);
 // Routes
 // Approved historical works only; no native pod/member permission is granted.
 app.use('/api/community/cases', require('./routes/communityCases'));
-app.use('/api/points', require('./routes/points'));
-app.use('/api/bounties', require('./routes/bounties'));
-app.use('/api/member-skills', require('./routes/memberSkills'));
-app.use('/api/issues', require('./routes/issues'));
-app.use('/api/ccti', require('./routes/ccti'));
-app.use('/api/enterprise', require('./routes/enterprise'));
-app.use('/api/demands', require('./routes/demands'));
+const roadshowReadOnly = require('./middleware/roadshowReadOnly');
+app.use('/api/points', roadshowReadOnly, require('./routes/points'));
+app.use('/api/bounties', roadshowReadOnly, require('./routes/bounties'));
+app.use('/api/member-skills', roadshowReadOnly, require('./routes/memberSkills'));
+app.use('/api/issues', roadshowReadOnly, require('./routes/issues'));
+app.use('/api/ccti', roadshowReadOnly, require('./routes/ccti'));
+app.use('/api/enterprise', roadshowReadOnly, require('./routes/enterprise'));
+app.use('/api/demands', roadshowReadOnly, require('./routes/demands'));
 app.use('/api/admin/ops', require('./routes/admin/enterpriseOps'));
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);

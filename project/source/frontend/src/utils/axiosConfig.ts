@@ -22,6 +22,12 @@ axios.interceptors.request.use(
       config.headers['Authorization'] = `Bearer ${token}`;
     }
 
+    // Tag guest traffic so the backend can refuse mutations even if someone
+    // bypasses the UI / client-side reject below.
+    if (isDemoGuestSession()) {
+      config.headers['X-Gongrang-Guest'] = '1';
+    }
+
     // Roadshow guest: allow browsing GETs, block claim/create/submit mutations.
     if (
       isDemoGuestSession()
