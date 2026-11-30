@@ -129,7 +129,7 @@ const EnterpriseLoginPage: React.FC = () => {
 
         {!loading && isAuthenticated && currentUser?.email !== DEMO_ENTERPRISE_EMAIL && (
           <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>
-            当前已登录账号 <strong>{currentUser?.email}</strong> 不是路演企业账号，请先退出或直接点下方「路演一键进入企业工作台」。
+            当前已登录账号 <strong>{currentUser?.email}</strong> 不是路演企业账号，请先退出或直接点「路演一键进入企业工作台」。
             <div style={{ marginTop: 8 }}>
               <button
                 type="button"
@@ -139,6 +139,24 @@ const EnterpriseLoginPage: React.FC = () => {
                 退出当前账号
               </button>
             </div>
+          </div>
+        )}
+
+        {mode === 'login' && (
+          <div style={{ marginBottom: 18 }}>
+            <button
+              type="button"
+              className="brain-btn brain-btn--primary"
+              style={{ width: '100%', justifyContent: 'center' }}
+              disabled={busy || loading}
+              data-testid="enterprise-roadshow-enter"
+              onClick={() => { void handleRoadshowEnter(); }}
+            >
+              {busy ? '进入中...' : '路演一键进入企业工作台'}
+            </button>
+            <p className="portal-subtitle" style={{ marginTop: 10, marginBottom: 0, fontSize: 12.5 }}>
+              路演账号：{DEMO_ENTERPRISE_EMAIL}（一亩耘心 · 已认证）· 可看需求包发布与验收。
+            </p>
           </div>
         )}
 
@@ -204,30 +222,13 @@ const EnterpriseLoginPage: React.FC = () => {
           </div>
           <button
             type="submit"
-            className="brain-btn brain-btn--primary"
+            className="brain-btn"
             style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}
             disabled={busy}
             data-testid="enterprise-login-submit"
           >
             {busy ? '提交中...' : (mode === 'login' ? '登录企业工作台' : '注册并进入入驻申请')}
           </button>
-          {mode === 'login' && (
-            <>
-              <button
-                type="button"
-                className="brain-btn"
-                style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
-                disabled={busy || loading}
-                data-testid="enterprise-roadshow-enter"
-                onClick={() => { void handleRoadshowEnter(); }}
-              >
-                路演一键进入企业工作台
-              </button>
-              <p className="portal-subtitle" style={{ marginTop: 12, marginBottom: 0, fontSize: 12.5 }}>
-                路演账号：{DEMO_ENTERPRISE_EMAIL}（一亩耘心 · 已认证）· 可看需求包发布与验收。
-              </p>
-            </>
-          )}
         </form>
       </div>
     </div>
