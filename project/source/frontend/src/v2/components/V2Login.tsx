@@ -56,12 +56,6 @@ const V2Login: React.FC = () => {
   const destination = safeNextPath(new URLSearchParams(location.search).get('next'))
     || pathOfLocation((location.state as LocationState | null)?.from);
 
-  // Silent guest login / concurrent auth can finish while this card is mounted.
-  // Bounce into the app instead of leaving a signed-in person on the form.
-  if (!loading && isAuthenticated) {
-    return <Navigate to={destination || '/v2/home'} replace />;
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
@@ -114,6 +108,13 @@ const V2Login: React.FC = () => {
     // be mistaken for the failed invite-bearing signup.
     if (oauthErrorCode) forgetInviteOAuthStart();
   }, [oauthErrorCode]);
+
+  // Silent guest login / concurrent auth can finish while this card is mounted.
+  // Bounce into the app instead of leaving a signed-in person on the form.
+  // Keep this after every hook so we never change hook order between renders.
+  if (!loading && isAuthenticated) {
+    return <Navigate to={destination || '/v2/home'} replace />;
+  }
 
   const errorMessage = localError || authError || oauthError;
 
