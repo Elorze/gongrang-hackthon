@@ -43,6 +43,12 @@ import {
   withdrawEnterpriseDemandApi,
 } from '../../v2/community/enterpriseApi';
 import {
+  DEMO_ENTERPRISE_EMAIL,
+  DEMO_ENTERPRISE_PASSWORD,
+  markRealLoginSession,
+} from '../../v2/utils/demoGuest';
+import { notifyDemoGuestChanged } from '../../v2/hooks/useDemoGuest';
+import {
   ContractDownloadRow,
   ContractFileUploader,
   ContractKeyPointsAccordion,
@@ -82,9 +88,26 @@ const EnterpriseLoginPage: React.FC = () => {
         });
       }
       await login(email.trim(), password);
+      markRealLoginSession();
+      notifyDemoGuestChanged();
       navigate('/enterprise', { replace: true });
     } catch (err) {
       setError(extractApiError(err, mode === 'register' ? '注册失败，请检查账号或邮箱' : '登录失败，请检查邮箱与密码'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRoadshowEnter = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await login(DEMO_ENTERPRISE_EMAIL, DEMO_ENTERPRISE_PASSWORD);
+      markRealLoginSession();
+      notifyDemoGuestChanged();
+      navigate('/enterprise', { replace: true });
+    } catch (err) {
+      setError(extractApiError(err, '路演企业工作台进入失败，请检查本机后端演示账号'));
     } finally {
       setBusy(false);
     }
@@ -173,6 +196,23 @@ const EnterpriseLoginPage: React.FC = () => {
           >
             {busy ? '提交中...' : (mode === 'login' ? '登录企业工作台' : '注册并进入入驻申请')}
           </button>
+          {mode === 'login' && (
+            <>
+              <button
+                type="button"
+                className="brain-btn"
+                style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+                disabled={busy || loading}
+                data-testid="enterprise-roadshow-enter"
+                onClick={() => { void handleRoadshowEnter(); }}
+              >
+                路演一键进入企业工作台
+              </button>
+              <p className="portal-subtitle" style={{ marginTop: 12, marginBottom: 0, fontSize: 12.5 }}>
+                路演账号：{DEMO_ENTERPRISE_EMAIL}（一亩耘心 · 已认证）· 可看需求包发布与验收。
+              </p>
+            </>
+          )}
         </form>
       </div>
     </div>

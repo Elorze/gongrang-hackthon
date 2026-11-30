@@ -2,6 +2,22 @@
 export const DEMO_GUEST_EMAIL = 'dev@commonly.local';
 export const DEMO_GUEST_PASSWORD = 'password123';
 
+/** Platform admin console — seeded by scripts/seed-real-enterprises-demands.ts */
+export const DEMO_ADMIN_EMAIL = 'admin@gongrang.local';
+export const DEMO_ADMIN_PASSWORD = 'Gongrang2026!';
+
+/** Approved enterprise workbench (一亩耘心) */
+export const DEMO_ENTERPRISE_EMAIL = 'enterprise@gongrang.local';
+export const DEMO_ENTERPRISE_PASSWORD = 'Gongrang2026!';
+
+/** Platform admin console — seeded by scripts/seed-real-enterprises-demands.ts */
+export const DEMO_ADMIN_EMAIL = 'admin@gongrang.local';
+export const DEMO_ADMIN_PASSWORD = 'Gongrang2026!';
+
+/** Approved enterprise workbench (一亩耘心) */
+export const DEMO_ENTERPRISE_EMAIL = 'enterprise@gongrang.local';
+export const DEMO_ENTERPRISE_PASSWORD = 'Gongrang2026!';
+
 export const GUEST_WRITE_BLOCKED_MESSAGE =
   '游客仅可浏览。认领任务、发布需求、提交成果请先正式登录。';
 

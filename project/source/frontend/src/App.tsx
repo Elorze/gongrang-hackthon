@@ -48,6 +48,7 @@ const V2DiscordCallback = React.lazy(() => import('./v2/components/V2DiscordCall
 const V2App = React.lazy(() => import('./v2/V2App'));
 const EnterpriseApp = React.lazy(() => import('./portals/enterprise/EnterpriseApp'));
 const AdminApp = React.lazy(() => import('./portals/admin/AdminApp'));
+const RoadshowHub = React.lazy(() => import('./portals/RoadshowHub'));
 const V2CliAuthorize = React.lazy(() => import('./v2/components/V2CliAuthorize'));
 
 // Covers the moment a route's chunk is in flight. It deliberately depends on no
@@ -328,6 +329,7 @@ function App(): React.ReactElement {
                     <Route path="/v2/*" element={<V2App />} />
                     <Route path="/map" element={<Navigate to="/v2/map" replace />} />
                     <Route path="/map/*" element={<Navigate to="/v2/map" replace />} />
+                    <Route path="/roadshow" element={<RoadshowHub />} />
                     <Route path="/enterprise/*" element={<EnterpriseApp />} />
                     <Route path="/admin/*" element={<AdminApp />} />
                     <Route path="/" element={<PublicHome />} />

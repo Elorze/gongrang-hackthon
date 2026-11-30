@@ -36,6 +36,12 @@ import '../../v2/community/brain-shell.css';
 import '../portal-shell.css';
 import { AdminCctiDashboard } from './AdminCctiDashboard';
 import { ContractDownloadRow, ContractStatusBadge } from '../../v2/community/ContractWidgets';
+import {
+  DEMO_ADMIN_EMAIL,
+  DEMO_ADMIN_PASSWORD,
+  markRealLoginSession,
+} from '../../v2/utils/demoGuest';
+import { notifyDemoGuestChanged } from '../../v2/hooks/useDemoGuest';
 
 /* ==================== Dedicated /admin/login ==================== */
 
@@ -57,9 +63,26 @@ const AdminLoginPage: React.FC = () => {
     setBusy(true);
     try {
       await login(email.trim(), password);
+      markRealLoginSession();
+      notifyDemoGuestChanged();
       navigate('/admin', { replace: true });
     } catch (err) {
       setError(extractApiError(err, '管理员登录失败，请检查邮箱与密码'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRoadshowEnter = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await login(DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD);
+      markRealLoginSession();
+      notifyDemoGuestChanged();
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      setError(extractApiError(err, '路演管理员进入失败，请检查本机后端演示账号'));
     } finally {
       setBusy(false);
     }
@@ -128,6 +151,19 @@ const AdminLoginPage: React.FC = () => {
           >
             {busy ? '登录中...' : '登录运营后台'}
           </button>
+          <button
+            type="button"
+            className="brain-btn"
+            style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+            disabled={busy || loading}
+            data-testid="admin-roadshow-enter"
+            onClick={() => { void handleRoadshowEnter(); }}
+          >
+            路演一键进入运营后台
+          </button>
+          <p className="portal-subtitle" style={{ marginTop: 12, marginBottom: 0, fontSize: 12.5 }}>
+            路演账号：{DEMO_ADMIN_EMAIL} · 可审核企业入驻、需求包与稻米发放。
+          </p>
         </form>
       </div>
     </div>
