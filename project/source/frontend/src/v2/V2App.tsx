@@ -38,8 +38,6 @@ import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
   enterDemoGuestSession,
-  hasDemoGuestAttempted,
-  markDemoGuestAttempted,
 } from './utils/demoGuest';
 import { notifyDemoGuestChanged } from './hooks/useDemoGuest';
 import i18n from '../i18n';
@@ -154,12 +152,13 @@ const V2RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const location = useLocation();
   const [guestBusy, setGuestBusy] = React.useState(false);
   const [guestFailed, setGuestFailed] = React.useState(false);
+  const guestStarted = React.useRef(false);
 
   // Roadshow: deep links into community pages auto-enter the demo guest session
   // instead of bouncing straight to the password form.
   React.useEffect(() => {
-    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
-    markDemoGuestAttempted();
+    if (loading || isAuthenticated || guestBusy || guestFailed || guestStarted.current) return;
+    guestStarted.current = true;
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
       .then(() => {
@@ -190,10 +189,11 @@ const V2PodShellGate: React.FC = () => {
   const podRoute = useMatch('/v2/pods/:podId');
   const [guestBusy, setGuestBusy] = React.useState(false);
   const [guestFailed, setGuestFailed] = React.useState(false);
+  const guestStarted = React.useRef(false);
 
   React.useEffect(() => {
-    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
-    markDemoGuestAttempted();
+    if (loading || isAuthenticated || guestBusy || guestFailed || guestStarted.current) return;
+    guestStarted.current = true;
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
       .then(() => {

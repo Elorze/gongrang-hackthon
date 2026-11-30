@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from 'react-i18next';
 import V2OAuthButtons from './V2OAuthButtons';
@@ -38,7 +38,7 @@ const OAUTH_ERROR_KEYS: Record<string, string> = {
 };
 
 const V2Login: React.FC = () => {
-  const { login, error: authError, loading } = useAuth();
+  const { login, error: authError, loading, isAuthenticated } = useAuth();
   const { t } = useTranslation();
   useDocumentTitle('pageTitle.login');
   const navigate = useNavigate();
@@ -56,6 +56,12 @@ const V2Login: React.FC = () => {
   // path and everything on the OAuth path. Same-origin paths only.
   const destination = safeNextPath(new URLSearchParams(location.search).get('next'))
     || pathOfLocation((location.state as LocationState | null)?.from);
+
+  // Silent guest login / concurrent auth can finish while this card is mounted.
+  // Bounce into the app instead of leaving a signed-in person on the form.
+  if (!loading && isAuthenticated) {
+    return <Navigate to={destination || '/v2/home'} replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +83,6 @@ const V2Login: React.FC = () => {
   const handleGuestEnter = async () => {
     setLocalError(null);
     setSubmitting(true);
-    markDemoGuestAttempted();
     try {
       await login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD);
       enterDemoGuestSession();

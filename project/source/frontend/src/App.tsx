@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getV2EquivalentPath } from './utils/legacyV2Path';
 import { reportBoundaryError } from './sentryReport';
@@ -15,8 +15,6 @@ import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
   enterDemoGuestSession,
-  hasDemoGuestAttempted,
-  markDemoGuestAttempted,
 } from './v2/utils/demoGuest';
 import { notifyDemoGuestChanged } from './v2/hooks/useDemoGuest';
 // TASK-145 — the entry keeps the stylesheet and the font faces that the first
@@ -241,11 +239,12 @@ const PublicHome: React.FC = () => {
   const { isAuthenticated, loading, login } = useAuth();
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestFailed, setGuestFailed] = useState(false);
+  const guestStarted = useRef(false);
 
   // Roadshow: open `/` without credentials → silent demo guest session.
   useEffect(() => {
-    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
-    markDemoGuestAttempted();
+    if (loading || isAuthenticated || guestBusy || guestFailed || guestStarted.current) return;
+    guestStarted.current = true;
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
       .then(() => {
