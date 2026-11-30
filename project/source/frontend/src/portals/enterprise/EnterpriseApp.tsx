@@ -62,7 +62,7 @@ import '../portal-shell.css';
 /* ==================== Dedicated /enterprise/login (Login + Register) ==================== */
 
 const EnterpriseLoginPage: React.FC = () => {
-  const { isAuthenticated, login, register, loading } = useAuth();
+  const { isAuthenticated, login, register, loading, logout, currentUser } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -71,9 +71,9 @@ const EnterpriseLoginPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!loading && isAuthenticated) {
-    return <Navigate to="/enterprise" replace />;
-  }
+  // Keep the login card visible (same as admin): if we auto-redirect any
+  // authenticated session, roadshow users coming from guest/community never see
+  // the one-click enterprise enter button.
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,6 +126,21 @@ const EnterpriseLoginPage: React.FC = () => {
             ? '使用共壤账号登录企业工作台，管理需求包发布、稻米悬赏托管与交付验收。'
             : '首次受邀入驻的在地商户与合作企业可先注册账号，随后填写企业入驻申请表等待平台审核。'}
         </p>
+
+        {!loading && isAuthenticated && currentUser?.email !== DEMO_ENTERPRISE_EMAIL && (
+          <div className="brain-alert brain-alert--error" style={{ marginBottom: 16 }}>
+            当前已登录账号 <strong>{currentUser?.email}</strong> 不是路演企业账号，请先退出或直接点下方「路演一键进入企业工作台」。
+            <div style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="brain-btn brain-btn--sm"
+                onClick={() => logout()}
+              >
+                退出当前账号
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="brain-tabs" style={{ marginBottom: 18 }}>
           <button
