@@ -136,7 +136,7 @@ const io = socketIo(server, {
     origin: allowedOrigins,
     methods: ['GET', 'POST'],
     credentials: true,
-    allowedHeaders: ['Authorization', 'Content-Type'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'x-auth-token', 'x-gongrang-guest'],
   },
   transports: ['websocket', 'polling'],
 });

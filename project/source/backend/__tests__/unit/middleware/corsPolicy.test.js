@@ -74,7 +74,9 @@ describe('CORS policy', () => {
     expect(res.headers['access-control-allow-origin']).toBe('https://commonly.me');
     expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(res.headers['access-control-allow-methods']).toBe('GET,POST,PUT,PATCH,DELETE');
-    expect(res.headers['access-control-allow-headers']).toBe('Content-Type,Authorization,x-auth-token');
+    expect(res.headers['access-control-allow-headers']).toBe(
+      'Content-Type,Authorization,x-auth-token,x-gongrang-guest',
+    );
   });
 
   it('serves commonly.me and local dev with their own origin echoed', async () => {
