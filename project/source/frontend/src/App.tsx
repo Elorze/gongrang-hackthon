@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getV2EquivalentPath } from './utils/legacyV2Path';
 import { reportBoundaryError } from './sentryReport';
@@ -11,6 +11,13 @@ import { SocketProvider } from './context/SocketContext';
 import { LayoutProvider } from './context/LayoutContext';
 import { setupFocusManagement } from './utils/focusUtils';
 import { checkAndRefresh } from './utils/refreshUtils';
+import {
+  DEMO_GUEST_EMAIL,
+  DEMO_GUEST_PASSWORD,
+  clearDemoGuestAttempted,
+  hasDemoGuestAttempted,
+  markDemoGuestAttempted,
+} from './v2/utils/demoGuest';
 // TASK-145 — the entry keeps the stylesheet and the font faces that the first
 // paint uses, because every route's UI is now a lazy chunk and must not be the
 // thing that delivers them. Without these static imports the @font-face rules
@@ -230,11 +237,25 @@ const theme = createTheme({
 
 
 const PublicHome: React.FC = () => {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, login } = useAuth();
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestFailed, setGuestFailed] = useState(false);
 
-  // Keep auth resolution ahead of navigation; never flash marketing on entry.
-  if (loading) return <RouteBoot />;
-  return <Navigate to={isAuthenticated ? '/v2/home' : '/v2/login'} replace />;
+  // Roadshow: open `/` without credentials → silent demo guest session.
+  useEffect(() => {
+    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
+    markDemoGuestAttempted();
+    setGuestBusy(true);
+    void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
+      .then(() => clearDemoGuestAttempted())
+      .catch(() => setGuestFailed(true))
+      .finally(() => setGuestBusy(false));
+  }, [loading, isAuthenticated, guestBusy, guestFailed, login]);
+
+  if (loading || guestBusy) return <RouteBoot />;
+  if (isAuthenticated) return <Navigate to="/v2/home" replace />;
+  // Guest auto-login failed — fall through to the login card (with 游客进入).
+  return <Navigate to="/v2/login" replace />;
 };
 
 // Component to handle navigation events

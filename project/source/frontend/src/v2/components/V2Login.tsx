@@ -10,6 +10,12 @@ import V2AuthNotice from './V2AuthNotice';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { trackPublic } from '../utils/usageEvents';
 import { StickerBadge } from '../community/StickerDecor';
+import {
+  DEMO_GUEST_EMAIL,
+  DEMO_GUEST_PASSWORD,
+  clearDemoGuestAttempted,
+  markDemoGuestAttempted,
+} from '../utils/demoGuest';
 
 interface LocationState {
   from?: { pathname?: string; search?: string; hash?: string };
@@ -55,10 +61,27 @@ const V2Login: React.FC = () => {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
+      clearDemoGuestAttempted();
       navigate(destination || '/v2/home', { replace: true });
     } catch (err) {
       const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
       setLocalError(e1.response?.data?.error || e1.response?.data?.msg || e1.message || t('auth.login.errors.failed'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGuestEnter = async () => {
+    setLocalError(null);
+    setSubmitting(true);
+    markDemoGuestAttempted();
+    try {
+      await login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD);
+      clearDemoGuestAttempted();
+      navigate(destination || '/v2/home', { replace: true });
+    } catch (err) {
+      const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
+      setLocalError(e1.response?.data?.error || e1.response?.data?.msg || e1.message || '游客进入失败，请稍后再试');
     } finally {
       setSubmitting(false);
     }
@@ -164,6 +187,20 @@ const V2Login: React.FC = () => {
         >
           {submitting ? t('auth.login.signingIn') : t('auth.login.submit')}
         </button>
+
+        <button
+          type="button"
+          className="v2-login__submit v2-login__submit--ghost"
+          disabled={submitting || loading}
+          onClick={() => { void handleGuestEnter(); }}
+          data-testid="demo-guest-enter"
+        >
+          游客进入演示
+        </button>
+
+        <p className="v2-login__hint" style={{ marginTop: 4 }}>
+          路演访客无需账号，点上方即可浏览社区首页、成员图、资源地图等页面。
+        </p>
 
         <p className="v2-login__alt">
           {t('auth.login.newToCommonly')}

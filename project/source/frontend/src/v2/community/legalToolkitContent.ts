@@ -85,6 +85,6 @@ export const LEGAL_SCENES: LegalSceneContent[] = [
 
 export function getLegalScene(id: LegalSceneId): LegalSceneContent {
   const scene = LEGAL_SCENES.find((s) => s.id === id);
-  if (!scene) throw new Error(Unknown legal scene: );
+  if (!scene) throw new Error('Unknown legal scene: ' + id);
   return scene;
 }

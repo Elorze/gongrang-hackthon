@@ -34,6 +34,13 @@ import './chat/chat-states.css';
 import './workspace-glass.css';
 import './gongrang-brand.css';
 import { applyV2Theme, getV2Theme } from './utils/theme';
+import {
+  DEMO_GUEST_EMAIL,
+  DEMO_GUEST_PASSWORD,
+  clearDemoGuestAttempted,
+  hasDemoGuestAttempted,
+  markDemoGuestAttempted,
+} from './utils/demoGuest';
 import i18n from '../i18n';
 
 // TASK-145 — inside the shell, only the surfaces the composer path needs stay
@@ -142,10 +149,24 @@ const V2AuthenticatedShell: React.FC<React.PropsWithChildren> = ({children}) => 
 );
 
 const V2RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, login } = useAuth();
   const location = useLocation();
+  const [guestBusy, setGuestBusy] = React.useState(false);
+  const [guestFailed, setGuestFailed] = React.useState(false);
 
-  if (loading) {
+  // Roadshow: deep links into community pages auto-enter the demo guest session
+  // instead of bouncing straight to the password form.
+  React.useEffect(() => {
+    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
+    markDemoGuestAttempted();
+    setGuestBusy(true);
+    void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
+      .then(() => clearDemoGuestAttempted())
+      .catch(() => setGuestFailed(true))
+      .finally(() => setGuestBusy(false));
+  }, [loading, isAuthenticated, guestBusy, guestFailed, login]);
+
+  if (loading || guestBusy) {
     return <V2Boot />;
   }
 
@@ -160,11 +181,23 @@ const V2RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 // the URL without remounting the shell. Other deep routes stay behind
 // V2RequireAuth (the `*` branch below).
 const V2PodShellGate: React.FC = () => {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, login } = useAuth();
   const location = useLocation();
   const podRoute = useMatch('/v2/pods/:podId');
+  const [guestBusy, setGuestBusy] = React.useState(false);
+  const [guestFailed, setGuestFailed] = React.useState(false);
 
-  if (loading) {
+  React.useEffect(() => {
+    if (loading || isAuthenticated || guestBusy || guestFailed || hasDemoGuestAttempted()) return;
+    markDemoGuestAttempted();
+    setGuestBusy(true);
+    void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
+      .then(() => clearDemoGuestAttempted())
+      .catch(() => setGuestFailed(true))
+      .finally(() => setGuestBusy(false));
+  }, [loading, isAuthenticated, guestBusy, guestFailed, login]);
+
+  if (loading || guestBusy) {
     return <V2Boot />;
   }
 
