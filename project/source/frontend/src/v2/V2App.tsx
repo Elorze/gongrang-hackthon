@@ -86,6 +86,7 @@ const V2DemandSubmitPage = React.lazy(() => import('./community/V2DemandSubmitPa
 const V2IssuesPlazaPage = React.lazy(() => import('./community/V2IssuesPlazaPage'));
 const V2IssueDetailPage = React.lazy(() => import('./community/V2IssueDetailPage'));
 const V2MeCenterPage = React.lazy(() => import('./community/V2MeCenterPage'));
+const V2LegalToolkitPage = React.lazy(() => import('./community/V2LegalToolkitPage'));
 const V2ResourceMapPage = React.lazy(() => import('./map/V2ResourceMapPage'));
 const V2MemberAtlasPage = React.lazy(() => import('./members/V2MemberAtlasPage'));
 const V2CctiPage = React.lazy(() => import('./ccti/V2CctiPage'));
@@ -358,6 +359,7 @@ const V2App: React.FC = () => {
                 <Route path="demands" element={<V2DemandsPlazaPage />} />
                 <Route path="demands/:id" element={<V2DemandDetailPage />} />
                 <Route path="demands/:id/submit" element={<V2DemandSubmitPage />} />
+                <Route path="legal" element={<V2LegalToolkitPage />} />
                 <Route path="me" element={<V2MeCenterPage />} />
                 {/* Board must precede the param routes: the static "board"
                     segment outranks both pods/:podId and pods/:podType/:roomId

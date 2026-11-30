@@ -124,6 +124,15 @@ const V2CommunityHomePage: React.FC = () => {
                 type="button"
                 className="brain-btn"
                 style={{ borderColor: '#b5c8b6', color: '#f5f3e9' }}
+                onClick={() => navigate('/v2/legal')}
+                data-testid="home-legal-toolkit-btn"
+              >
+                社区法律工具包
+              </button>
+              <button
+                type="button"
+                className="brain-btn"
+                style={{ borderColor: '#b5c8b6', color: '#f5f3e9' }}
                 onClick={() => navigate('/v2')}
               >
                 进入社区智脑
