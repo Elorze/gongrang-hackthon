@@ -25,6 +25,8 @@ import {
   ContractStatusBadge,
   ContractToolboxButton,
 } from './ContractWidgets';
+import { useDemoGuest } from '../hooks/useDemoGuest';
+import { GUEST_WRITE_BLOCKED_MESSAGE } from '../utils/demoGuest';
 import './brain-shell.css';
 import ProofImage, { useResolvedProofUrl } from './ProofImage';
 import RicePayoutReceiptCard from './RicePayoutReceiptCard';
@@ -364,6 +366,7 @@ const V2DemandDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
+  const isGuest = useDemoGuest();
 
   const [demand, setDemand] = useState<EnterpriseDemandItem | null>(null);
   const [riceMode, setRiceMode] = useState(false);
@@ -667,20 +670,29 @@ const V2DemandDetailPage: React.FC = () => {
               {demand.status === 'open' && !isOwner && (
                 <div>
                   <p style={{ margin: '0 0 10px', fontSize: 13, color: '#53685c', lineHeight: 1.55 }}>
-                    接包需完成两份协议签署（回传企业《项目合作服务协议》双签件 + 签署平台《项目中介服务协议》），上传齐全即可立即锁定承接。
+                    {isGuest
+                      ? '游客可查看需求详情；签署承接需正式登录后操作。'
+                      : '接包需完成两份协议签署（回传企业《项目合作服务协议》双签件 + 签署平台《项目中介服务协议》），上传齐全即可立即锁定承接。'}
                   </p>
                   <button
                     type="button"
                     className="brain-btn brain-btn--primary"
                     style={{ width: '100%', justifyContent: 'center' }}
-                    disabled={busy}
+                    disabled={busy || isGuest}
                     data-testid="claim-demand-btn"
+                    title={isGuest ? GUEST_WRITE_BLOCKED_MESSAGE : undefined}
                     onClick={() => {
+                      if (isGuest) {
+                        setError(GUEST_WRITE_BLOCKED_MESSAGE);
+                        return;
+                      }
                       setError(null);
                       setClaimModalOpen(true);
                     }}
                   >
-                    {`签署双协议并抢单承接（${demand.rewardAmount} 稻米）`}
+                    {isGuest
+                      ? `游客不可承接（${demand.rewardAmount} 稻米）`
+                      : `签署双协议并抢单承接（${demand.rewardAmount} 稻米）`}
                   </button>
                 </div>
               )}

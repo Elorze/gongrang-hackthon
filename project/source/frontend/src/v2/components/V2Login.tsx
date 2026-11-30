@@ -13,9 +13,11 @@ import { StickerBadge } from '../community/StickerDecor';
 import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
-  clearDemoGuestAttempted,
+  enterDemoGuestSession,
   markDemoGuestAttempted,
+  markRealLoginSession,
 } from '../utils/demoGuest';
+import { notifyDemoGuestChanged } from '../hooks/useDemoGuest';
 
 interface LocationState {
   from?: { pathname?: string; search?: string; hash?: string };
@@ -61,7 +63,8 @@ const V2Login: React.FC = () => {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      clearDemoGuestAttempted();
+      markRealLoginSession();
+      notifyDemoGuestChanged();
       navigate(destination || '/v2/home', { replace: true });
     } catch (err) {
       const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
@@ -77,7 +80,8 @@ const V2Login: React.FC = () => {
     markDemoGuestAttempted();
     try {
       await login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD);
-      clearDemoGuestAttempted();
+      enterDemoGuestSession();
+      notifyDemoGuestChanged();
       navigate(destination || '/v2/home', { replace: true });
     } catch (err) {
       const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
@@ -199,7 +203,7 @@ const V2Login: React.FC = () => {
         </button>
 
         <p className="v2-login__hint" style={{ marginTop: 4 }}>
-          路演访客无需账号，点上方即可浏览社区首页、成员图、资源地图等页面。
+          路演访客无需账号：可浏览全部页面，认领任务 / 发布 / 提交需正式登录。
         </p>
 
         <p className="v2-login__alt">

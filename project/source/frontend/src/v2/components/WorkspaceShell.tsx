@@ -4,6 +4,7 @@ import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import { POINTS_UPDATED_EVENT, WalletSnapshot, fetchMyPoints } from '../community/bountyApi';
 import SymsoilLogo from './SymsoilLogo';
+import { useDemoGuest } from '../hooks/useDemoGuest';
 import '../community/brain-shell.css';
 
 const PAUSE_KEY = 'gongrang.background.paused';
@@ -36,6 +37,7 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
   const location = useLocation();
   const authCtx = React.useContext(AuthContext);
   const currentUser = authCtx?.currentUser || null;
+  const isGuest = useDemoGuest();
   const [availableBalance, setAvailableBalance] = React.useState<number | null>(null);
 
   const loadBalance = React.useCallback(async () => {
@@ -109,7 +111,10 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
       </nav>
 
       <div className="brain-topbar__right">
-        {currentUser?.role === 'admin' && (
+        {isGuest && (
+          <span className="brain-role-chip brain-role-chip--guest" data-testid="topbar-guest-badge">游客只读</span>
+        )}
+        {currentUser?.role === 'admin' && !isGuest && (
           <span className="brain-role-chip" data-testid="topbar-admin-badge">管理员</span>
         )}
         <button
@@ -123,8 +128,8 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
           <span>{availableBalance === null ? '—' : availableBalance} 稻米</span>
         </button>
         {currentUser && (
-          <span className="brain-topbar__user" title={currentUser.email}>
-            {(currentUser.displayName as string) || currentUser.username}
+          <span className="brain-topbar__user" title={isGuest ? '路演游客（只读浏览）' : currentUser.email}>
+            {isGuest ? '游客' : ((currentUser.displayName as string) || currentUser.username)}
           </span>
         )}
         <button type="button" className="v2-background-control" onClick={onTogglePaused}>
@@ -139,6 +144,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode; banner?: Reac
   const { i18n } = useTranslation();
   const zh = i18n.resolvedLanguage === 'zh-CN';
   const inRouter = useInRouterContext();
+  const isGuest = useDemoGuest();
   const shell = React.useRef<HTMLDivElement>(null);
   const [paused, setPaused] = React.useState(readPaused);
   React.useEffect(() => {
@@ -157,6 +163,12 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode; banner?: Reac
     <div className="v2-authenticated-shell" ref={shell}>
       <div className="v2-workspace-top">
         {banner}
+        {isGuest && (
+          <div className="brain-guest-banner" data-testid="guest-readonly-banner" role="status">
+            <span>路演游客模式：可浏览全部页面；认领任务、发布与提交需正式登录。</span>
+            <a className="brain-guest-banner__link" href="/v2/login">去登录</a>
+          </div>
+        )}
         {inRouter ? (
           <BrainTopBar paused={paused} onTogglePaused={toggle} zh={zh} />
         ) : (

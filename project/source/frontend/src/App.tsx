@@ -14,10 +14,11 @@ import { checkAndRefresh } from './utils/refreshUtils';
 import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
-  clearDemoGuestAttempted,
+  enterDemoGuestSession,
   hasDemoGuestAttempted,
   markDemoGuestAttempted,
 } from './v2/utils/demoGuest';
+import { notifyDemoGuestChanged } from './v2/hooks/useDemoGuest';
 // TASK-145 — the entry keeps the stylesheet and the font faces that the first
 // paint uses, because every route's UI is now a lazy chunk and must not be the
 // thing that delivers them. Without these static imports the @font-face rules
@@ -247,7 +248,10 @@ const PublicHome: React.FC = () => {
     markDemoGuestAttempted();
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
-      .then(() => clearDemoGuestAttempted())
+      .then(() => {
+        enterDemoGuestSession();
+        notifyDemoGuestChanged();
+      })
       .catch(() => setGuestFailed(true))
       .finally(() => setGuestBusy(false));
   }, [loading, isAuthenticated, guestBusy, guestFailed, login]);

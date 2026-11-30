@@ -14,6 +14,8 @@ import {
   issueBountyBonusApi,
   reviewBountyTask,
 } from './bountyApi';
+import { useDemoGuest } from '../hooks/useDemoGuest';
+import { GUEST_WRITE_BLOCKED_MESSAGE } from '../utils/demoGuest';
 import './brain-shell.css';
 import ProofImage, { useResolvedProofUrl } from './ProofImage';
 import RicePayoutReceiptCard from './RicePayoutReceiptCard';
@@ -32,6 +34,7 @@ const V2BountyDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
+  const isGuest = useDemoGuest();
 
   const [bounty, setBounty] = useState<BountyItem | null>(null);
   const [riceMode, setRiceMode] = useState(false);
@@ -275,17 +278,28 @@ const V2BountyDetailPage: React.FC = () => {
               {bounty.status === 'open' && !isCreator && (
                 <div>
                   <p style={{ margin: '0 0 12px', fontSize: 13.5, color: '#53685c', lineHeight: 1.6 }}>
-                    点击下方按钮即可领取该互助任务，完成后提交文字说明、截图或链接等待验收。
+                    {isGuest
+                      ? '游客可查看任务详情；认领与提交需正式登录后操作。'
+                      : '点击下方按钮即可领取该互助任务，完成后提交文字说明、截图或链接等待验收。'}
                   </p>
                   <button
                     type="button"
                     className="brain-btn brain-btn--primary"
                     style={{ width: '100%', justifyContent: 'center' }}
-                    disabled={busy}
+                    disabled={busy || isGuest}
                     data-testid="claim-bounty-btn"
-                    onClick={() => handleAction(() => claimBountyTask(bounty.id), '已成功领取任务！完成后点击右侧「前往提交完成凭证」即可交稿')}
+                    title={isGuest ? GUEST_WRITE_BLOCKED_MESSAGE : undefined}
+                    onClick={() => {
+                      if (isGuest) {
+                        setError(GUEST_WRITE_BLOCKED_MESSAGE);
+                        return;
+                      }
+                      void handleAction(() => claimBountyTask(bounty.id), '已成功领取任务！完成后点击右侧「前往提交完成凭证」即可交稿');
+                    }}
                   >
-                    {busy ? '处理中...' : `立即领取此任务（${bounty.rewardAmount} 稻米）`}
+                    {isGuest
+                      ? `游客不可领取（${bounty.rewardAmount} 稻米）`
+                      : (busy ? '处理中...' : `立即领取此任务（${bounty.rewardAmount} 稻米）`)}
                   </button>
                 </div>
               )}

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useDemoGuest } from '../hooks/useDemoGuest';
+import { GUEST_WRITE_BLOCKED_MESSAGE } from '../utils/demoGuest';
 import {
   BountySummaryResponse,
   POINTS_UPDATED_EVENT,
@@ -28,6 +30,7 @@ import './brain-shell.css';
 
 const V2CommunityHomePage: React.FC = () => {
   const { currentUser } = useAuth();
+  const isGuest = useDemoGuest();
   const navigate = useNavigate();
   const [summary, setSummary] = useState<BountySummaryResponse | null>(null);
   const [demandSummary, setDemandSummary] = useState<PublicDemandsSummary | null>(null);
@@ -64,7 +67,17 @@ const V2CommunityHomePage: React.FC = () => {
     return () => window.removeEventListener(POINTS_UPDATED_EVENT, handler);
   }, [load]);
 
-  const displayName = (currentUser?.displayName as string) || currentUser?.username || '共创者';
+  const displayName = isGuest
+    ? '游客'
+    : ((currentUser?.displayName as string) || currentUser?.username || '共创者');
+
+  const openCreate = () => {
+    if (isGuest) {
+      setError(GUEST_WRITE_BLOCKED_MESSAGE);
+      return;
+    }
+    setCreateOpen(true);
+  };
 
   return (
     <div className="brain-page" data-testid="community-home-page">
@@ -141,7 +154,7 @@ const V2CommunityHomePage: React.FC = () => {
                 type="button"
                 className="brain-btn"
                 style={{ borderColor: '#b5c8b6', color: '#f5f3e9' }}
-                onClick={() => setCreateOpen(true)}
+                onClick={openCreate}
               >
                 + 发布互助任务
               </button>
@@ -328,7 +341,7 @@ const V2CommunityHomePage: React.FC = () => {
                 <div className="brain-empty">
                   <EmptyMushroomArt width={104} />
                   <p style={{ margin: '0 0 12px' }}>当前还没有开放中的互助任务，发布第一条社区互助吧。</p>
-                  <button type="button" className="brain-btn brain-btn--primary brain-btn--sm" onClick={() => setCreateOpen(true)}>
+                  <button type="button" className="brain-btn brain-btn--primary brain-btn--sm" onClick={openCreate}>
                     发布互助任务
                   </button>
                 </div>

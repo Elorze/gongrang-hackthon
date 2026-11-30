@@ -142,6 +142,32 @@
   letter-spacing: 0.4px;
 }
 
+.brain-role-chip--guest {
+  background: #dfe8d8;
+  color: #2f4f3f;
+}
+
+.brain-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #eef4e8;
+  border-bottom: 1px solid #d5e0cf;
+  color: #2f4f3f;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.brain-guest-banner__link {
+  flex: 0 0 auto;
+  color: #1c4939;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .brain-topbar__user {
   font-size: 12.5px;
   color: var(--brain-muted);

@@ -37,10 +37,11 @@ import { applyV2Theme, getV2Theme } from './utils/theme';
 import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
-  clearDemoGuestAttempted,
+  enterDemoGuestSession,
   hasDemoGuestAttempted,
   markDemoGuestAttempted,
 } from './utils/demoGuest';
+import { notifyDemoGuestChanged } from './hooks/useDemoGuest';
 import i18n from '../i18n';
 
 // TASK-145 — inside the shell, only the surfaces the composer path needs stay
@@ -161,7 +162,10 @@ const V2RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     markDemoGuestAttempted();
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
-      .then(() => clearDemoGuestAttempted())
+      .then(() => {
+        enterDemoGuestSession();
+        notifyDemoGuestChanged();
+      })
       .catch(() => setGuestFailed(true))
       .finally(() => setGuestBusy(false));
   }, [loading, isAuthenticated, guestBusy, guestFailed, login]);
@@ -192,7 +196,10 @@ const V2PodShellGate: React.FC = () => {
     markDemoGuestAttempted();
     setGuestBusy(true);
     void login(DEMO_GUEST_EMAIL, DEMO_GUEST_PASSWORD)
-      .then(() => clearDemoGuestAttempted())
+      .then(() => {
+        enterDemoGuestSession();
+        notifyDemoGuestChanged();
+      })
       .catch(() => setGuestFailed(true))
       .finally(() => setGuestBusy(false));
   }, [loading, isAuthenticated, guestBusy, guestFailed, login]);

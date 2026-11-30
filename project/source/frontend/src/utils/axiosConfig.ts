@@ -1,5 +1,10 @@
-import axios, { InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import getApiBaseUrl from './apiBaseUrl';
+import {
+  GUEST_WRITE_BLOCKED_MESSAGE,
+  isDemoGuestSession,
+  isGuestAllowedMutation,
+} from '../v2/utils/demoGuest';
 
 // Set the base URL for all axios requests
 axios.defaults.baseURL = getApiBaseUrl();
@@ -16,6 +21,28 @@ axios.interceptors.request.use(
     if (token && !config.headers.Authorization) {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
+
+    // Roadshow guest: allow browsing GETs, block claim/create/submit mutations.
+    if (
+      isDemoGuestSession()
+      && !isGuestAllowedMutation(config.url, config.method)
+    ) {
+      const err = new AxiosError(
+        GUEST_WRITE_BLOCKED_MESSAGE,
+        'GUEST_READ_ONLY',
+        config,
+        undefined,
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: {},
+          config,
+          data: { error: GUEST_WRITE_BLOCKED_MESSAGE, code: 'GUEST_READ_ONLY' },
+        },
+      );
+      return Promise.reject(err);
+    }
+
     return config;
   },
   (error: unknown) => Promise.reject(error),

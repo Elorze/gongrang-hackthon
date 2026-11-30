@@ -14,6 +14,8 @@ import CreateBountyModal from './CreateBountyModal';
 import { MemberSkillProfileItem, fetchMyMemberSkill } from './memberSkillApi';
 import MemberSkillsPanel from './MemberSkillsPanel';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
+import { useDemoGuest } from '../hooks/useDemoGuest';
+import { GUEST_WRITE_BLOCKED_MESSAGE } from '../utils/demoGuest';
 import './brain-shell.css';
 
 type TasksSubTab = 'tasks' | 'skills';
@@ -29,6 +31,7 @@ const FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 
 const V2TasksPlazaPage: React.FC = () => {
   const navigate = useNavigate();
+  const isGuest = useDemoGuest();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSubTab: TasksSubTab = searchParams.get('tab') === 'skills' ? 'skills' : 'tasks';
 
@@ -40,6 +43,14 @@ const V2TasksPlazaPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const openCreate = () => {
+    if (isGuest) {
+      setError(GUEST_WRITE_BLOCKED_MESSAGE);
+      return;
+    }
+    setCreateOpen(true);
+  };
 
   const [mySkill, setMySkill] = useState<MemberSkillProfileItem | null>(null);
   const [skillEditorOpen, setSkillEditorOpen] = useState(false);
@@ -146,7 +157,9 @@ const V2TasksPlazaPage: React.FC = () => {
                   type="button"
                   className="brain-btn brain-btn--primary"
                   data-testid="open-create-bounty-btn"
-                  onClick={() => setCreateOpen(true)}
+                  disabled={isGuest}
+                  title={isGuest ? GUEST_WRITE_BLOCKED_MESSAGE : undefined}
+                  onClick={openCreate}
                 >
                   + 发布悬赏任务
                 </button>
@@ -155,7 +168,15 @@ const V2TasksPlazaPage: React.FC = () => {
                   type="button"
                   className="brain-btn brain-btn--primary"
                   data-testid="open-skill-editor-btn"
-                  onClick={() => setSkillEditorOpen(true)}
+                  disabled={isGuest}
+                  title={isGuest ? GUEST_WRITE_BLOCKED_MESSAGE : undefined}
+                  onClick={() => {
+                    if (isGuest) {
+                      setError(GUEST_WRITE_BLOCKED_MESSAGE);
+                      return;
+                    }
+                    setSkillEditorOpen(true);
+                  }}
                 >
                   {mySkill ? '编辑我的技能卡' : '+ 上传我的技能卡'}
                 </button>
@@ -238,7 +259,7 @@ const V2TasksPlazaPage: React.FC = () => {
                 <EmptyMushroomArt width={116} />
                 <h3 style={{ margin: '0 0 8px' }}>暂无符合条件的任务</h3>
                 <p style={{ margin: '0 0 14px', fontSize: 13.5 }}>试试切换状态筛选，或点击右上角发布一个新的悬赏任务。</p>
-                <button type="button" className="brain-btn brain-btn--primary" onClick={() => setCreateOpen(true)}>
+                <button type="button" className="brain-btn brain-btn--primary" disabled={isGuest} onClick={openCreate}>
                   + 发布悬赏任务
                 </button>
               </div>

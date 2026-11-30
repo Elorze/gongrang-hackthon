@@ -9,6 +9,8 @@ import {
 } from './issueApi';
 import CreateIssueModal from './CreateIssueModal';
 import { EmptyMushroomArt, StickerBadge } from './StickerDecor';
+import { useDemoGuest } from '../hooks/useDemoGuest';
+import { GUEST_WRITE_BLOCKED_MESSAGE } from '../utils/demoGuest';
 import './brain-shell.css';
 
 const STATUS_FILTERS: Array<{ value: string; label: string }> = [
@@ -20,12 +22,21 @@ const STATUS_FILTERS: Array<{ value: string; label: string }> = [
 
 const V2IssuesPlazaPage: React.FC = () => {
   const navigate = useNavigate();
+  const isGuest = useDemoGuest();
   const [issues, setIssues] = useState<IssueListItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const openCreate = () => {
+    if (isGuest) {
+      setError(GUEST_WRITE_BLOCKED_MESSAGE);
+      return;
+    }
+    setCreateOpen(true);
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -67,7 +78,9 @@ const V2IssuesPlazaPage: React.FC = () => {
               type="button"
               className="brain-btn brain-btn--primary"
               data-testid="open-create-issue-btn"
-              onClick={() => setCreateOpen(true)}
+              disabled={isGuest}
+              title={isGuest ? GUEST_WRITE_BLOCKED_MESSAGE : undefined}
+              onClick={openCreate}
             >
               + 发起新议题
             </button>
@@ -110,7 +123,8 @@ const V2IssuesPlazaPage: React.FC = () => {
             <button
               type="button"
               className="brain-btn brain-btn--primary brain-btn--sm"
-              onClick={() => setCreateOpen(true)}
+              disabled={isGuest}
+              onClick={openCreate}
             >
               + 发起新议题
             </button>

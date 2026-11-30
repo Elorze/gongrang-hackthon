@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { forgetInvite, forgetInviteOAuthStart } from '../v2/utils/pendingInvite';
+import { ensureDemoAccountIsGuest, exitDemoGuestSession } from '../v2/utils/demoGuest';
+import { notifyDemoGuestChanged } from '../v2/hooks/useDemoGuest';
 
 interface User {
   _id: string;
@@ -95,6 +97,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             setCurrentUser(res.data);
             setError(null);
             scheduleRefresh(token);
+            if (ensureDemoAccountIsGuest(res.data.email)) {
+              notifyDemoGuestChanged();
+            }
           }
         } catch (err: unknown) {
           const e = err as { message?: string; response?: { status?: number } };
@@ -217,6 +222,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem('token');
     forgetInvite();
     forgetInviteOAuthStart();
+    exitDemoGuestSession();
+    notifyDemoGuestChanged();
     setToken(null);
     setCurrentUser(null);
   };
