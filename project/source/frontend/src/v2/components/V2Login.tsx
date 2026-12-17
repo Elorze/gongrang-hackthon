@@ -13,6 +13,8 @@ import { StickerBadge } from '../community/StickerDecor';
 import {
   DEMO_GUEST_EMAIL,
   DEMO_GUEST_PASSWORD,
+  DEMO_MEMBER_EMAIL,
+  DEMO_MEMBER_PASSWORD,
   enterDemoGuestSession,
   markRealLoginSession,
 } from '../utils/demoGuest';
@@ -84,6 +86,22 @@ const V2Login: React.FC = () => {
     } catch (err) {
       const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
       setLocalError(e1.response?.data?.error || e1.response?.data?.msg || e1.message || '游客进入失败，请稍后再试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoMemberEnter = async () => {
+    setLocalError(null);
+    setSubmitting(true);
+    try {
+      await login(DEMO_MEMBER_EMAIL, DEMO_MEMBER_PASSWORD);
+      markRealLoginSession();
+      notifyDemoGuestChanged();
+      navigate(destination || '/v2/home', { replace: true });
+    } catch (err) {
+      const e1 = err as { response?: { data?: { error?: string; msg?: string } }; message?: string };
+      setLocalError(e1.response?.data?.error || e1.response?.data?.msg || e1.message || '演示成员登录失败，请稍后再试');
     } finally {
       setSubmitting(false);
     }
@@ -201,6 +219,16 @@ const V2Login: React.FC = () => {
           type="button"
           className="v2-login__submit v2-login__submit--ghost"
           disabled={submitting || loading}
+          onClick={() => { void handleDemoMemberEnter(); }}
+          data-testid="demo-member-enter"
+        >
+          演示成员一键登录
+        </button>
+
+        <button
+          type="button"
+          className="v2-login__submit v2-login__submit--ghost"
+          disabled={submitting || loading}
           onClick={() => { void handleGuestEnter(); }}
           data-testid="demo-guest-enter"
         >
@@ -208,7 +236,7 @@ const V2Login: React.FC = () => {
         </button>
 
         <p className="v2-login__hint" style={{ marginTop: 4 }}>
-          路演访客无需账号：可浏览全部页面，认领任务 / 发布 / 提交需正式登录。
+          路演演示可点「演示成员一键登录」；游客无需账号，仅可浏览全部页面，认领任务 / 发布 / 提交需正式登录。
         </p>
 
         <p className="v2-login__alt">
