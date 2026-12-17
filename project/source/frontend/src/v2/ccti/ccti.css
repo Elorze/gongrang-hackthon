@@ -1019,3 +1019,116 @@ a.ccti-btn-primary:visited {
     max-height: 46%;
   }
 }
+
+/* 手机端细致适配 */
+@media (max-width: 600px) {
+  .member-atlas-page {
+    min-height: auto;
+    gap: 12px;
+  }
+  .member-ccti-banner {
+    padding: 14px 12px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+  .member-ccti-banner-left {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .member-ccti-avatar {
+    width: 48px;
+    height: 48px;
+  }
+  .member-ccti-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .member-atlas-viewport {
+    min-height: 380px;
+    height: 64vh;
+    border-radius: 14px;
+  }
+  .quartz-atlas-search input {
+    width: 160px;
+    max-width: 44vw;
+    font-size: 16px;
+  }
+  .quartz-atlas-toolbar {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+  .ccti-page-header {
+    padding: 14px 12px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+  .ccti-page-header h1 {
+    font-size: 19px;
+  }
+  .ccti-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ccti-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .ccti-tab-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+  .ccti-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .ccti-question-title {
+    font-size: 18px;
+    line-height: 1.45;
+  }
+  .ccti-options-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ccti-test-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ccti-test-footer .ccti-btn-primary,
+  .ccti-test-footer .ccti-btn-secondary {
+    flex: 1 1 auto;
+  }
+  .ccti-result-hero {
+    padding: 18px 14px;
+    border-radius: 14px;
+  }
+  .ccti-result-hero-info h2 {
+    font-size: 24px;
+  }
+  .ccti-result-hero-art {
+    max-width: 170px;
+    margin: 0 auto;
+  }
+  .ccti-atlas-grid {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 10px;
+  }
+  .ccti-modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+  .ccti-modal-dialog {
+    width: 100%;
+    padding: 16px 14px;
+    max-height: 90dvh;
+  }
+  .ccti-field input,
+  .ccti-field select {
+    font-size: 16px;
+  }
+}

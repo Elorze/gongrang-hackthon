@@ -812,11 +812,16 @@ const AcceptanceReviewModal: React.FC<{
         reviewNote: note.trim() || undefined,
         ...(action === 'approve' && riceMode ? { payoutAmount: parsedPayoutAmount } : {}),
       });
-      if (action === 'approve' && res.payout) {
-        const msg = res.payout.status === 'succeeded'
-          ? `验收通过！已由共壤发奖池实发 ${res.payout.amount} 稻米（Rice 交易号 ${res.payout.riceTxId || ''}）`
-          : `验收通过！已登记 ${res.payout.amount} 稻米待领取（等待承接人绑定 Rice/Semi 账户后一键领取）`;
-        onDone(msg);
+      if (action === 'approve') {
+        if (res.payout) {
+          const msg = res.payout.status === 'succeeded'
+            ? `验收通过！已发放 ${res.payout.amount} 稻米给承接人`
+            : `验收通过！已登记 ${res.payout.amount} 稻米待领取`;
+          onDone(msg);
+        } else {
+          const paidAmount = Number(res.demand?.rewardAmount) || demand.rewardAmount;
+          onDone(`验收通过！${paidAmount} 稻米已从企业托管账户实时转入承接人账本`);
+        }
       } else {
         onDone();
       }
@@ -1200,19 +1205,21 @@ const EnterpriseWorkbench: React.FC<{
 
               <div className="portal-card">
                 <div className="portal-card__head">
-                  <h2>稻米预算与充值通道</h2>
-                  <button
-                    type="button"
-                    className="brain-btn brain-btn--sun brain-btn--sm"
-                    onClick={() => setRiceHintOpen((v) => !v)}
-                  >
-                    通过 Rice 稻米充值（即将接入）
-                  </button>
+                  <h2>稻米预算与托管说明</h2>
+                  {overview?.riceMode && (
+                    <button
+                      type="button"
+                      className="brain-btn brain-btn--sun brain-btn--sm"
+                      onClick={() => setRiceHintOpen((v) => !v)}
+                    >
+                      通过 Rice 稻米充值（即将接入）
+                    </button>
+                  )}
                 </div>
                 <p style={{ margin: 0, fontSize: 13.5, color: '#53685c', lineHeight: 1.7 }}>
-                  企业提交需求包初审时系统自动冻结对应悬赏稻米，运营退回或企业撤回时实时解冻退还，成员交付并通过验收后实时划转至成员钱包。
+                  企业提交需求包初审时系统自动冻结对应悬赏稻米，运营退回或企业撤回时实时解冻退还，成员交付并通过验收后实时划转至成员钱包。如需补充演示预算，可联系平台运营管理员在运营后台发放稻米。
                 </p>
-                {riceHintOpen && (
+                {overview?.riceMode && riceHintOpen && (
                   <div className="brain-alert brain-alert--info" style={{ marginTop: 12 }}>
                     Rice（xjdao.net）收银台通道已在后端账本预留 <code>rice_deposit</code> 与外部交易幂等约束。现阶段请由运营管理员在运营后台为企业账户发放演示稻米预算。
                   </div>
@@ -1421,7 +1428,7 @@ const EnterpriseWorkbench: React.FC<{
                             )}
                           </div>
 
-                          {d.status === 'completed' && (overview?.riceMode || (d.payouts && d.payouts.length > 0)) && (
+                          {d.status === 'completed' && overview?.riceMode && (
                             <RicePayoutReceiptCard
                               compact
                               payouts={d.payouts || []}

@@ -77,30 +77,40 @@ function requireBrowserJwt(req: AuthReq, res: Res): boolean {
 const rateLimitHandler = (message: string) => (_req: unknown, res: Res) =>
   res.status(429).json({ message, code: 'rate_limited' });
 
-// Account creation is rare — 10/hour/IP blocks signup-spam while leaving room
-// for shared-IP households and the odd retry.
+// Open-registration demo: many attendees share one venue Wi-Fi/NAT IP, so the
+// per-IP budgets are generous by default (still configurable via env) while
+// professional abuse controls remain in place for per-account attempts.
+const positiveIntEnv = (name: string, fallback: number): number => {
+  const parsed = Number(process.env[name]);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+};
+const registerMaxPerHour = positiveIntEnv('AUTH_REGISTER_MAX_PER_HOUR', 200);
+const loginMaxPer15Min = positiveIntEnv('AUTH_LOGIN_MAX_PER_15MIN', 200);
+
+// Account creation is rate-limited per IP to block signup-spam while leaving
+// room for shared-IP households, venue Wi-Fi, and the odd retry.
 const registerLimiter = rateLimit({
   store: new SharedRateLimitStore({ name: 'auth-register' }),
   windowMs: 60 * 60 * 1000,
-  max: 10,
+  max: registerMaxPerHour,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
   keyGenerator: cloudflareIpRateLimitKeyGenerator,
-  handler: rateLimitHandler('rate limit exceeded: 10 registrations per hour'),
+  handler: rateLimitHandler(`rate limit exceeded: ${registerMaxPerHour} registrations per hour`),
 });
 
-// Credential-stuffing protection — 20/15min/IP is loose enough that a legit
-// user fat-fingering their password a few times isn't locked out.
+// Credential-stuffing protection — a loose per-IP budget so legit shared-NAT
+// users aren't locked out; per-account failures are bounded separately below.
 const loginLimiter = rateLimit({
   store: new SharedRateLimitStore({ name: 'auth-login' }),
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: loginMaxPer15Min,
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
   keyGenerator: cloudflareIpRateLimitKeyGenerator,
-  handler: rateLimitHandler('rate limit exceeded: 20 login attempts per 15 minutes'),
+  handler: rateLimitHandler(`rate limit exceeded: ${loginMaxPer15Min} login attempts per 15 minutes`),
 });
 
 // The IP limit alone lets guesses at one account scale with the number of IPs

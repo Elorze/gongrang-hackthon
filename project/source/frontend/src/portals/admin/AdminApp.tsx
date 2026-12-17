@@ -1148,7 +1148,7 @@ const AdminOpsShell: React.FC = () => {
                         <th>类型</th>
                         <th>变动</th>
                         <th>关联事项 / 备注</th>
-                        <th>渠道 / Rice 交易号</th>
+                        <th>渠道 / 交易号</th>
                       </tr>
                     </thead>
                     <tbody>

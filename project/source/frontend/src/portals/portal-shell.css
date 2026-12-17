@@ -423,3 +423,128 @@
   pointer-events: none;
 }
 
+/* ===== Portal Mobile Responsive Adaptation ===== */
+@media (max-width: 640px) {
+  .portal-auth-page {
+    padding: 16px 12px;
+    align-items: flex-start;
+  }
+  .portal-auth-card {
+    padding: 20px 16px;
+    border-radius: 14px;
+    margin-top: 8vh;
+  }
+  .portal-auth-card h1 {
+    font-size: 21px;
+  }
+  .portal-sidebar {
+    padding: 14px 12px;
+  }
+  .portal-brand {
+    padding: 2px 4px 10px;
+    margin-bottom: 10px;
+  }
+  .portal-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .portal-nav__item {
+    width: auto;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
+  .portal-sidebar__footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .portal-sidebar__link {
+    width: auto;
+    flex: 1 1 auto;
+    font-size: 12px;
+    text-align: center;
+    padding: 7px 10px;
+  }
+  .portal-topbar {
+    position: static;
+    padding: 10px 12px;
+    min-height: auto;
+    gap: 6px 10px;
+  }
+  .portal-topbar__title {
+    font-size: 15px;
+    white-space: normal;
+  }
+  .portal-topbar__meta {
+    font-size: 12px;
+    gap: 6px 10px;
+  }
+  .portal-content {
+    padding: 14px 12px 36px;
+  }
+  .portal-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .portal-kpi {
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .portal-kpi__value {
+    font-size: 21px;
+  }
+  .portal-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+    overflow-x: auto;
+  }
+  .portal-card__head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .portal-card__head h2 {
+    font-size: 15.5px;
+  }
+  .portal-item {
+    padding: 13px 12px;
+  }
+  .portal-item__top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .portal-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal-modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+  .portal-modal {
+    padding: 16px 14px;
+    border-radius: 16px;
+    max-height: 92dvh;
+  }
+  .portal-content [style*="grid-template-columns"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .portal-content .brain-table {
+    min-width: 540px;
+    font-size: 12.5px;
+  }
+  .portal-content .brain-table th,
+  .portal-content .brain-table td {
+    padding: 9px 8px;
+    white-space: nowrap;
+  }
+  .portal-auth-card .brain-btn {
+    white-space: normal;
+  }
+  .portal-content .brain-btn {
+    white-space: normal;
+  }
+}
+

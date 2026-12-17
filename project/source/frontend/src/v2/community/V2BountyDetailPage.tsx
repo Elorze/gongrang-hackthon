@@ -199,7 +199,7 @@ const V2BountyDetailPage: React.FC = () => {
               </section>
             )}
 
-            {bounty.status === 'completed' && (riceMode || (bounty.payouts && bounty.payouts.length > 0)) && (
+            {bounty.status === 'completed' && riceMode && (
               <section className="brain-detail-card">
                 <RicePayoutReceiptCard
                   payouts={bounty.payouts || []}

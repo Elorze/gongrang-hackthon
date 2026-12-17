@@ -78,6 +78,12 @@ export interface SemiJumpUrls {
 const REQUEST_TIMEOUT_MS = 10_000;
 
 export function isRicePayoutConfigured(): boolean {
+  // Demo default: use the built-in PostgreSQL points wallet/ledger instead of
+  // the external Rice payout pool. Rice mode is opt-in via RICE_PAYOUT_ENABLED=true
+  // so leftover RICE_* env vars cannot silently take the app off local DB points.
+  if (String(process.env.RICE_PAYOUT_ENABLED || '').trim().toLowerCase() !== 'true') {
+    return false;
+  }
   return Boolean(
     (process.env.RICE_API_URL || '').trim()
     && (process.env.RICE_PAYOUT_CREDENTIAL || '').trim(),

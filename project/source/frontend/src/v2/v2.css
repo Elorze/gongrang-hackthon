@@ -5092,3 +5092,20 @@ body.modern-ui.v2-canvas {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Mobile polish for auth cards (phone portrait) */
+@media (max-width: 480px) {
+  .v2-login {
+    padding: 14px 12px;
+  }
+  .v2-login__card {
+    padding: 22px 18px;
+    border-radius: 12px;
+  }
+  .v2-login__title {
+    font-size: 24px;
+  }
+  .v2-login__brand {
+    font-size: 16px;
+  }
+}

@@ -41,7 +41,9 @@ const parseBooleanEnv = (value: any) => {
 const isInviteOnlyRegistrationEnabled = () => {
   const explicitValue = parseBooleanEnv(process.env.REGISTRATION_INVITE_ONLY);
   if (explicitValue !== null) return explicitValue;
-  return process.env.NODE_ENV === 'production';
+  // Demo default: open registration in every environment unless explicitly
+  // turned back on with REGISTRATION_INVITE_ONLY=true.
+  return false;
 };
 
 const getInvitationCodes = () => (process.env.REGISTRATION_INVITE_CODES || '')
@@ -557,6 +559,17 @@ exports.register = async (req: any, res: any) => {
     await createDefaultWorkspacePod(user._id, normalizeScoutLocale(locale));
 
     if (shouldAutoVerify) joinCommunityPodBestEffort(user._id);
+
+    // Demo signup bonus: give new accounts initial DB points so they can
+    // immediately experience publishing a bounty. Best-effort: a PG hiccup
+    // must never break account creation.
+    try {
+      // eslint-disable-next-line global-require
+      const { grantSignupBonus } = require('../services/signupBonusService');
+      await grantSignupBonus(String(user._id));
+    } catch (bonusErr: any) {
+      console.warn('[signup-bonus] failed to grant initial points:', bonusErr?.message || bonusErr);
+    }
 
     if (hasEmailConfig) {
       sendVerificationEmailInBackground(user);

@@ -624,7 +624,7 @@ const V2DemandDetailPage: React.FC = () => {
               </section>
             )}
 
-            {demand.status === 'completed' && (riceMode || (demand.payouts && demand.payouts.length > 0)) && (
+            {demand.status === 'completed' && riceMode && (
               <section className="brain-detail-card">
                 <RicePayoutReceiptCard
                   payouts={demand.payouts || []}
