@@ -38,7 +38,13 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
   const authCtx = React.useContext(AuthContext);
   const currentUser = authCtx?.currentUser || null;
   const isGuest = useDemoGuest();
+  const logout = authCtx?.logout;
   const [availableBalance, setAvailableBalance] = React.useState<number | null>(null);
+
+  const handleLogout = () => {
+    logout?.();
+    navigate('/v2/login', { replace: true });
+  };
 
   const loadBalance = React.useCallback(async () => {
     if (!authCtx?.isAuthenticated) return;
@@ -131,6 +137,17 @@ const BrainTopBar: React.FC<{ paused: boolean; onTogglePaused: () => void; zh: b
           <span className="brain-topbar__user" title={isGuest ? '路演游客（只读浏览）' : currentUser.email}>
             {isGuest ? '游客' : ((currentUser.displayName as string) || currentUser.username)}
           </span>
+        )}
+        {logout && (
+          <button
+            type="button"
+            className="brain-topbar__logout"
+            data-testid="topbar-logout"
+            onClick={handleLogout}
+            title={isGuest ? '退出游客演示并返回登录页' : '退出当前账号并返回登录页'}
+          >
+            退出登录
+          </button>
         )}
         <button type="button" className="v2-background-control" onClick={onTogglePaused}>
           {zh ? (paused ? '播放背景' : '暂停背景') : (paused ? 'Play background' : 'Pause background')}

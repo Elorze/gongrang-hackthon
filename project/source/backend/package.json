@@ -41,6 +41,8 @@
     "revive:native-installations": "node dist/scripts/revive-native-installations.js",
     "set:agent-descriptions": "node dist/scripts/set-agent-descriptions.js",
     "seed:staging": "node dist/scripts/staging-seed.js",
+    "seed:roadshow": "ts-node --transpile-only scripts/seed-real-enterprises-demands.ts",
+    "seed:roadshow-passwords": "node scripts/reset-roadshow-passwords.js",
     "sync:seats-record": "node scripts/sync-seats-record.js",
     "tsc:check": "tsc --noEmit -p tsconfig.typescheck.json",
     "tsc:check:all": "tsc --noEmit"

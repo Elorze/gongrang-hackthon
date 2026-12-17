@@ -177,6 +177,29 @@
   white-space: nowrap;
 }
 
+.brain-topbar__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--brain-line);
+  background: transparent;
+  color: var(--brain-green);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.brain-topbar__logout:hover {
+  border-color: var(--brain-green);
+  background: var(--brain-green);
+  color: var(--brain-paper);
+}
+
 /* Main community pages canvas */
 .brain-page {
   --brain-paper: #f5f3e9;
@@ -2309,6 +2332,10 @@ input.brain-search {
   .brain-topbar .v2-background-control {
     font-size: 11.5px;
     padding: 4px 7px;
+  }
+  .brain-topbar__logout {
+    font-size: 11.5px;
+    padding: 4px 8px;
   }
   .brain-guest-banner {
     flex-wrap: wrap;

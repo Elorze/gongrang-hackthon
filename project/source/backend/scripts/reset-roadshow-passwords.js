@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Gongrang2026!';
+/** Must match frontend DEMO_GUEST_PASSWORD in src/v2/utils/demoGuest.ts. */
+const GUEST_PASSWORD = process.env.DEMO_GUEST_PASSWORD || 'password123';
 
 async function main() {
   const uri =
@@ -10,7 +12,8 @@ async function main() {
     'mongodb://commonly:commonly_dev@localhost:27017/commonly?authSource=admin';
   await mongoose.connect(uri);
   const users = mongoose.connection.db.collection('users');
-  const hash = await bcrypt.hash(PASSWORD, 10);
+  const defaultHash = await bcrypt.hash(PASSWORD, 10);
+  const guestHash = await bcrypt.hash(GUEST_PASSWORD, 10);
 
   const targets = [
     {
@@ -18,12 +21,28 @@ async function main() {
       username: 'gongrang_admin',
       displayName: '共壤管理员',
       role: 'admin',
+      passwordHash: defaultHash,
     },
     {
       email: 'enterprise@gongrang.local',
       username: 'gongrang_enterprise',
       displayName: '一亩耘心',
       role: 'user',
+      passwordHash: defaultHash,
+    },
+    {
+      email: 'demo@gongrang.local',
+      username: 'gongrang_demo',
+      displayName: '共壤演示成员',
+      role: 'user',
+      passwordHash: defaultHash,
+    },
+    {
+      email: 'dev@commonly.local',
+      username: 'localdev',
+      displayName: '路演游客',
+      role: 'user',
+      passwordHash: guestHash,
     },
   ];
 
@@ -34,7 +53,7 @@ async function main() {
         { _id: existing._id },
         {
           $set: {
-            password: hash,
+            password: t.passwordHash,
             username: t.username,
             displayName: t.displayName,
             role: t.role,
@@ -52,7 +71,7 @@ async function main() {
         previousUsernames: [],
         displayName: t.displayName,
         email: t.email,
-        password: hash,
+        password: t.passwordHash,
         authProviders: [],
         verified: true,
         banned: false,
@@ -68,7 +87,8 @@ async function main() {
   }
 
   await mongoose.disconnect();
-  console.log('password=', PASSWORD);
+  console.log('demo member password=', PASSWORD);
+  console.log('demo guest password=', GUEST_PASSWORD);
 }
 
 main().catch((err) => {

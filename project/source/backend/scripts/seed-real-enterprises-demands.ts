@@ -7,6 +7,8 @@
  *   - 1 pending onboarding enterprise for Admin review demo (九华溪畔山居民宿)
  *   - 36 curated real co-creation demands covering all scenes & co-creation lines
  *   - Strictly balanced point_wallets & point_ledger entries (zero invariant drift)
+ *   - Roadshow demo member (demo@gongrang.local / Gongrang2026!) and read-only
+ *     guest (dev@commonly.local / password123), each with 500 稻米 signup bonus
  *
  * Safe to run repeatedly to reset enterprise/demand demo state without disturbing
  * community bounties, deliberation issues, pods, or messages.
@@ -26,6 +28,7 @@ import type {
   EnterpriseOrgType,
   EnterpriseStatus,
 } from '../services/enterpriseDemandService';
+import { getSignupBonusPoints } from '../services/signupBonusService';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -33,6 +36,8 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const { pool } = require('../config/db-pg') as { pool: Pool };
 
 const DEFAULT_DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Gongrang2026!';
+/** Must match frontend DEMO_GUEST_PASSWORD in src/v2/utils/demoGuest.ts. */
+const DEMO_GUEST_PASSWORD = process.env.DEMO_GUEST_PASSWORD || 'password123';
 
 interface SeedUserSpec {
   username: string;
@@ -40,6 +45,8 @@ interface SeedUserSpec {
   displayName: string;
   role: 'user' | 'admin';
   preserveExistingPassword?: boolean;
+  /** Force-reset the password on every seed run so the demo login stays stable. */
+  resetPassword?: boolean;
 }
 
 interface SeedEnterpriseSpec {
@@ -172,6 +179,23 @@ const ENTERPRISES: SeedEnterpriseSpec[] = [
     grantNote: '',
   },
 ];
+
+/** Roadshow accounts: a real member login the presenter can use + read-only guest. */
+const ROADSHOW_DEMO_MEMBER: SeedUserSpec = {
+  username: 'gongrang_demo',
+  email: 'demo@gongrang.local',
+  displayName: '共壤演示成员',
+  role: 'user',
+  resetPassword: true,
+};
+
+const ROADSHOW_DEMO_GUEST: SeedUserSpec = {
+  username: 'localdev',
+  email: 'dev@commonly.local',
+  displayName: '路演游客',
+  role: 'user',
+  resetPassword: true,
+};
 
 const YOUTH_CREATORS: Record<'creator' | 'linqing' | 'zhoumo', SeedUserSpec> = {
   creator: {
@@ -724,7 +748,7 @@ async function upsertMongoUser(
       banned: false,
       updatedAt: new Date(),
     };
-    if (!spec.preserveExistingPassword && !existing.password) {
+    if (spec.resetPassword || (!spec.preserveExistingPassword && !existing.password)) {
       updateFields.password = defaultHash;
     }
     await usersCol.updateOne({ _id: existing._id }, { $set: updateFields });
@@ -780,6 +804,11 @@ async function seed(): Promise<void> {
     linqing: await upsertMongoUser(usersCol, YOUTH_CREATORS.linqing, defaultHash),
     zhoumo: await upsertMongoUser(usersCol, YOUTH_CREATORS.zhoumo, defaultHash),
   };
+
+  // 2b. Ensure roadshow demo member + read-only guest accounts
+  const demoMemberId = await upsertMongoUser(usersCol, ROADSHOW_DEMO_MEMBER, defaultHash);
+  const guestHash = await bcrypt.hash(DEMO_GUEST_PASSWORD, 10);
+  const demoGuestId = await upsertMongoUser(usersCol, ROADSHOW_DEMO_GUEST, guestHash);
 
   // 3. Ensure enterprise users
   const entUserIds = new Map<SeedEnterpriseSpec['key'], string>();
@@ -899,6 +928,39 @@ async function seed(): Promise<void> {
          ON CONFLICT (user_id) DO NOTHING`,
         [uid],
       );
+    }
+
+    // Ensure roadshow demo member + guest wallets, each with a one-time signup bonus
+    const signupBonusPoints = getSignupBonusPoints();
+    for (const uid of [demoMemberId, demoGuestId]) {
+      const existingBonus = await client.query(
+        `SELECT id FROM point_ledger
+         WHERE user_id = $1 AND kind = 'admin_grant' AND note LIKE $2
+         LIMIT 1`,
+        [uid, '新用户注册赠送%'],
+      );
+      if (existingBonus.rows.length === 0 && signupBonusPoints > 0) {
+        await client.query(
+          `INSERT INTO point_wallets (user_id, available_balance, frozen_balance, updated_at)
+           VALUES ($1, $2, 0, NOW())
+           ON CONFLICT (user_id) DO UPDATE
+             SET available_balance = point_wallets.available_balance + EXCLUDED.available_balance,
+                 updated_at = NOW()`,
+          [uid, signupBonusPoints],
+        );
+        await client.query(
+          `INSERT INTO point_ledger (user_id, amount, kind, note, provider)
+           VALUES ($1, $2, 'admin_grant', $3, 'local_db')`,
+          [uid, signupBonusPoints, `新用户注册赠送 ${signupBonusPoints} 稻米`],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO point_wallets (user_id, available_balance, frozen_balance)
+           VALUES ($1, 0, 0)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [uid],
+        );
+      }
     }
 
     // 7. Insert 36 curated real demands with exact ledger & escrow accounting
@@ -1137,6 +1199,9 @@ async function seed(): Promise<void> {
         : DEFAULT_DEMO_PASSWORD;
       console.log(`  - [${ent.status}] ${ent.name}: ${ent.user.email} / ${pwdHint}`);
     }
+    console.log('[seed-real] Roadshow demo accounts:');
+    console.log(`  - 演示成员: ${ROADSHOW_DEMO_MEMBER.email} / ${DEFAULT_DEMO_PASSWORD}`);
+    console.log(`  - 游客只读: ${ROADSHOW_DEMO_GUEST.email} / ${DEMO_GUEST_PASSWORD}`);
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

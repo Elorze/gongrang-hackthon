@@ -47,7 +47,7 @@ type MeTab = 'wallet' | 'created' | 'claimed';
 type ClaimedFilter = 'all' | 'bounty' | 'demand';
 
 const V2MeCenterPage: React.FC = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<MeTab>('wallet');
   const [claimedFilter, setClaimedFilter] = useState<ClaimedFilter>('all');
@@ -134,6 +134,17 @@ const V2MeCenterPage: React.FC = () => {
             <p>查看稻米账本余额、托管流水，以及你发布的互助任务与领取的互助/企业需求包。</p>
           </div>
           <div className="brain-page-head__aside">
+            <button
+              type="button"
+              className="brain-btn brain-btn--sm"
+              data-testid="me-logout-btn"
+              onClick={() => {
+                logout();
+                navigate('/v2/login', { replace: true });
+              }}
+            >
+              退出登录
+            </button>
             <div className="sym-head-cluster sym-head-cluster--compact">
               <StickerBadge name="mycelium-root" width={62} rotate={-6} title="菌丝根系" />
               <StickerBadge name="symsoil-stamp" width={74} rotate={4} title="SYMSOIL" />

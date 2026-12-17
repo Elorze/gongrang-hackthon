@@ -1,6 +1,10 @@
-/** Roadshow demo identity — matches backend LOCAL_DEV_LOGIN_* .env. */
+/** Roadshow demo identity — matches backend LOCAL_DEV_LOGIN_* .env and seed script. */
 export const DEMO_GUEST_EMAIL = 'dev@commonly.local';
 export const DEMO_GUEST_PASSWORD = 'password123';
+
+/** Roadshow demo member — seeded by scripts/seed-real-enterprises-demands.ts */
+export const DEMO_MEMBER_EMAIL = 'demo@gongrang.local';
+export const DEMO_MEMBER_PASSWORD = 'Gongrang2026!';
 
 /** Platform admin console — seeded by scripts/seed-real-enterprises-demands.ts */
 export const DEMO_ADMIN_EMAIL = 'admin@gongrang.local';
